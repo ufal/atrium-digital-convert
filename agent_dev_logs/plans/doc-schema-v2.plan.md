@@ -1,6 +1,6 @@
 # Strategy — [atrium-project#84](https://github.com/ufal/atrium-project/issues/84) (doc-schema-v2): digital-convert's part
 
-> _**Refreshed 2026-11-29**: Status — 11-29 (the command line aligned with the service once more, for `v2-beta-post`; the skill branch for `agent-skill-v2-beta`; not pushed)._
+> _**Refreshed 2026-11-29**: Status — 11-29 (the command line aligned with the service once more, #19; the skill branch, #20; in review)._
 > _**Refreshed 2026-11-28**: Status — 11-28 (merged and released as `v2.0.0-beta`; the hub's lanes, the chain sample at the tags and `doc-schema-v2` next)._
 > _**Refreshed 2026-11-27 (evening)**: Status — 11-27 (evening) (ARÚP's answers on atrium-project#84, comment 7; the PR adjusted)._
 > _**Refreshed 2026-11-27**: Status — 11-27 (the non-A options of atrium-project#84 prepared, not pushed)._
@@ -20,10 +20,10 @@
 > `ocr_text_layer` refusal — all superseded below._
 
 **Status (2026-11-29)**: 🟡 **After the release, the command line aligned with the service once more on record 2.0 and
-paradata 3.0 (atrium-project#84, atrium-project#10): the README's office rule (a page holding only a picture goes to the ATR); the
-parity test compares paradata; the TEITOK writer sample re-vendored from nlp-enrich's release. Prepared, not pushed:
-`v2-beta-post` → `test`, then `agent-skill-v2-beta` → `agent-skill` and the regenerated `gh-pages` card. No release in
-this round (a v2.0.1-beta to be proposed after the merges); `doc-schema-v2` waits for motyc on #84.**
+paradata 3.0 (atrium-project#84, atrium-project#10): the README's office rule (a page holding only a picture goes to
+the ATR); the parity test compares paradata; the TEITOK writer sample re-vendored from nlp-enrich's release. In
+review: #19 (`v2-beta-post` → `test`), then #20 (`agent-skill-v2-beta` → `agent-skill`); the `gh-pages` card deployed.
+No release in this round (a v2.0.1-beta to be proposed after the merges); `doc-schema-v2` waits for motyc on #84.**
 
 **Status (2026-11-28)**: 🟢 **Released as `v2.0.0-beta` (`27f94a5`, 11-28): #18 squash-merged (`ff556fa`, atrium-project#84's decisions 1, 3, 5, 6) after the re-pin to the hub's `ff0a8ea` (`v1`), with the Docling docprocs from the cluster; the release run is green and the images are certified. Next, in the hub: both E2E lanes on the `2.0.0-beta` images, and `doc-schema-v2`'s tag (motyc is asked on atrium-project#84). #9's points 2 and 5 are settled as released; the comment there is drafted, then the close. See the DEVLOG entry of 11-28.** _(superseded 11-29: the alignment after the release)_
 

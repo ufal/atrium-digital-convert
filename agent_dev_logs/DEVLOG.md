@@ -1758,7 +1758,7 @@ Documentation only; no code, test or configuration change.
 
 * **Asked (K4TEL):** after the release, crucial problems in the code and docs; the command line and the service
   aligned once more on record 2.0 and paradata 3.0; `agent-skill` aligned with `test`.
-* **Found and changed (not pushed):** `README.md`'s limits still said an office document never goes to the ATR,
+* **Found and changed:** `README.md`'s limits still said an office document never goes to the ATR,
   against ARÚP's 3(b), the README's own route section and the released `_reason_picture_only`. The vendored TEITOK
   writer sample was atrium-nlp-enrich's `afc5aaf` copy, older than its v2.0.0-beta sample (the sibling check failed
   locally; CI skips it): re-vendored from `328da74`, pins updated.
@@ -1768,7 +1768,8 @@ Documentation only; no code, test or configuration change.
 * **Left as is:** the parked `/describe` still returns its development dict (record-shaped, never stored); removing
   it is a breaking API change for a parked endpoint.
 * **Tests:** 1052 passed, 8 skipped; coverage 74.1 % (floor 61).
-* **Delivered (11-29), not pushed:** these changes as `v2-beta-post` → `test` (atrium-project#84); the skill branch
-  derived from that tree as `agent-skill-v2-beta` → `agent-skill` (the hub's drift check aligned, its `skill-validate`
-  steps replayed); the `gh-pages` card regenerated for v2.0.0-beta.
+* **Pushed (11-29):** #19 (`v2-beta-post` → `test`) and #20 (`agent-skill-v2-beta` → `agent-skill`), with the hub's
+  atrium-project#96 (atrium-project#84); #20 got a follow-up commit for the deletions the first one missed. The
+  `gh-pages` card is deployed. CI: checks green on the first commits, but #19's `build / test`, which failed on an
+  Ubuntu mirror outage (`python3-uno`) before any test ran and was re-run.
 
