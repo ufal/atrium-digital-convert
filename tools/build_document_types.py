@@ -20,23 +20,26 @@ the list carries text: the text layer is never sent.
   is an error: when AMČR adds a type, it is placed here on purpose.
 * ``neurčený dokument`` (``unspecified``) is the abstain option.
 
-The output, ``decisions/document_type.v3.json``, records where it came from (the source repository's
-commit and the file's SHA-256). Its ``views`` hold the questions in the ``/v1/systemone`` wire format,
-one set per level, each with its digest, computed exactly as ``decision_client.schema_digest``
-computes it (``VIEWS``):
+The output, ``decisions/document_type.v4.json``, follows ``decisions/question_set.schema.json``:
+its source (the vocabulary's repository, commit and SHA-512), the options with their AMČR URIs and
+labels, and three views, each one request shape with its state and questions in the
+``/v1/systemone`` wire format and their SHA-512 digest (``VIEWS``):
 
-* ``pdf_page`` (one rendered page): ``group`` (6) and ``image_type``, the 25 picture types
-  (photographs, aerial photographs, plans and maps, the object drawing) and the abstain option. A
-  written page's genre is not asked: an inner page of a report rarely shows it.
-* ``pdf_document`` (the first pages, at most 4, a request's image limit): ``group`` and
+* ``page`` (one rendered page): ``group`` (6) and ``image_type``, the 25 picture types (photographs,
+  aerial photographs, plans and maps, the object drawing) and the abstain option. A written page's
+  genre is not asked: an inner page of a report rarely shows it.
+* ``figure`` (one picture, cut from its page by the box of a docproc ``figure``, ``image`` or
+  ``chart`` block): ``image_type``. A text page with a site photograph is ``text`` as a page, and its
+  photograph is still typed.
+* ``document`` (the first pages, at most 4, a request's image limit): ``group`` and
   ``document_type``, all 32 types, the 6 written genres included, which a title page shows.
 
-The questions name no input ("this document"); the view's ``item`` says what it is, in the request's
-state. v3 (2026-11-09) asks images only, with a view per level; v2 had a text view for
-atrium-keyword-extract and an opt-in text layer here, v1 one question set for both tools, and v0 was
-never run. atrium-page-classification's track 2 (its #58) is the planned consumer of the picture
-types. The list is a draft until AMČR agrees to it (ufal/atrium-project#83); nothing reaches the
-record before then.
+The questions name no input ("this document"); the view's state says what the images are. v4
+(2026-11-29) adds the figure view and the layout of ``question_set.schema.json``; v3 asked images only
+with a view per level, v2 had a text view for atrium-keyword-extract, v1 one question set for both
+tools, and v0 was never run. atrium-page-classification's track 2 (its #58) is the planned consumer
+of the picture types. The list is a draft until AMČR agrees to it (ufal/atrium-project#83); nothing
+reaches the docproc or the record before then.
 
     python3 tools/build_document_types.py --vocab ../atrium-keyword-extract/data_samples/vocab/amcr_flat.json
     python3 tools/build_document_types.py --vocab <file> --check     # exit 1 if the committed list differs
@@ -53,10 +56,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT = REPO_ROOT / "decisions" / "document_type.v3.json"
-VERSION = 3
-#: The repositories that vendor the list: none since v3 (page-classification's track 2 is planned).
-SHARED_WITH: Tuple[str, ...] = ()
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from atrium_page_selection import FIGURE_TYPES  # noqa: E402
+
+OUTPUT = REPO_ROOT / "decisions" / "document_type.v4.json"
+VERSION = 4
+SET_FORMAT = "atrium-decision-set/1"
+AGREEMENT = "pending: AMČR's agreement to the list (ufal/atrium-project#83)"
 DEFAULT_VOCAB = (
     REPO_ROOT.parent / "atrium-keyword-extract" / "data_samples" / "vocab" / "amcr_flat.json"
 )
@@ -67,10 +75,9 @@ EXPECTED_DATA_ONLY = 9
 ABSTAIN = "unspecified"
 #: The groups whose types an image of a single page can tell apart.
 PICTURE_GROUPS = ("photograph", "aerial_photograph", "plan_or_map", "drawing")
-SCOPE = (
-    "form: what kind of document this is, read from its page images only; never asked from text, "
-    "where the tools decide content (ufal/atrium-project#83)"
-)
+#: The docproc block types a figure is cut from: those ``atrium_page_selection`` counts as a page's
+#: figures (atrium-project#84 decisions 4 and 6), digital-convert's ``figure`` first.
+FIGURE_BLOCK_TYPES = ("figure", *sorted(FIGURE_TYPES - {"figure"}))
 
 GROUPS: Dict[str, Tuple[str, str]] = {
     "text": (
@@ -135,22 +142,39 @@ IMAGE_TYPE_INSTRUCTIONS = (
     "If this is a photograph, an aerial photograph, a plan, a map or a drawing, which AMČR document "
     "type is it? Answer unspecified for written text, or when the type cannot be told."
 )
+FIGURE_TYPE_INSTRUCTIONS = (
+    "Which AMČR document type is this picture? Answer unspecified when it is none of these, or when "
+    "the type cannot be told."
+)
 
-#: The question sets, one per level, images only. ``groups``: the type groups the type question
-#: offers (``None``: all), the abstain option always included; ``type_question``: its id.
+#: The views, one per request shape, images only. ``groups``: the type groups the type question
+#: offers (``None``: all), the abstain option always included; ``type_question``: its id;
+#: ``group_question``: whether ``group`` is asked too.
 VIEWS: Dict[str, Dict[str, Any]] = {
-    "pdf_page": {
-        "used_by": "ufal/atrium-digital-convert (#8, tools/decide_documents.py, the page level)",
-        "inputs": {"image": "the rendered page", "text": "none"},
-        "item": "the attached image of one page of a PDF from an archaeological archive",
+    "page": {
+        "level": "page",
+        "inputs": ["page_image"],
+        "item": "the attached image of one page of a document from an archaeological archive",
+        "group_question": True,
         "groups": PICTURE_GROUPS,
         "type_question": "image_type",
         "instructions": IMAGE_TYPE_INSTRUCTIONS,
     },
-    "pdf_document": {
-        "used_by": "ufal/atrium-digital-convert (#8, tools/decide_documents.py, the document level)",
-        "inputs": {"image": "the rendered first pages, at most 4, in order", "text": "none"},
-        "item": "the attached images of the first pages of one PDF from an archaeological archive, in order",
+    "figure": {
+        "level": "block",
+        "inputs": ["figure_crop"],
+        "block_types": list(FIGURE_BLOCK_TYPES),
+        "item": "the attached image of one picture cut from a page of a document from an archaeological archive",
+        "group_question": False,
+        "groups": PICTURE_GROUPS,
+        "type_question": "image_type",
+        "instructions": FIGURE_TYPE_INSTRUCTIONS,
+    },
+    "document": {
+        "level": "document",
+        "inputs": ["document_pages"],
+        "item": "the attached images of the first pages of one document from an archaeological archive, in order",
+        "group_question": True,
         "groups": None,
         "type_question": "document_type",
         "instructions": TYPE_INSTRUCTIONS,
@@ -158,10 +182,15 @@ VIEWS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def schema_digest(questions: Mapping[str, Any]) -> str:
-    """SHA-256 of the canonical JSON of a question set (the algorithm of ``decision_client.schema_digest``)."""
-    canonical = json.dumps(questions, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+def canonical_sha512(value: Any) -> str:
+    """SHA-512 of the canonical JSON of *value*: sorted keys, no spaces, UTF-8."""
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha512(canonical.encode("utf-8")).hexdigest()
+
+
+def sha512_file(path: Path) -> str:
+    """SHA-512 of a file's bytes."""
+    return hashlib.sha512(Path(path).read_bytes()).hexdigest()
 
 
 def _source_commit(path: Path) -> str:
@@ -201,24 +230,48 @@ def view_options(
 
 
 def view_questions(types: Sequence[Mapping[str, Any]], view: Mapping[str, Any]) -> Dict[str, Any]:
-    """The questions of one view: ``group``, then the type question. A type's criterion is the same
-    text in every view."""
+    """The questions of one view: ``group`` where the view asks it, then the type question. A type's
+    criterion is the same text in every view."""
     by_id = {t["id"]: t for t in types}
-    return {
-        "group": {
+    questions: Dict[str, Any] = {}
+    if view["group_question"]:
+        questions["group"] = {
             "type": "choice",
             "instructions": GROUP_INSTRUCTIONS,
             "criteria": {gid: f"{label}: {text}" for gid, (label, text) in GROUPS.items()},
-        },
-        view["type_question"]: {
-            "type": "choice",
-            "instructions": view["instructions"],
-            "criteria": {
-                tid: f"{by_id[tid]['en']} ({by_id[tid]['cs']})"
-                for tid in view_options(types, view["groups"])
-            },
+        }
+    questions[view["type_question"]] = {
+        "type": "choice",
+        "instructions": view["instructions"],
+        "criteria": {
+            tid: f"{by_id[tid]['en']} ({by_id[tid]['cs']})"
+            for tid in view_options(types, view["groups"])
         },
     }
+    return questions
+
+
+def view_entry(types: Sequence[Mapping[str, Any]], view: Mapping[str, Any]) -> Dict[str, Any]:
+    """One view as the list keeps it (``question_set.schema.json``): what the model sees, the state
+    and the questions as sent, the abstain options and the digest of the request shape."""
+    questions = view_questions(types, view)
+    state = {"item": view["item"]}
+    entry: Dict[str, Any] = {
+        "level": view["level"],
+        "modality": "image",
+        "inputs": list(view["inputs"]),
+    }
+    if "block_types" in view:
+        entry["block_types"] = list(view["block_types"])
+    entry.update(
+        {
+            "state": state,
+            "questions": questions,
+            "abstain": {qid: ABSTAIN for qid in questions},
+            "digest": canonical_sha512({"state": state, "questions": questions}),
+        }
+    )
+    return entry
 
 
 def build(vocab: Path, source_commit: Optional[str] = None) -> Dict[str, Any]:
@@ -252,33 +305,39 @@ def build(vocab: Path, source_commit: Optional[str] = None) -> Dict[str, Any]:
                 "en": t["en"],
             }
         )
-    views = {}
-    for name, view in VIEWS.items():
-        questions = view_questions(types, view)
-        views[name] = {
-            "used_by": view["used_by"],
-            "inputs": view["inputs"],
-            "item": view["item"],
-            "type_question": view["type_question"],
-            "questions": questions,
-            "schema_digest": schema_digest(questions),
-        }
+    picture_types = view_options(types, PICTURE_GROUPS)
+
+    def option(t: Mapping[str, Any]) -> Dict[str, str]:
+        return {"uri": t["uri"], "cs": t["cs"], "en": t["en"], "group": t["group"]}
+
     return {
+        "format": SET_FORMAT,
         "name": "document_type",
         "version": VERSION,
-        "status": "draft: AMČR's agreement to the list is pending (ufal/atrium-project#83)",
+        "status": "draft",
         "generated_by": "tools/build_document_types.py",
-        "scope": SCOPE,
-        "shared_with": list(SHARED_WITH),
-        "source": {
-            "repository": "ufal/atrium-keyword-extract",
-            "path": "data_samples/vocab/amcr_flat.json",
-            "commit": source_commit or _source_commit(vocab),
-            "sha256": hashlib.sha256(vocab.read_bytes()).hexdigest(),
-            "scheme": SCHEME,
-            "terms_in_scheme": len(scheme),
-            "license": "CC0 (AMČR heslář, OAI-PMH)",
+        "aspect": "form",
+        "sources": [
+            {
+                "name": SCHEME,
+                "repository": "ufal/atrium-keyword-extract",
+                "path": "data_samples/vocab/amcr_flat.json",
+                "commit": source_commit or _source_commit(vocab),
+                "sha512": sha512_file(vocab),
+                "license": "CC0 (AMČR heslář, OAI-PMH)",
+                "description": (
+                    f"AMČR's heslář {SCHEME}: {len(kept)} of its {len(scheme)} terms; the data-only ones are "
+                    "left out (excluded)"
+                ),
+            }
+        ],
+        "options": {
+            "group": {gid: {"en": label} for gid, (label, _text) in GROUPS.items()},
+            "image_type": {t["id"]: option(t) for t in types if t["id"] in picture_types},
+            "document_type": {t["id"]: option(t) for t in types},
         },
+        "views": {name: view_entry(types, view) for name, view in VIEWS.items()},
+        "agreement": AGREEMENT,
         "excluded": [
             {
                 "hes": t["source_id"],
@@ -288,14 +347,16 @@ def build(vocab: Path, source_commit: Optional[str] = None) -> Dict[str, Any]:
             }
             for t in excluded
         ],
-        "groups": {
-            gid: {"label": label, "description": text} for gid, (label, text) in GROUPS.items()
-        },
-        "types": types,
-        "abstain": ABSTAIN,
         "picture_groups": list(PICTURE_GROUPS),
-        "views": views,
     }
+
+
+def without_commit(content: Mapping[str, Any]) -> Dict[str, Any]:
+    """The list with its sources' commits left out: what ``--check`` compares (the SHA-512 stays)."""
+    out = json.loads(json.dumps(content))
+    for source in out.get("sources") or []:
+        source.pop("commit", None)
+    return out
 
 
 def render(content: Mapping[str, Any]) -> str:
@@ -304,7 +365,7 @@ def render(content: Mapping[str, Any]) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate decisions/document_type.v3.json (#8).")
+    parser = argparse.ArgumentParser(description="Generate decisions/document_type.v4.json (#8).")
     parser.add_argument(
         "--vocab", type=Path, default=DEFAULT_VOCAB, help="atrium-keyword-extract's amcr_flat.json"
     )
@@ -321,10 +382,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     content = build(args.vocab, args.source_commit)
     if args.check:
         committed = json.loads(args.out.read_text(encoding="utf-8"))
-        same = {k: v for k, v in committed.items() if k != "source"} == {
-            k: v for k, v in content.items() if k != "source"
-        }
-        same = same and committed["source"]["sha256"] == content["source"]["sha256"]
+        same = without_commit(committed) == without_commit(content)
         print(
             "up to date"
             if same
@@ -334,11 +392,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(content), encoding="utf-8")
     print(
-        f"wrote {args.out}: {len(content['types'])} types in {len(content['groups'])} groups, "
-        f"{len(content['excluded'])} left out; "
-        + ", ".join(
-            f"{name} {view['schema_digest'][:12]}" for name, view in content["views"].items()
-        )
+        f"wrote {args.out}: {len(content['options']['document_type'])} types in "
+        f"{len(content['options']['group'])} groups, {len(content['excluded'])} left out; "
+        + ", ".join(f"{name} {view['digest'][:12]}" for name, view in content["views"].items())
     )
     return 0
 

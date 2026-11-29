@@ -1,0 +1,639 @@
+{
+  "format": "atrium-decision-set/1",
+  "name": "document_type",
+  "version": 4,
+  "status": "draft",
+  "generated_by": "tools/build_document_types.py",
+  "aspect": "form",
+  "sources": [
+    {
+      "name": "dokument_typ",
+      "repository": "ufal/atrium-keyword-extract",
+      "path": "data_samples/vocab/amcr_flat.json",
+      "commit": "8123924045aaa319954b9e4eea36897a1904c91d",
+      "sha512": "9690c870f435b760f29d520d2d082c5516787a947287b3f12f75c59ae4ccc4af3f65905ef99342269777fdedf7bc3041da0a540f2d04170e89a4a159008e37fd",
+      "license": "CC0 (AMČR heslář, OAI-PMH)",
+      "description": "AMČR's heslář dokument_typ: 32 of its 41 terms; the data-only ones are left out (excluded)"
+    }
+  ],
+  "options": {
+    "group": {
+      "text": {
+        "en": "text"
+      },
+      "photograph": {
+        "en": "photograph"
+      },
+      "aerial_photograph": {
+        "en": "aerial photograph"
+      },
+      "plan_or_map": {
+        "en": "plan or map"
+      },
+      "drawing": {
+        "en": "drawing"
+      },
+      "unspecified": {
+        "en": "unspecified"
+      }
+    },
+    "image_type": {
+      "photo_conservation": {
+        "uri": "https://api.aiscr.cz/id/HES-001097",
+        "cs": "fotografie konzervace",
+        "en": "photograph of conservation",
+        "group": "photograph"
+      },
+      "photo_landscape": {
+        "uri": "https://api.aiscr.cz/id/HES-001088",
+        "cs": "fotografie krajiny",
+        "en": "photograph of landscape",
+        "group": "photograph"
+      },
+      "photo_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001089",
+        "cs": "fotografie lokality",
+        "en": "photograph of site",
+        "group": "photograph"
+      },
+      "photo_feature": {
+        "uri": "https://api.aiscr.cz/id/HES-001094",
+        "cs": "fotografie objektu",
+        "en": "photograph of feature",
+        "group": "photograph"
+      },
+      "photo_person": {
+        "uri": "https://api.aiscr.cz/id/HES-001091",
+        "cs": "fotografie osobní",
+        "en": "photograph of person",
+        "group": "photograph"
+      },
+      "photo_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001093",
+        "cs": "fotografie pracovní",
+        "en": "photograph of fieldwork",
+        "group": "photograph"
+      },
+      "photo_object": {
+        "uri": "https://api.aiscr.cz/id/HES-001095",
+        "cs": "fotografie předmětu",
+        "en": "photograph of object",
+        "group": "photograph"
+      },
+      "photo_event": {
+        "uri": "https://api.aiscr.cz/id/HES-001092",
+        "cs": "fotografie události",
+        "en": "photograph of event",
+        "group": "photograph"
+      },
+      "photo_excavation": {
+        "uri": "https://api.aiscr.cz/id/HES-001090",
+        "cs": "fotografie výzkumu/sondy",
+        "en": "photograph of excavation/trench",
+        "group": "photograph"
+      },
+      "aerial_landscape": {
+        "uri": "https://api.aiscr.cz/id/HES-001098",
+        "cs": "letecká fotografie krajiny",
+        "en": "aerial photograph of landscape",
+        "group": "aerial_photograph"
+      },
+      "aerial_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001099",
+        "cs": "letecká fotografie lokality",
+        "en": "aerial photograph of site",
+        "group": "aerial_photograph"
+      },
+      "aerial_method": {
+        "uri": "https://api.aiscr.cz/id/HES-001116",
+        "cs": "letecká fotografie metody",
+        "en": "aerial photograph of method",
+        "group": "aerial_photograph"
+      },
+      "aerial_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001100",
+        "cs": "letecká fotografie výzkumu",
+        "en": "aerial photograph of fieldwork",
+        "group": "aerial_photograph"
+      },
+      "aerial_soil_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001103",
+        "cs": "letecká fotografie půdních příznaků",
+        "en": "aerial photograph of soil marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_snow_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001104",
+        "cs": "letecká fotografie sněžných příznaků",
+        "en": "aerial photograph of snow marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_shadow_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001105",
+        "cs": "letecká fotografie stínových příznaků",
+        "en": "aerial photograph of shadow marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_vegetation_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001102",
+        "cs": "letecká fotografie vegetačních příznaků",
+        "en": "aerial photograph of vegetation marks",
+        "group": "aerial_photograph"
+      },
+      "microphotograph": {
+        "uri": "https://api.aiscr.cz/id/HES-001096",
+        "cs": "mikrofotografie",
+        "en": "microphotograph",
+        "group": "photograph"
+      },
+      "plan_region": {
+        "uri": "https://api.aiscr.cz/id/HES-001101",
+        "cs": "plán regionu",
+        "en": "plan of region",
+        "group": "plan_or_map"
+      },
+      "plan_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001106",
+        "cs": "plán lokality",
+        "en": "plan of site",
+        "group": "plan_or_map"
+      },
+      "plan_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001107",
+        "cs": "plán výzkumu",
+        "en": "plan of fieldwork",
+        "group": "plan_or_map"
+      },
+      "plan_trench": {
+        "uri": "https://api.aiscr.cz/id/HES-001108",
+        "cs": "plán sondy",
+        "en": "plan of trench",
+        "group": "plan_or_map"
+      },
+      "plan_feature": {
+        "uri": "https://api.aiscr.cz/id/HES-001109",
+        "cs": "plán objektu",
+        "en": "plan of feature",
+        "group": "plan_or_map"
+      },
+      "object_drawing": {
+        "uri": "https://api.aiscr.cz/id/HES-001110",
+        "cs": "kresba předmětu",
+        "en": "object drawing",
+        "group": "drawing"
+      },
+      "map": {
+        "uri": "https://api.aiscr.cz/id/HES-001111",
+        "cs": "mapa",
+        "en": "map",
+        "group": "plan_or_map"
+      },
+      "unspecified": {
+        "uri": "https://api.aiscr.cz/id/HES-001112",
+        "cs": "neurčený dokument",
+        "en": "unspecified document",
+        "group": "unspecified"
+      }
+    },
+    "document_type": {
+      "fieldwork_report": {
+        "uri": "https://api.aiscr.cz/id/HES-001075",
+        "cs": "nálezová zpráva",
+        "en": "fieldwork report",
+        "group": "text"
+      },
+      "report_annex": {
+        "uri": "https://api.aiscr.cz/id/HES-001076",
+        "cs": "příloha zprávy/hlášení",
+        "en": "report annex",
+        "group": "text"
+      },
+      "expert_report": {
+        "uri": "https://api.aiscr.cz/id/HES-001077",
+        "cs": "expertní posudek",
+        "en": "expert report",
+        "group": "text"
+      },
+      "client_report": {
+        "uri": "https://api.aiscr.cz/id/HES-001079",
+        "cs": "investorská zpráva",
+        "en": "client report",
+        "group": "text"
+      },
+      "brief_report": {
+        "uri": "https://api.aiscr.cz/id/HES-001080",
+        "cs": "hlášení",
+        "en": "brief report",
+        "group": "text"
+      },
+      "other_text": {
+        "uri": "https://api.aiscr.cz/id/HES-001081",
+        "cs": "jiný text",
+        "en": "other text",
+        "group": "text"
+      },
+      "photo_conservation": {
+        "uri": "https://api.aiscr.cz/id/HES-001097",
+        "cs": "fotografie konzervace",
+        "en": "photograph of conservation",
+        "group": "photograph"
+      },
+      "photo_landscape": {
+        "uri": "https://api.aiscr.cz/id/HES-001088",
+        "cs": "fotografie krajiny",
+        "en": "photograph of landscape",
+        "group": "photograph"
+      },
+      "photo_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001089",
+        "cs": "fotografie lokality",
+        "en": "photograph of site",
+        "group": "photograph"
+      },
+      "photo_feature": {
+        "uri": "https://api.aiscr.cz/id/HES-001094",
+        "cs": "fotografie objektu",
+        "en": "photograph of feature",
+        "group": "photograph"
+      },
+      "photo_person": {
+        "uri": "https://api.aiscr.cz/id/HES-001091",
+        "cs": "fotografie osobní",
+        "en": "photograph of person",
+        "group": "photograph"
+      },
+      "photo_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001093",
+        "cs": "fotografie pracovní",
+        "en": "photograph of fieldwork",
+        "group": "photograph"
+      },
+      "photo_object": {
+        "uri": "https://api.aiscr.cz/id/HES-001095",
+        "cs": "fotografie předmětu",
+        "en": "photograph of object",
+        "group": "photograph"
+      },
+      "photo_event": {
+        "uri": "https://api.aiscr.cz/id/HES-001092",
+        "cs": "fotografie události",
+        "en": "photograph of event",
+        "group": "photograph"
+      },
+      "photo_excavation": {
+        "uri": "https://api.aiscr.cz/id/HES-001090",
+        "cs": "fotografie výzkumu/sondy",
+        "en": "photograph of excavation/trench",
+        "group": "photograph"
+      },
+      "aerial_landscape": {
+        "uri": "https://api.aiscr.cz/id/HES-001098",
+        "cs": "letecká fotografie krajiny",
+        "en": "aerial photograph of landscape",
+        "group": "aerial_photograph"
+      },
+      "aerial_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001099",
+        "cs": "letecká fotografie lokality",
+        "en": "aerial photograph of site",
+        "group": "aerial_photograph"
+      },
+      "aerial_method": {
+        "uri": "https://api.aiscr.cz/id/HES-001116",
+        "cs": "letecká fotografie metody",
+        "en": "aerial photograph of method",
+        "group": "aerial_photograph"
+      },
+      "aerial_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001100",
+        "cs": "letecká fotografie výzkumu",
+        "en": "aerial photograph of fieldwork",
+        "group": "aerial_photograph"
+      },
+      "aerial_soil_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001103",
+        "cs": "letecká fotografie půdních příznaků",
+        "en": "aerial photograph of soil marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_snow_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001104",
+        "cs": "letecká fotografie sněžných příznaků",
+        "en": "aerial photograph of snow marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_shadow_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001105",
+        "cs": "letecká fotografie stínových příznaků",
+        "en": "aerial photograph of shadow marks",
+        "group": "aerial_photograph"
+      },
+      "aerial_vegetation_marks": {
+        "uri": "https://api.aiscr.cz/id/HES-001102",
+        "cs": "letecká fotografie vegetačních příznaků",
+        "en": "aerial photograph of vegetation marks",
+        "group": "aerial_photograph"
+      },
+      "microphotograph": {
+        "uri": "https://api.aiscr.cz/id/HES-001096",
+        "cs": "mikrofotografie",
+        "en": "microphotograph",
+        "group": "photograph"
+      },
+      "plan_region": {
+        "uri": "https://api.aiscr.cz/id/HES-001101",
+        "cs": "plán regionu",
+        "en": "plan of region",
+        "group": "plan_or_map"
+      },
+      "plan_site": {
+        "uri": "https://api.aiscr.cz/id/HES-001106",
+        "cs": "plán lokality",
+        "en": "plan of site",
+        "group": "plan_or_map"
+      },
+      "plan_fieldwork": {
+        "uri": "https://api.aiscr.cz/id/HES-001107",
+        "cs": "plán výzkumu",
+        "en": "plan of fieldwork",
+        "group": "plan_or_map"
+      },
+      "plan_trench": {
+        "uri": "https://api.aiscr.cz/id/HES-001108",
+        "cs": "plán sondy",
+        "en": "plan of trench",
+        "group": "plan_or_map"
+      },
+      "plan_feature": {
+        "uri": "https://api.aiscr.cz/id/HES-001109",
+        "cs": "plán objektu",
+        "en": "plan of feature",
+        "group": "plan_or_map"
+      },
+      "object_drawing": {
+        "uri": "https://api.aiscr.cz/id/HES-001110",
+        "cs": "kresba předmětu",
+        "en": "object drawing",
+        "group": "drawing"
+      },
+      "map": {
+        "uri": "https://api.aiscr.cz/id/HES-001111",
+        "cs": "mapa",
+        "en": "map",
+        "group": "plan_or_map"
+      },
+      "unspecified": {
+        "uri": "https://api.aiscr.cz/id/HES-001112",
+        "cs": "neurčený dokument",
+        "en": "unspecified document",
+        "group": "unspecified"
+      }
+    }
+  },
+  "views": {
+    "page": {
+      "level": "page",
+      "modality": "image",
+      "inputs": [
+        "page_image"
+      ],
+      "state": {
+        "item": "the attached image of one page of a document from an archaeological archive"
+      },
+      "questions": {
+        "group": {
+          "type": "choice",
+          "instructions": "What kind of document is this, broadly?",
+          "criteria": {
+            "text": "text: a written document: a report, its annex, an expert or client report, a brief report or other text",
+            "photograph": "photograph: a photograph taken on the ground: landscape, site, trench, feature, object, people",
+            "aerial_photograph": "aerial photograph: a photograph taken from the air, of a landscape, site or crop marks",
+            "plan_or_map": "plan or map: a plan of a region, site, excavation, trench or feature, or a map",
+            "drawing": "drawing: a drawing of an object",
+            "unspecified": "unspecified: none of the above can be told"
+          }
+        },
+        "image_type": {
+          "type": "choice",
+          "instructions": "If this is a photograph, an aerial photograph, a plan, a map or a drawing, which AMČR document type is it? Answer unspecified for written text, or when the type cannot be told.",
+          "criteria": {
+            "photo_conservation": "photograph of conservation (fotografie konzervace)",
+            "photo_landscape": "photograph of landscape (fotografie krajiny)",
+            "photo_site": "photograph of site (fotografie lokality)",
+            "photo_feature": "photograph of feature (fotografie objektu)",
+            "photo_person": "photograph of person (fotografie osobní)",
+            "photo_fieldwork": "photograph of fieldwork (fotografie pracovní)",
+            "photo_object": "photograph of object (fotografie předmětu)",
+            "photo_event": "photograph of event (fotografie události)",
+            "photo_excavation": "photograph of excavation/trench (fotografie výzkumu/sondy)",
+            "aerial_landscape": "aerial photograph of landscape (letecká fotografie krajiny)",
+            "aerial_site": "aerial photograph of site (letecká fotografie lokality)",
+            "aerial_method": "aerial photograph of method (letecká fotografie metody)",
+            "aerial_fieldwork": "aerial photograph of fieldwork (letecká fotografie výzkumu)",
+            "aerial_soil_marks": "aerial photograph of soil marks (letecká fotografie půdních příznaků)",
+            "aerial_snow_marks": "aerial photograph of snow marks (letecká fotografie sněžných příznaků)",
+            "aerial_shadow_marks": "aerial photograph of shadow marks (letecká fotografie stínových příznaků)",
+            "aerial_vegetation_marks": "aerial photograph of vegetation marks (letecká fotografie vegetačních příznaků)",
+            "microphotograph": "microphotograph (mikrofotografie)",
+            "plan_region": "plan of region (plán regionu)",
+            "plan_site": "plan of site (plán lokality)",
+            "plan_fieldwork": "plan of fieldwork (plán výzkumu)",
+            "plan_trench": "plan of trench (plán sondy)",
+            "plan_feature": "plan of feature (plán objektu)",
+            "object_drawing": "object drawing (kresba předmětu)",
+            "map": "map (mapa)",
+            "unspecified": "unspecified document (neurčený dokument)"
+          }
+        }
+      },
+      "abstain": {
+        "group": "unspecified",
+        "image_type": "unspecified"
+      },
+      "digest": "80df80be9f46677242495be49fdd864367cd4925edc6ff54b23cbb962bc4ad1985ccfb090f0f5c4891baf1bd5322e9102d1904dd586420ab58af71584810f81f"
+    },
+    "figure": {
+      "level": "block",
+      "modality": "image",
+      "inputs": [
+        "figure_crop"
+      ],
+      "block_types": [
+        "figure",
+        "chart",
+        "image"
+      ],
+      "state": {
+        "item": "the attached image of one picture cut from a page of a document from an archaeological archive"
+      },
+      "questions": {
+        "image_type": {
+          "type": "choice",
+          "instructions": "Which AMČR document type is this picture? Answer unspecified when it is none of these, or when the type cannot be told.",
+          "criteria": {
+            "photo_conservation": "photograph of conservation (fotografie konzervace)",
+            "photo_landscape": "photograph of landscape (fotografie krajiny)",
+            "photo_site": "photograph of site (fotografie lokality)",
+            "photo_feature": "photograph of feature (fotografie objektu)",
+            "photo_person": "photograph of person (fotografie osobní)",
+            "photo_fieldwork": "photograph of fieldwork (fotografie pracovní)",
+            "photo_object": "photograph of object (fotografie předmětu)",
+            "photo_event": "photograph of event (fotografie události)",
+            "photo_excavation": "photograph of excavation/trench (fotografie výzkumu/sondy)",
+            "aerial_landscape": "aerial photograph of landscape (letecká fotografie krajiny)",
+            "aerial_site": "aerial photograph of site (letecká fotografie lokality)",
+            "aerial_method": "aerial photograph of method (letecká fotografie metody)",
+            "aerial_fieldwork": "aerial photograph of fieldwork (letecká fotografie výzkumu)",
+            "aerial_soil_marks": "aerial photograph of soil marks (letecká fotografie půdních příznaků)",
+            "aerial_snow_marks": "aerial photograph of snow marks (letecká fotografie sněžných příznaků)",
+            "aerial_shadow_marks": "aerial photograph of shadow marks (letecká fotografie stínových příznaků)",
+            "aerial_vegetation_marks": "aerial photograph of vegetation marks (letecká fotografie vegetačních příznaků)",
+            "microphotograph": "microphotograph (mikrofotografie)",
+            "plan_region": "plan of region (plán regionu)",
+            "plan_site": "plan of site (plán lokality)",
+            "plan_fieldwork": "plan of fieldwork (plán výzkumu)",
+            "plan_trench": "plan of trench (plán sondy)",
+            "plan_feature": "plan of feature (plán objektu)",
+            "object_drawing": "object drawing (kresba předmětu)",
+            "map": "map (mapa)",
+            "unspecified": "unspecified document (neurčený dokument)"
+          }
+        }
+      },
+      "abstain": {
+        "image_type": "unspecified"
+      },
+      "digest": "eeee7f3dcf67c99ba5d42ff08deb81017d288af21b5b2166a8de991c6436ad464b39bae76e7fed0c00de0867f2a0049240be62ce6e2b2899a50459ceea10c519"
+    },
+    "document": {
+      "level": "document",
+      "modality": "image",
+      "inputs": [
+        "document_pages"
+      ],
+      "state": {
+        "item": "the attached images of the first pages of one document from an archaeological archive, in order"
+      },
+      "questions": {
+        "group": {
+          "type": "choice",
+          "instructions": "What kind of document is this, broadly?",
+          "criteria": {
+            "text": "text: a written document: a report, its annex, an expert or client report, a brief report or other text",
+            "photograph": "photograph: a photograph taken on the ground: landscape, site, trench, feature, object, people",
+            "aerial_photograph": "aerial photograph: a photograph taken from the air, of a landscape, site or crop marks",
+            "plan_or_map": "plan or map: a plan of a region, site, excavation, trench or feature, or a map",
+            "drawing": "drawing: a drawing of an object",
+            "unspecified": "unspecified: none of the above can be told"
+          }
+        },
+        "document_type": {
+          "type": "choice",
+          "instructions": "Which AMČR document type is this?",
+          "criteria": {
+            "fieldwork_report": "fieldwork report (nálezová zpráva)",
+            "report_annex": "report annex (příloha zprávy/hlášení)",
+            "expert_report": "expert report (expertní posudek)",
+            "client_report": "client report (investorská zpráva)",
+            "brief_report": "brief report (hlášení)",
+            "other_text": "other text (jiný text)",
+            "photo_conservation": "photograph of conservation (fotografie konzervace)",
+            "photo_landscape": "photograph of landscape (fotografie krajiny)",
+            "photo_site": "photograph of site (fotografie lokality)",
+            "photo_feature": "photograph of feature (fotografie objektu)",
+            "photo_person": "photograph of person (fotografie osobní)",
+            "photo_fieldwork": "photograph of fieldwork (fotografie pracovní)",
+            "photo_object": "photograph of object (fotografie předmětu)",
+            "photo_event": "photograph of event (fotografie události)",
+            "photo_excavation": "photograph of excavation/trench (fotografie výzkumu/sondy)",
+            "aerial_landscape": "aerial photograph of landscape (letecká fotografie krajiny)",
+            "aerial_site": "aerial photograph of site (letecká fotografie lokality)",
+            "aerial_method": "aerial photograph of method (letecká fotografie metody)",
+            "aerial_fieldwork": "aerial photograph of fieldwork (letecká fotografie výzkumu)",
+            "aerial_soil_marks": "aerial photograph of soil marks (letecká fotografie půdních příznaků)",
+            "aerial_snow_marks": "aerial photograph of snow marks (letecká fotografie sněžných příznaků)",
+            "aerial_shadow_marks": "aerial photograph of shadow marks (letecká fotografie stínových příznaků)",
+            "aerial_vegetation_marks": "aerial photograph of vegetation marks (letecká fotografie vegetačních příznaků)",
+            "microphotograph": "microphotograph (mikrofotografie)",
+            "plan_region": "plan of region (plán regionu)",
+            "plan_site": "plan of site (plán lokality)",
+            "plan_fieldwork": "plan of fieldwork (plán výzkumu)",
+            "plan_trench": "plan of trench (plán sondy)",
+            "plan_feature": "plan of feature (plán objektu)",
+            "object_drawing": "object drawing (kresba předmětu)",
+            "map": "map (mapa)",
+            "unspecified": "unspecified document (neurčený dokument)"
+          }
+        }
+      },
+      "abstain": {
+        "group": "unspecified",
+        "document_type": "unspecified"
+      },
+      "digest": "017a9a42b19f7cec2b3b3b1acd551058aec781adfbcfab5cd269a63f1dbc80dd7bf894a3a659352c111eb6d25555acb11133cd4bb75318cb7f51a597b3a1c8c5"
+    }
+  },
+  "agreement": "pending: AMČR's agreement to the list (ufal/atrium-project#83)",
+  "excluded": [
+    {
+      "hes": "HES-001082",
+      "cs": "data analýzy ekofaktů",
+      "en": "ecofact analysis data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001083",
+      "cs": "data geodetická",
+      "en": "geodetic data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001084",
+      "cs": "data geofyzikální",
+      "en": "geophysical data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001085",
+      "cs": "data GNSS",
+      "en": "GNSS data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001086",
+      "cs": "data terénního výzkumu",
+      "en": "fieldwork data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001087",
+      "cs": "data vektorového plánu",
+      "en": "vector plan data",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001113",
+      "cs": "3D rekonstrukce",
+      "en": "3D reconstruction",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001114",
+      "cs": "3D dokumentace",
+      "en": "3D documentation",
+      "reason": "data only (broader HES-000217)"
+    },
+    {
+      "hes": "HES-001115",
+      "cs": "3D textura",
+      "en": "3D texture",
+      "reason": "data only (broader HES-000217)"
+    }
+  ],
+  "picture_groups": [
+    "photograph",
+    "aerial_photograph",
+    "plan_or_map",
+    "drawing"
+  ]
+}

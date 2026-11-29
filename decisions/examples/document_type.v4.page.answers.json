@@ -1,0 +1,109 @@
+{
+  "format": "atrium-decisions/1",
+  "subject": {
+    "doc_id": "CTX000000003",
+    "source_filename": "CTX000000003.pdf",
+    "source_sha512": "fe1daea882ac066b120b4e898fe96616738b836d91fc0f502b8a5b9a082d6ddfb68697743f943e58299218df657d0d914da96518dc2f49f0ef67fe1357df3801"
+  },
+  "set": {
+    "name": "document_type",
+    "version": 4,
+    "view": "page"
+  },
+  "pages": [
+    {
+      "page_index": 1,
+      "answers": {
+        "group": {
+          "choice": "drawing",
+          "probabilities": {
+            "text": 0.087,
+            "photograph": 0.116,
+            "aerial_photograph": 0.2157,
+            "plan_or_map": 0.0872,
+            "drawing": 0.3523,
+            "unspecified": 0.1418
+          }
+        },
+        "image_type": {
+          "choice": "photo_site",
+          "probabilities": {
+            "photo_conservation": 0.0856,
+            "photo_landscape": 0.0134,
+            "photo_site": 0.0916,
+            "photo_feature": 0.0745,
+            "photo_person": 0.0145,
+            "photo_fieldwork": 0.0415,
+            "photo_object": 0.0396,
+            "photo_event": 0.0582,
+            "photo_excavation": 0.0125,
+            "aerial_landscape": 0.0536,
+            "aerial_site": 0.0192,
+            "aerial_method": 0.0576,
+            "aerial_fieldwork": 0.0061,
+            "aerial_soil_marks": 0.0087,
+            "aerial_snow_marks": 0.0416,
+            "aerial_shadow_marks": 0.0236,
+            "aerial_vegetation_marks": 0.0415,
+            "microphotograph": 0.0659,
+            "plan_region": 0.0066,
+            "plan_site": 0.0416,
+            "plan_fieldwork": 0.0526,
+            "plan_trench": 0.0647,
+            "plan_feature": 0.0534,
+            "object_drawing": 0.0062,
+            "map": 0.0063,
+            "unspecified": 0.0194
+          }
+        }
+      }
+    },
+    {
+      "page_index": 2,
+      "answers": {
+        "group": {
+          "choice": "photograph",
+          "probabilities": {
+            "text": 0.1381,
+            "photograph": 0.4568,
+            "aerial_photograph": 0.0515,
+            "plan_or_map": 0.0272,
+            "drawing": 0.272,
+            "unspecified": 0.0544
+          }
+        },
+        "image_type": {
+          "choice": "photo_fieldwork",
+          "probabilities": {
+            "photo_conservation": 0.0115,
+            "photo_landscape": 0.0089,
+            "photo_site": 0.0281,
+            "photo_feature": 0.0091,
+            "photo_person": 0.0088,
+            "photo_fieldwork": 0.1606,
+            "photo_object": 0.0164,
+            "photo_event": 0.0104,
+            "photo_excavation": 0.0145,
+            "aerial_landscape": 0.1588,
+            "aerial_site": 0.0165,
+            "aerial_method": 0.0088,
+            "aerial_fieldwork": 0.0124,
+            "aerial_soil_marks": 0.066,
+            "aerial_snow_marks": 0.022,
+            "aerial_shadow_marks": 0.0292,
+            "aerial_vegetation_marks": 0.0665,
+            "microphotograph": 0.0539,
+            "plan_region": 0.0334,
+            "plan_site": 0.0558,
+            "plan_fieldwork": 0.0537,
+            "plan_trench": 0.0121,
+            "plan_feature": 0.0552,
+            "object_drawing": 0.0141,
+            "map": 0.0269,
+            "unspecified": 0.0465
+          }
+        }
+      }
+    }
+  ]
+}
