@@ -12,7 +12,7 @@
 > **v1.4.5-beta** (11-06, the Galaxy entry point) · **v1.4.7-beta** (11-08, atrium-project#10's fixes) · **v2.0.0-beta** (2026-11-28, `27f94a5`: record 2.0,
 > docproc, atrium-project#84's decisions; immutable, with `images.json`); v1.4.3-beta and v1.4.6-beta were
 > tagged, not released. `test` = `main` = the tag. Hub workflows pinned to `ff0a8ea` (`v1`). Latest entry:
-> 2026-11-28 (v2.0.0-beta released)._
+> 2026-11-29 (#8: the DM command line re-based on record 2.0, not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -1773,3 +1773,31 @@ Documentation only; no code, test or configuration change.
   `gh-pages` card is deployed. CI: checks green on the first commits, but #19's `build / test`, which failed on an
   Ubuntu mirror outage (`python3-uno`) before any test ran and was re-run.
 
+## 2026-11-29 — #8: the document types for decision models re-based on record 2.0 (atrium-project#83, parked)
+
+* **Asked (K4TEL):** adapt the DM issue and command line to record 2.0 and paradata 3.0, with better JSON schemas for
+  the answers; inputs: PDF, office files and images; then align them with atrium-project#84's decisions (motyc,
+  comment 7). Parked: nothing asked of ARÚP or ARÚB, nothing run.
+* **Changed:**
+  * `decisions/document_type.v4.json` replaces v3 (`tools/build_document_types.py`): the set layout, its source by
+    SHA-512, option URIs, and a `figure` view; `decisions/question_set.schema.json`, `decisions/answers.schema.json`,
+    three examples, `tests/test_decision_schemas.py`.
+  * `tools/decide_documents.py`: PDFs, office files (the converter's LibreOffice rendering, named `rendered-pdf`, not
+    stored, decision 5) and images; figures cropped from the rendering by the box of the blocks
+    `atrium_page_selection.FIGURE_TYPES` counts, in either producer's docproc (decisions 3, 6); answers per view (the
+    `doc_id` with the original's file name and SHA-512, `page_index`, block id; no run data); the CSVs rebuilt from
+    them; fail-fast per document, `--resume`.
+  * Paradata: `config` only what shaped the answers (`served_on` moved to the summary); every file by name and
+    SHA-512; `parameters.selection`; a document longer than `--doc-pages` a `sampled` note in `limits`.
+  * `docs/reference/parked.md`, `docs/development.md` and CONTRIBUTING's Unreleased row.
+* **Tests:** 59 DM tests; the suite (`-m "not slow" --cov`) 1073 passed, 7 skipped, coverage 74.7 % (floor 61); ruff
+  0.15.18 check and format clean; `build_document_types.py --check` clean.
+* **Left as is:** `decision_client.py` (byte-identical); an image's EXIF rotation is not applied (read as stored).
+* **Not pushed;** no release. The files and the rewritten issue body delivered for review.
+* **Addendum, after the review of the pushed branch (`dm-v2-beta`, PR #21):** `--doc-ids` (`file,doc_id`) names
+  the documents, since a record never takes its `doc_id` from a file name; without it, the stem. A missing row, a
+  file listed twice, an empty `doc_id`, two originals with one `doc_id` (or, under the CSV, one file name) exit 2
+  before any request. `--resume` and the docproc lookup (`<doc_id>`, then the stem, glob characters escaped) use the
+  `doc_id`; the tables gain a `doc_id` column and join the gold on the original's stem; the CSV is a paradata input
+  and `parameters.doc_id` says how the ids were given. 69 DM tests (10 new); the suite here 999 passed, 24 skipped
+  (optional dependencies absent), coverage 69.7 % (floor 61); ruff 0.15.18 clean; `--check` clean. Not pushed.

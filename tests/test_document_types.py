@@ -1,7 +1,7 @@
 """tests/test_document_types.py — the document-type list for decision models (#8; atrium-project#83).
 
-The list is a form list, asked from page images only (atrium-project#83: image tools decide form,
-text tools content). The committed ``decisions/document_type.v3.json`` is checked on its own, and, when an
+The list is a form list, asked from images only (atrium-project#83: image tools decide form, text
+tools content). The committed ``decisions/document_type.v4.json`` is checked on its own, and, when an
 atrium-keyword-extract checkout sits next to this repository, against what
 ``tools/build_document_types.py`` generates from that checkout's vocabulary. That check is skipped
 when the checkout is absent (CI), like the parity tests of the vendored files.
@@ -15,10 +15,11 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-LIST = REPO_ROOT / "decisions" / "document_type.v3.json"
+LIST = REPO_ROOT / "decisions" / "document_type.v4.json"
 SIBLING_VOCAB = (
     REPO_ROOT.parent / "atrium-keyword-extract" / "data_samples" / "vocab" / "amcr_flat.json"
 )
+GROUPS = ["text", "photograph", "aerial_photograph", "plan_or_map", "drawing", "unspecified"]
 
 
 def _builder():
@@ -36,37 +37,31 @@ def doc_types():
 
 
 def test_the_list_has_32_types_in_6_groups(doc_types):
-    assert len(doc_types["types"]) == 32
-    assert list(doc_types["groups"]) == [
-        "text",
-        "photograph",
-        "aerial_photograph",
-        "plan_or_map",
-        "drawing",
-        "unspecified",
-    ]
+    types = doc_types["options"]["document_type"]
+    assert len(types) == 32
+    assert list(doc_types["options"]["group"]) == GROUPS
     assert len(doc_types["excluded"]) == 9
-    assert doc_types["source"]["terms_in_scheme"] == 41
-    assert len({t["id"] for t in doc_types["types"]}) == 32
-    assert len({t["hes"] for t in doc_types["types"]}) == 32
+    assert "32 of its 41 terms" in doc_types["sources"][0]["description"]
+    assert len({t["uri"] for t in types.values()}) == 32
 
 
 def test_every_type_keeps_its_amcr_identity(doc_types):
-    for t in doc_types["types"]:
-        assert re.fullmatch(r"HES-\d{6}", t["hes"])
-        assert t["uri"] == f"https://api.aiscr.cz/id/{t['hes']}"
+    for tid, t in doc_types["options"]["document_type"].items():
+        assert re.fullmatch(r"https://api\.aiscr\.cz/id/HES-\d{6}", t["uri"])
         assert t["cs"] and t["en"]
-        assert t["group"] in doc_types["groups"]
-        assert re.fullmatch(r"[a-z][a-z0-9_]*", t["id"])
+        assert t["group"] in GROUPS
+        assert re.fullmatch(r"[a-z][a-z0-9_]*", tid)
 
 
 def test_the_abstain_option_is_the_unspecified_document(doc_types):
-    (abstain,) = [t for t in doc_types["types"] if t["id"] == doc_types["abstain"]]
-    assert abstain["hes"] == "HES-001112" and abstain["group"] == "unspecified"
+    unspecified = doc_types["options"]["document_type"]["unspecified"]
+    assert unspecified["uri"].endswith("HES-001112") and unspecified["group"] == "unspecified"
+    for view in doc_types["views"].values():
+        assert set(view["abstain"].values()) == {"unspecified"}
 
 
 def test_the_data_only_types_are_out(doc_types):
-    kept = {t["hes"] for t in doc_types["types"]}
+    kept = {t["uri"].rsplit("/", 1)[-1] for t in doc_types["options"]["document_type"].values()}
     assert all(e["hes"] not in kept for e in doc_types["excluded"])
     assert {e["hes"] for e in doc_types["excluded"]} >= {
         "HES-001113",
@@ -79,41 +74,49 @@ def test_each_view_matches_the_list_and_its_digest(doc_types):
     builder = _builder()
     for name, view in doc_types["views"].items():
         questions = view["questions"]
-        assert list(questions) == ["group", view["type_question"]], name
         for question in questions.values():
             assert question["type"] == "choice" and 2 <= len(question["criteria"]) <= 255
-        assert view["schema_digest"] == builder.schema_digest(questions), name
-        assert list(questions["group"]["criteria"]) == list(doc_types["groups"])
-    document = doc_types["views"]["pdf_document"]["questions"]
-    assert list(document["document_type"]["criteria"]) == [t["id"] for t in doc_types["types"]]
+        assert view["digest"] == builder.canonical_sha512(
+            {"state": view["state"], "questions": questions}
+        ), name
+        if "group" in questions:
+            assert list(questions["group"]["criteria"]) == GROUPS
+    document = doc_types["views"]["document"]["questions"]
+    assert list(document["document_type"]["criteria"]) == list(
+        doc_types["options"]["document_type"]
+    )
 
 
 def test_every_view_is_image_only(doc_types):
     views = doc_types["views"]
-    assert set(views) == {"pdf_page", "pdf_document"}
-    assert doc_types["version"] == 3 and doc_types["shared_with"] == []
-    assert doc_types["scope"].startswith("form:") and "never asked from text" in doc_types["scope"]
+    assert list(views) == ["page", "figure", "document"]
+    assert doc_types["version"] == 4 and doc_types["aspect"] == "form"
+    assert doc_types["agreement"].startswith("pending")
     for name, view in views.items():
-        assert view["inputs"]["text"] == "none", name
-        assert view["inputs"]["image"].startswith("the rendered") and "image" in view["item"]
+        assert view["modality"] == "image", name
+        assert "image" in view["state"]["item"]
+    assert [v["level"] for v in views.values()] == ["page", "block", "document"]
+    assert views["figure"]["block_types"] == ["figure", "chart", "image"]  # atrium_page_selection's
 
 
-def test_a_page_is_asked_its_picture_type_and_a_document_its_full_type(doc_types):
-    page = doc_types["views"]["pdf_page"]
-    document = doc_types["views"]["pdf_document"]
-    assert page["type_question"] == "image_type" and document["type_question"] == "document_type"
-    pictures = [t["id"] for t in doc_types["types"] if t["group"] in doc_types["picture_groups"]]
+def test_a_page_and_a_figure_are_asked_the_picture_type_and_a_document_its_full_type(doc_types):
+    page, figure, document = (doc_types["views"][v] for v in ("page", "figure", "document"))
+    assert list(page["questions"]) == ["group", "image_type"]
+    assert list(figure["questions"]) == ["image_type"]
+    assert list(document["questions"]) == ["group", "document_type"]
+    types = doc_types["options"]["document_type"]
+    pictures = [tid for tid, t in types.items() if t["group"] in doc_types["picture_groups"]]
     offered = list(page["questions"]["image_type"]["criteria"])
-    assert offered == pictures + [doc_types["abstain"]] and len(offered) == 26
-    written = {t["id"] for t in doc_types["types"] if t["group"] == "text"}
+    assert offered == pictures + ["unspecified"] and len(offered) == 26
+    assert list(figure["questions"]["image_type"]["criteria"]) == offered
+    assert list(doc_types["options"]["image_type"]) == offered
+    written = {tid for tid, t in types.items() if t["group"] == "text"}
     assert len(written) == 6 and not written & set(offered)
     assert written <= set(document["questions"]["document_type"]["criteria"])
-    # a type reads the same in both views
+    # a type reads the same in every view
     page_criteria = page["questions"]["image_type"]["criteria"]
     document_criteria = document["questions"]["document_type"]["criteria"]
     assert all(page_criteria[k] == document_criteria[k] for k in offered)
-    # the document view asks what v2's page view asked, so its digest is unchanged
-    assert document["schema_digest"].startswith("6c5e8abb")
 
 
 def test_the_questions_name_no_input(doc_types):
@@ -123,7 +126,7 @@ def test_the_questions_name_no_input(doc_types):
                 "page" not in question["instructions"]
                 and "attached" not in question["instructions"]
             )
-    groups = doc_types["views"]["pdf_page"]["questions"]["group"]["criteria"]
+    groups = doc_types["views"]["page"]["questions"]["group"]["criteria"]
     assert all("page" not in text for text in groups.values())
 
 
@@ -131,12 +134,22 @@ def test_only_one_version_of_the_list_is_committed():
     assert sorted(p.name for p in LIST.parent.glob("document_type.v*.json")) == [LIST.name]
 
 
+def test_the_source_is_pinned_by_sha512(doc_types):
+    (source,) = doc_types["sources"]
+    assert source["repository"] == "ufal/atrium-keyword-extract"
+    assert source["path"] == "data_samples/vocab/amcr_flat.json"
+    assert re.fullmatch(r"[0-9a-f]{128}", source["sha512"]) and "sha256" not in json.dumps(
+        doc_types
+    )
+
+
 @pytest.mark.skipif(
     not SIBLING_VOCAB.is_file(), reason="no atrium-keyword-extract checkout beside this repository"
 )
 def test_the_committed_list_is_what_the_vocabulary_gives(doc_types):
-    built = _builder().build(SIBLING_VOCAB, source_commit=doc_types["source"]["commit"])
-    if built["source"]["sha256"] != doc_types["source"]["sha256"]:
+    builder = _builder()
+    built = builder.build(SIBLING_VOCAB, source_commit=doc_types["sources"][0]["commit"])
+    if built["sources"][0]["sha512"] != doc_types["sources"][0]["sha512"]:
         pytest.skip(
             "the sibling vocabulary is another version than the one the list was built from"
         )
