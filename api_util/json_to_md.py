@@ -1,12 +1,10 @@
 """
 api_util/json_to_md.py — AtriumDocument JSON → visually-rich Markdown.
 
-Closes the loop `regenerable.markdown` currently leaves open: llm-enrich already
-records the annotated Markdown as a *recipe* rather than a stored path — e.g.
-``{"from": "<doc_id>.document.json", "converter": "json_to_md@1.1", "detail":
-"full"}`` — but until now nothing could actually execute that recipe from just
-the JSON. A consumer holding only the AtriumDocument record (the FAIR search
-artifact issue #13 settled on) had a dangling pointer, not a regenerable one.
+Renders the record itself, so a consumer holding only the AtriumDocument record (the FAIR
+search artifact issue #13 settled on) can make its Markdown again. Record schema 2.0 keeps no
+``regenerable`` recipe (atrium-project#84: a regeneration recipe is run data, not content), so
+the Markdown is made from the record when it is needed and stored nowhere with it.
 
 Renders through the SAME cue vocabulary as the TEITOK/ALTO/PDF/DOCX front-ends
 (``api_util/layout_md.py``'s ``CUE_SCHEMA``, via ``xml_to_md.rows_to_layout_markdown``)
@@ -15,8 +13,9 @@ also do two things no other converter can, because only the record carries the
 data for them:
 
   * emit ``NEEDS_OCR``/``OCR`` cues straight from ``pages[].needs_ocr``/``pages[].ocr``;
-  * drop heuristically-bad lines via ``lines[].categ``/``quality_score`` before
-    they ever reach the model, via ``--min-quality``.
+  * drop lines that do not decode (the ``decode:garbled``/``decode:inverted`` flags) or that
+    ocr-postprocess called ``Trash`` before they ever reach the model, and, via
+    ``--min-quality``, lines below a ``quality_score``.
 
 ``--detail`` picks the cue profile — ``full`` (the default), ``standard`` or ``minimal``,
 defined in ``layout_md.py`` (atrium-project#70 item 1). The text lines are the same in all
@@ -45,35 +44,53 @@ if _repo_root not in sys.path:
 
 from api_util import layout_md as L  # noqa: E402
 from api_util import xml_to_md  # noqa: E402
-from atrium_document import load_document  # noqa: E402
-from atrium_vocab import UNTRUSTWORTHY_LINE_CATEGORIES  # noqa: E402
+from atrium_vocab import (  # noqa: E402
+    DECODE_FLAGS,
+    LEGACY_DECODE_FLAGS,
+    UNTRUSTWORTHY_LINE_CATEGORIES,
+)
 
 #: Line categories excluded from the rendered text by default — text this pipeline has
 #: already judged untrustworthy, which would only degrade the LLM's read of the page
-#: rather than inform it.
-#:
-#: The hub's semantic set, `atrium_vocab.UNTRUSTWORTHY_LINE_CATEGORIES` — ("Garbage",
-#: "Inverted", "Trash") — which spans both originators of `lines[].categ`:
-#: `api_util/digital_to_json.py` writes Garbage/Inverted on the digital-born path
-#: (`atrium_vocab.LINE_CATEGORY_ORIGINATORS["digital-convert"]`), alto-postprocess writes
-#: {Clear, Empty, Noisy, Non-text, Trash} on the OCR path.
+#: rather than inform it: `atrium_vocab.UNTRUSTWORTHY_LINE_CATEGORIES` (`Trash`, ocr-postprocess's
+#: line-quality verdict).
 #:
 #: FIXED — defect V-1 of the hub's `docs/skos_strategy.md` §6 (atrium-alto-postprocess#31,
 #: 2026-09-25). This was frozenset({"Garbage", "Inverted"}), the digital-convert set only, so
 #: on the OCR path it matched nothing and every `Trash` line reached the model. Filtering
 #: `Trash` changes what the model is shown on every OCR document — the point of the fix.
-DROP_CATEGORIES = frozenset(UNTRUSTWORTHY_LINE_CATEGORIES)
+#:
+#: digital-convert's decode verdicts are a system apart (D18 rules 2 and 3, atrium-project#84):
+#: line FLAGS (`lines[].flags`, as on docproc lines; `DROP_FLAGS`), never a category. A 1.x
+#: record or development dict that still carries `Garbage`/`Inverted` as `categ` is read the
+#: same way (`atrium_vocab.LEGACY_DECODE_FLAGS`).
+DROP_CATEGORIES = frozenset(UNTRUSTWORTHY_LINE_CATEGORIES) | frozenset(LEGACY_DECODE_FLAGS)
 
-#: The recipe id a record's ``regenerable.markdown`` names for this converter. 1.1 added the
-#: ``standard``/``minimal`` profiles and LAYOUT_MARGIN; a 1.0 recipe renders as 1.1 ``full``
-#: minus LAYOUT_MARGIN. The keyword stage (atrium-keyword-extract, where the LLM client moved
-#: in #1) writes the same literal without importing this module; tests/test_json_to_md.py pins
-#: it, so a change here is deliberate and goes there too.
+#: Line flags excluded from the rendered text: digital-convert's decode verdicts
+#: (`atrium_vocab.DECODE_FLAGS`: a text layer that decodes to wrong characters, or mirrored
+#: text), and their spelling before 2026-11-16 (`Garbage`, `Inverted`).
+DROP_FLAGS = frozenset(DECODE_FLAGS) | frozenset(LEGACY_DECODE_FLAGS)
+
+
+def load_json(path: str | Path) -> Dict[str, Any]:
+    """A record or development dict from a file, as written: no schema migration, because the
+    2.0 migration drops the layout cues (`group_id`, `style`, `tables`) this renderer reads."""
+    import json  # noqa: PLC0415
+
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: a record is a JSON object, not a {type(data).__name__}")
+    return data
+
+
+#: This converter's id and version. 1.1 added the ``standard``/``minimal`` profiles and
+#: LAYOUT_MARGIN. The keyword stage (atrium-keyword-extract, where the LLM client moved in #1)
+#: names the renderer by the same literal in its logs, without importing this module;
+#: tests/test_json_to_md.py pins it, so a change here is deliberate and goes there too.
 CONVERTER_ID = "json_to_md@1.1"
 
-#: Every profile of the schema's ``regenerable.detail`` enum is implemented (atrium-project#70
-#: item 1, 2026-09-30); the table is ``layout_md.PROFILE_CUES``. An unknown value is refused,
-#: never downgraded to ``full``.
+#: Every ``detail`` profile is implemented (atrium-project#70 item 1, 2026-09-30); the table is
+#: ``layout_md.PROFILE_CUES``. An unknown value is refused, never downgraded to ``full``.
 IMPLEMENTED_DETAIL_LEVELS = frozenset(L.DETAIL_LEVELS)
 
 #: `lines[].style.region` values (written by `api_util/digital_to_json.py`; see
@@ -150,7 +167,7 @@ def _rows_from_lines(
     ordinals = ordinals if ordinals is not None else page_ordinals([], lines)
     rows: List[dict] = []
     for line in lines:
-        if line.get("categ") in DROP_CATEGORIES:
+        if line.get("categ") in DROP_CATEGORIES or DROP_FLAGS & set(line.get("flags") or ()):
             continue
         score = line.get("quality_score")
         if score is not None and score < min_quality:
@@ -492,7 +509,7 @@ def read_document_rows(
     renderer is shared rather than re-implemented. ``fallback_text`` is set only
     when ``lines[]`` yielded nothing usable.
     """
-    return rows_from_record(load_document(str(doc_json_path)), min_quality=min_quality)
+    return rows_from_record(load_json(doc_json_path), min_quality=min_quality)
 
 
 def render_record(
@@ -501,8 +518,8 @@ def render_record(
     """Render a record already in memory — what ``convert()`` does after loading the file.
 
     ``api_util/doc_to_visual_md.py`` renders PDF/DOCX through this, straight from
-    ``digital_to_json.build_record()``, so the Markdown the model reads and the record that
-    is stored come from one conversion (#10 G8). Raises ``ValueError`` for an unknown
+    ``digital_to_json.build_development()``, so the Markdown the model reads and the docproc
+    that is stored come from one reading (#10 G8). Raises ``ValueError`` for an unknown
     ``detail``.
     """
     L.check_detail(detail)
@@ -549,7 +566,7 @@ def convert(
         doc_id = doc_id[: -len(".document.json")]
 
     return render_record(
-        load_document(str(doc_json_path)), title=doc_id, detail=detail, min_quality=min_quality
+        load_json(doc_json_path), title=doc_id, detail=detail, min_quality=min_quality
     )
 
 
@@ -568,7 +585,10 @@ if __name__ == "__main__":
         help="Cue profile: full (default), standard or minimal (see api_util/layout_md.py).",
     )
     parser.add_argument(
-        "--min-quality", type=float, default=0.0, help="Drop lines below this quality_score."
+        "--min-quality",
+        type=float,
+        default=0.0,
+        help="Drop lines below this quality_score (ocr-postprocess's; a line it did not score is kept).",
     )
     args = parser.parse_args()
 

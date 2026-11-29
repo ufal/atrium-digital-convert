@@ -1,23 +1,39 @@
 #!/usr/bin/env python3
 """
-api_util/digital_to_json.py — born-digital documents → `atrium_document` JSON.
+api_util/digital_to_json.py — born-digital documents → docproc (`atr/docproc-json`).
 
-Reads every born-digital type AMČR accepts (atrium-digital-convert#2): PDF and DOCX with this
-repository's structural readers (geometry, groups, styles, tables), ODT, ODS, XLSX and RTF with
-the shared reader atrium-ocr-postprocess owns (`text_formats.py`, vendored; see
-`api_util/digital_text.py`), and legacy DOC and XLS after a headless LibreOffice conversion
-(`api_util/digital_legacy.py`). An AMČR seed's `source.sha512` is checked against the bytes of
-the original before anything is read (`source_digest_mismatch`, see `verify_seed_digest()`).
+Every input takes one of two workflows (atrium-digital-convert#9):
 
-The `digital-convert` originator (hub issue #18 §1a, plan §2). `BLOCK_OWNERS` gives the
-positional plane — `pages`, `content`, `lines`, `tables` — two possible originators, and
-which one applies is fixed per document by `source.origin`:
+  * **visual** — a document with pages, each given a text-layer verdict; a page whose text
+    cannot be used is `needs_atr` and goes, with the whole document, to page-classification and
+    the ATR. A PDF is read on its own pages by this repository's structural readers. An office
+    document (DOCX, DOC, ODT, RTF) keeps its native text — DOCX with this repository's reader, ODT
+    and RTF with the shared reader atrium-ocr-postprocess owns (`text_formats.py`, vendored; see
+    `api_util/digital_text.py`), DOC through its LibreOffice DOCX — and takes its pages from a
+    headless LibreOffice rendering (`api_util/office_render.py`): the native text is placed on the
+    rendered pages (`api_util/render_place.py`), which gives it page numbers and boxes in pt. Its
+    text is its own XML, read in full; a rendered page with no text of its own (no line outside its
+    running header and footer) that shows a picture is `needs_atr` all the same, as a PDF page
+    without text is: its text, if any, is in the picture (a pasted scan; atrium-project#84 decision
+    3). Every picture a page shows is a `figure` block in the docproc (decision 6), and the pages
+    with figure blocks go to page-classification beside the forced ones (decision 4). The rendered
+    PDF is named in the paradata for every office document, not stored (decision 5), and is what the
+    ATR and page-classification read (`--rendered-out`).
+  * **textual** — text with no pages to render: spreadsheets, every non-empty cell as the sheet
+    displays it (an ODS as its file stored it; an XLSX or XLS as LibreOffice displays it in
+    cs-CZ, read as ODS, `api_util/digital_legacy.py`), and the text-only inputs (TXT, CSV, TSV,
+    JSON), extracted as they are. Never the ATR; straight to scoring.
 
-    ocr:* / vlm:* / ABBYY-ALTO   → alto-postprocess
-    digital-born* / pdf / docx   → digital-convert   ← this module
+Images skip digital-convert and go to the ATR (H13). An AMČR seed's `source.sha512` is checked
+against the bytes of the original before anything is read (`source_digest_mismatch`, see
+`verify_seed_digest()`).
 
-The two are mutually exclusive per document, so nothing here is a second opinion on an
-ALTO document; it is the *only* writer of the plane for a born-digital one.
+Since ARÚP's output contract of 12 November 2026 (atrium-project#84 §1) the output is docproc,
+the layout format the ATR writes for scanned pages: pages, blocks and lines with the text-layer
+verdict of each page and `needs_atr` where its text cannot be used (`api_util/docproc_writer.py`).
+digital-convert writes no record and refuses no document: ocr-postprocess builds the record from
+docproc. The docproc of a document with pages that need the ATR is an intermediate (`stored:
+false` in the paradata, H14): the ATR's is the stored one.
 
 Four layers, per §2 of llm-enrich's #18 plan (this repository's name before v1.0.0-beta; the plan was
 not carried over to the new dev logs):
@@ -36,11 +52,12 @@ not carried over to the new dev logs):
      Imported lazily, so the base install and the fast lane never pay for either.
   B. **Normalization** — paragraph grouping from geometry, and the decode-sanity gate
      that turns "born-digital" into "born-digital and actually readable".
-  C. **Serialization** — into `DocumentRecord` as `program="digital-convert"`, writing
-     only this program's declared field grants, with the licence union of the components
-     this run actually used (accretion rule 5).
-  D. **Validation & export** — the §1b round-trip assertion *and*
-     `validate_document()`. If either fails, **no `doc.json` is emitted**.
+  C. **Serialization** — docproc (`api_util/docproc_writer.py`), and a record-shaped
+     development dict (`development_dict()`) that the Markdown and `/describe` views read.
+     No run data and no licence in either.
+  D. **Validation & export** — the docproc is validated against the proposal schema
+     (`schemas/docproc/`); a docproc that fails is never written. The run's paradata name
+     the original read and the docproc written by SHA-512 (`record_run()`).
 
 ## Born-digital ≠ trustworthy text
 
@@ -62,68 +79,74 @@ absent from it.
 
 Detection feeds two outputs, and deliberately not a third:
 
-  * `lines[].categ` = **`"Garbage"`** — the exact spelling `api_util/json_to_md.py`'s
-    `DROP_CATEGORIES` filters on. `categ` is an open string in the schema, so a synonym
-    would silently disable the filter instead of failing validation.
-  * `pages[].needs_ocr` + `pages[].needs_ocr_reason` — the documented digital→OCR
-    hand-off. Setting `needs_ocr` is what *authorises* `alto-postprocess` to re-originate
-    this record's plane, even though `source.origin` stays `digital-born-*` (which remains
-    truthful: it describes how the ORIGINAL was acquired). `pages[].ocr` is never granted
-    to this program, so "was this OCR'd" stays answerable from the record.
+  * the line flag **`decode:garbled`** (docproc `lines[].flags`; `decode:inverted` for mirrored
+    text): the decode verdict, never a line category (D18 rule 2: categories are the record
+    builder's), with the line's `decode_score`. `json_to_md` drops such a line from the Markdown
+    view.
+  * the page's `needsAtr` + `needsAtrReason` (in the development dict `needs_ocr` and its
+    reason) — the page goes to the ATR, and `metadata.routing` says so.
   * **Not** a silent repair. `decode_sanity()` returns the recovered string because it is
     the single most useful thing a human triaging the document can see, but this converter
     REPORTS; routing policy lives outside it. Rewriting text under the reader's feet would
-    make `source.sha256` describe a document whose text no longer matches it.
+    make the original's digest describe a document whose text no longer matches it.
 
 The same hand-off carries three more page verdicts (Issue #18, 2026-09-25 — the #10 §9 gap
 register): a page with no text layer but an image or vector paths on it (a scanned plate,
 text drawn as curves), a text layer of U+FFFD/control characters (a subset font without
 /ToUnicode; pdfminer's `(cid:N)` placeholders count, #5), and a text layer that is a prior OCR
 run's invisible text over a page image. A page whose only text is its running header or footer,
-over images that cover it, has no text layer either (#5).
-When OCR-layer pages are at least half of the text-bearing pages, the document is not
-born-digital at all and is refused (exit 3): its originator is alto-postprocess, as
-`ocr:pdf-text-layer` — the rule atrium-alto-postprocess `default_source_origin` applies.
+over images that cover it, has no text layer either (#5). An office document's rendered page with
+no text of its own (no line outside its running header and footer) that shows a picture goes to
+the ATR too, by the same rule (atrium-project#84 decision 3, `_reason_picture_only`).
+No document is refused for its pages (#84 §1): until #84 a PDF mostly of prior-OCR pages was
+refused whole (`ocr_text_layer`).
 
-## Layout cues (the #18 mapping table)
+## Layout cues (the #18 mapping table), as docproc carries them
 
-  * pages — PDF pages (with their `/PageLabels`), DOCX pages from explicit breaks, section
-    breaks and Word's `lastRenderedPageBreak` (the rules alto-postprocess #31 uses);
-  * `lines[].group_id` — PDF text blocks (per column), DOCX paragraphs, table cells;
-  * `lines[].style` — `bold`, `italic`, `heading_level` (PDF: by size; DOCX: outline level
-    or style name) and `region` ∈ {page_header, page_footer, footnote};
-  * `tables[]` — DOCX tables and ruled PDF tables (Docling: any table), shape only;
-  * `lines[].bbox` + `pages[].canvas` — PDF only.
+  * pages — PDF pages (with their `/PageLabels`), an office document's rendered pages, a
+    sheet, a form-feed section of a TXT; one page for a CSV, TSV or JSON;
+  * blocks — PDF text blocks (per column), DOCX paragraphs (one block per page they reach), sheets,
+    TXT paragraphs, JSON string values (the IR's `group_id`);
+  * block types — `heading` with `level` (PDF: by size; DOCX: outline level or style name),
+    `header`, `footer`, `footnote` (the IR's `region`), `paragraph`;
+  * `table` blocks with `cellGrid` — DOCX tables and ruled PDF tables (Docling: any table);
+  * line and block boxes, page sizes — PDF and rendered office documents.
 
 ## Coordinates
 
 `$defs/bbox` is normative: **origin top-left, y increasing downwards**, in the unit named by
 that page's `canvas.unit`. For pdfplumber that means `top`/`bottom` — never `y0`/`y1`, which
 are PDF user space (origin bottom-left) and are the specific mistake the schema description
-calls out. DOCX has no page geometry without rendering, so a DOCX document carries no
-`bbox` and therefore no `canvas` either.
+calls out. An office document's boxes are measured on its rendering, in the rendered PDF's
+points. The textual workflow carries no box and no page size (the proposal schema allows it for
+flow documents, ask 13).
 
 ## Exit codes
 
-    0  record written
-    2  a dependency is missing (advice printed, no traceback) — LibreOffice for DOC/XLS too
-    3  not an input this converter takes: unsupported format, an OCR-layer PDF, or a seed
-       whose source.sha512 is not the file's digest (source_digest_mismatch)
-    4  the file is broken: corrupt, encrypted, over the ZIP limits, a failed conversion, or
-       over a limit (MAX_PAGES, LIBREOFFICE_TIMEOUT_S)
+    0  docproc written
+    2  a dependency is missing (advice printed, no traceback) — LibreOffice for an office
+       document (DOCX, DOC, ODT, RTF) and an XLSX or XLS
+    3  not an input this converter takes: unsupported format (an image among them), a seed
+       whose source.sha512 is not the file's digest (source_digest_mismatch), or a
+       --document-json seed that cannot be opened (invalid_record)
+    4  the file is broken: empty, corrupt, encrypted, over the ZIP limits, a failed
+       conversion or rendering, a reading that would skip content, or over a limit
+       (MAX_PAGES, LIBREOFFICE_TIMEOUT_S, the ODF repeat cap)
 
 Usage:
-    python api_util/digital_to_json.py report.pdf --document-json-out report.document.json
-    python api_util/digital_to_json.py report.docx --document-json prev.json --out out.json
+    python api_util/digital_to_json.py report.pdf --docproc-out report.docproc.json
+    python api_util/digital_to_json.py report.docx --document-json seed.document.json --out-dir out/ \
+        --rendered-out out/report.rendered.pdf
+    python api_util/digital_to_json.py finds.csv --docproc-out finds.docproc.json
     python api_util/digital_to_json.py report.pdf --engine docling --paradata-dir paradata/
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
-import tempfile
 import unicodedata
 import zipfile
 from dataclasses import dataclass
@@ -152,17 +175,20 @@ from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine`
     font_flags,
     is_inverted,
     missing_dependency,
-    sha256_file,
+    page_graphics,
     sha512_file,
     text_layer_of,
 )
 from atrium_document import (  # noqa: E402
-    DocumentRecord,
+    SCHEMA_VERSION,
     canonical_doc_id,
-    load_document,
-    validate_document,
 )
-from atrium_limits import LimitExceeded  # noqa: E402
+from atrium_limits import ContentLimitError, LimitExceeded  # noqa: E402
+
+try:
+    from atrium_paradata import RENDERED_PDF_DISTRIBUTION  # noqa: E402
+except ImportError:  # pragma: no cover - a bundle without the paradata module writes none
+    RENDERED_PDF_DISTRIBUTION = "rendered-pdf"
 
 __all__ = [
     "REGION_FOOTER",
@@ -184,7 +210,6 @@ __all__ = [
 
 #: Kept for callers of the pre-split names.
 _missing = missing_dependency
-_sha256 = sha256_file
 _font_flags = font_flags
 _is_inverted = is_inverted
 
@@ -200,19 +225,17 @@ ORIGIN_DOCX = "digital-born-docx"
 #: `--engine` values. `light` is the default and the only one the fast lane exercises.
 ENGINES: Tuple[str, ...] = ("light", "docling")
 
-#: `--docx-page-breaks` values — alto-postprocess `[TEXT_INGEST].PAGE_BREAKS`, same meaning.
-DOCX_PAGE_BREAK_MODES: Tuple[str, ...] = ("auto", "explicit", "none")
+#: (`--docx-page-breaks` is gone since atrium-digital-convert#9: an office document's pages are its
+#: rendering's; the native DOCX reading runs with explicit breaks only, `extract_docx()`.)
 
 # ---------------------------------------------------------------------------
-# Line-category labels  (hub registry: atrium_vocab.LINE_CATEGORY_ORIGINATORS)
+# Decode verdicts  (hub registry: atrium_vocab.DECODE_VERDICT_ORIGINATORS)
 # ---------------------------------------------------------------------------
-# The two load-bearing `categ` spellings this converter writes, and the only ones it
-# ever writes. `lines[].categ`'s other authorised originator, alto-postprocess, emits a
-# DISJOINT five-value set ({Clear, Empty, Noisy, Non-text, Trash}) — an OCR verdict over
-# a rendered image, where these two are a decode-sanity verdict over an embedded text
-# layer. The disjointness is deliberate and is not drift to reconcile; a consumer that
-# filters this field must handle BOTH sets (see defect V-1 in the hub's
-# docs/skos_strategy.md §6, and the note over `json_to_md.DROP_CATEGORIES`).
+# The two verdicts this converter gives a line whose embedded text layer does not decode,
+# and the only ones it gives. They are a system apart from line quality (D18 rules 2 and 3,
+# atrium-project#84): carried as the docproc line flags `decode:garbled` and
+# `decode:inverted` (`DECODE_FLAGS`), with the line's `decode_score`, never as a
+# `lines[].categ` value (the record builder's five line-quality categories).
 #
 # The strings are TAKEN FROM the hub registry rather than typed here, so the declaration
 # and the emission cannot drift apart unnoticed — but never at the cost of changing what
@@ -223,33 +246,45 @@ DOCX_PAGE_BREAK_MODES: Tuple[str, ...] = ("auto", "explicit", "none")
 # agrees with them, and a disagreement is REPORTED and then ignored. That follows the
 # house idiom (atrium_document.py's origin check, alto-postprocess's text_util.py):
 # abstain with a NOTE on stderr, never fatal. Silence means agreement.
-_CATEG_FALLBACK: Tuple[str, ...] = ("Garbage", "Inverted")
+_DECODE_FALLBACK: Tuple[str, ...] = ("garbled", "inverted")
 
 try:
-    from atrium_vocab import LINE_CATEGORY_ORIGINATORS as _VOCAB_LINE_CATEGORY_ORIGINATORS
-except ImportError:  # registry not vendored here — abstain, do not guess
+    from atrium_vocab import DECODE_VERDICT_ORIGINATORS as _VOCAB_DECODE_VERDICT_ORIGINATORS
+except ImportError:  # registry not vendored here, or one from before 2026-11-16 — abstain
     _declared: Tuple[str, ...] = ()
 else:
-    _declared = tuple(sorted(_VOCAB_LINE_CATEGORY_ORIGINATORS.get(PROGRAM, ())))
+    _declared = tuple(sorted(_VOCAB_DECODE_VERDICT_ORIGINATORS.get(PROGRAM, ())))
 
-if _declared and _declared != _CATEG_FALLBACK:
+if _declared and _declared != _DECODE_FALLBACK:
     print(
-        f"[digital_to_json] NOTE - line-category drift: this module emits "
-        f"{list(_CATEG_FALLBACK)} but atrium_vocab declares {list(_declared)} for "
-        f"originator {PROGRAM!r}. Emission is unchanged; reconcile the registry or this "
-        f"file (see defect V-1 in the hub's docs/skos_strategy.md).",
+        f"[digital_to_json] NOTE - decode-verdict drift: this module emits "
+        f"{list(_DECODE_FALLBACK)} but atrium_vocab declares {list(_declared)} for "
+        f"originator {PROGRAM!r}. Emission is unchanged; reconcile the registry or this file.",
         file=sys.stderr,
     )
 
 #: Sorted, so the comparison above and the unpacking here are order-independent — the
-#: registry sorts its own union the same way (`atrium_vocab.LINE_CATEGORIES`).
-CATEGORIES_EMITTED: Tuple[str, ...] = _declared if _declared == _CATEG_FALLBACK else _CATEG_FALLBACK
+#: registry sorts its own verdicts the same way (`atrium_vocab.DECODE_VERDICTS`).
+VERDICTS_EMITTED: Tuple[str, ...] = _declared if _declared == _DECODE_FALLBACK else _DECODE_FALLBACK
 
-#: The two load-bearing `categ` spellings (`json_to_md.DROP_CATEGORIES`).
-CATEG_GARBAGE, CATEG_INVERTED = CATEGORIES_EMITTED
+#: The two decode verdicts (`DigitalLine.decode`).
+DECODE_GARBLED, DECODE_INVERTED = VERDICTS_EMITTED
 
-#: Below this decode-sanity ratio a line is `Garbage` — the density signal, for a line
-#: whose diacritics are mostly wrong.
+#: How a verdict is spelled as a docproc line flag (`atrium_vocab.DECODE_FLAG_PREFIX`).
+DECODE_FLAG_PREFIX = "decode:"
+
+#: The line flags, `decode:garbled` and `decode:inverted` (`atrium_vocab.DECODE_FLAGS`).
+DECODE_FLAGS: Tuple[str, ...] = tuple(DECODE_FLAG_PREFIX + verdict for verdict in VERDICTS_EMITTED)
+
+
+def decode_flag(verdict: str) -> str:
+    """The docproc line flag of a decode verdict: `garbled` → `decode:garbled`."""
+    return DECODE_FLAG_PREFIX + verdict
+
+
+#: Below this decode score a line is `garbled` — the density signal, for a line whose
+#: diacritics are mostly wrong. (A decode threshold, whatever the historical name says: the
+#: name is kept because ocr-postprocess's `text_formats.py` ports the rule and cites it.)
 QUALITY_GARBAGE_BELOW = 0.90
 
 #: ...and this many confusable characters condemn a line regardless of its length.
@@ -262,7 +297,7 @@ QUALITY_GARBAGE_BELOW = 0.90
 #: line is a systematic decode fault, which is exactly the shape of this failure.
 #:
 #: The two rules are kept separate rather than folded into one score because they answer
-#: different questions — "how corrupt is this line?" (which `quality_score` must keep
+#: different questions — "how corrupt is this line?" (which `decode_score` must keep
 #: reporting as a 0–1 axis) and "is this line trustworthy at all?".
 GARBAGE_MIN_HITS = 2
 
@@ -272,7 +307,7 @@ GARBAGE_MIN_HITS = 2
 #: JSON route had no such check, so switching the auto-convert to it would have regressed.
 #: A glyph pdfminer cannot map arrives here as U+FFFD: the light engine turns its `(cid:N)`
 #: placeholder into one (`digital_ir.unmapped_to_replacement`, #5), so a line whose glyphs are
-#: mostly unmapped is `Garbage`, and a line with a few (the letters outside WinAnsi of a font
+#: mostly unmapped is `garbled`, and a line with a few (the letters outside WinAnsi of a font
 #: without /ToUnicode) keeps them visible as U+FFFD without condemning its page.
 GARBLE_CHAR_SHARE = 0.15
 
@@ -281,28 +316,42 @@ GARBLE_CHAR_SHARE = 0.15
 #: Italian letters (`è`, `ù`, `ì`, `ò`). Ported from atrium-alto-postprocess
 #: `text_formats.mojibake_line` (#31, Phase 4) so both tools judge a line alike: a letter
 #: CP1250 and CP1252 share that Czech uses (so it survives the misread), and no letter only
-#: French uses. "très complète" was Garbage here before.
+#: French uses. "très complète" was garbled here before.
 MOJIBAKE_SHARED_LETTERS = frozenset("áíúýšžÁÍÚÝŠŽ")
 MOJIBAKE_FOREIGN_LETTERS = frozenset("àêûœÀÊÛŒ")
-
-#: Page-level band cutoffs, matching the vocabulary alto-postprocess already uses so a
-#: consumer does not have to know which originator wrote the page.
-BAND_CLEAR_AT = 0.90
-BAND_NOISY_AT = 0.50
 
 #: Paragraph splitting. Measured on tests/fixtures/digital/minimal.pdf: 2.0 pt between
 #: lines of one paragraph, 34.0 pt between paragraphs (digital_born/README.md). A ratio
 #: is used rather than an absolute, because the gap scales with the font.
 PARAGRAPH_GAP_RATIO = 1.8
 
-#: The `ocr` text-layer verdict needs at least this share of the text-bearing pages before the
-#: whole DOCUMENT is refused — ocr-postprocess `default_source_origin`'s rule. The default only:
-#: the effective value is the `OCR_LAYER_DOCUMENT_SHARE` setting (tool_limits.py, reported in
-#: the service's /info), read per document by `ocr_layer_document_share()`.
-OCR_LAYER_DOCUMENT_SHARE = 0.5
+#: The two workflows an input takes (atrium-digital-convert#9). `visual`: a document with pages,
+#: each given a verdict and described by what it shows (its pictures, `digital_ir.page_pictures`,
+#: `figure` blocks in the docproc) — a PDF on its own pages, whose unusable pages go to the ATR,
+#: and an office document as its native text placed on the pages of its rendering, whose pages with
+#: no text of their own that show a picture go to the ATR (atrium-project#84 decision 3). `textual`: text extracted as it is,
+#: with no pages to render, straight to scoring; never the ATR.
+WORKFLOW_VISUAL = "visual"
+WORKFLOW_TEXTUAL = "textual"
 
-#: Every input kind `sniff()` answers: every born-digital type AMČR accepts.
-KINDS: Tuple[str, ...] = ("pdf", "docx", "odt", "ods", "xlsx", "rtf", "doc", "xls")
+#: Office documents read as native text on rendered pages (`api_util/office_render.py`,
+#: `api_util/render_place.py`).
+RENDERED_KINDS: Tuple[str, ...] = ("docx", "doc", "odt", "rtf")
+
+#: The text-only inputs, read as they are (`api_util/digital_text.py`).
+TEXT_ONLY_KINDS: Tuple[str, ...] = ("txt", "csv", "tsv", "json")
+
+#: Every input kind `sniff()` answers. Images are not among them: they skip digital-convert and
+#: go to the ATR (H13).
+KINDS: Tuple[str, ...] = (
+    "pdf", "docx", "odt", "ods", "xlsx", "rtf", "doc", "xls", "txt", "csv", "tsv", "json",
+)  # fmt: skip
+
+#: The workflow of each kind (spreadsheets are tabular: textual, like CSV).
+WORKFLOWS: Dict[str, str] = {
+    kind: (WORKFLOW_VISUAL if kind == "pdf" or kind in RENDERED_KINDS else WORKFLOW_TEXTUAL)
+    for kind in KINDS
+}
 
 #: Media types per kind, for a caller (the service's 415 `accepted`, its /info).
 MEDIA_TYPES: Dict[str, str] = {
@@ -314,16 +363,11 @@ MEDIA_TYPES: Dict[str, str] = {
     "rtf": "application/rtf",
     "doc": "application/msword",
     "xls": "application/vnd.ms-excel",
+    "txt": "text/plain",
+    "csv": "text/csv",
+    "tsv": "text/tab-separated-values",
+    "json": "application/json",
 }
-
-
-def ocr_layer_document_share() -> float:
-    """The effective `OCR_LAYER_DOCUMENT_SHARE` (the setting, else the module default)."""
-    try:
-        import tool_limits  # noqa: PLC0415  (repo root)
-    except ImportError:  # pragma: no cover - the repo root is on sys.path above
-        return OCR_LAYER_DOCUMENT_SHARE
-    return float(tool_limits.OCR_LAYER_DOCUMENT_SHARE.get())
 
 
 def _czech_letters() -> frozenset:
@@ -403,7 +447,7 @@ def decode_sanity(text: str) -> DecodeReport:
 
     The score is the share of letters that are NOT a CP1250→CP1252 misread. It is
     deliberately a ratio, not a count: a caption of three words and a page of three hundred
-    must be comparable, and `pages[].quality_score` is documented as a 0–1 axis either way.
+    must be comparable, and a page's `decode_score` (their mean) is a 0–1 axis either way.
 
     `recovered` is offered only when the whole string round-trips — `encode("cp1252")` then
     `decode("cp1250")`. A string containing a character CP1252 cannot represent was never a
@@ -448,16 +492,16 @@ def decode_sanity(text: str) -> DecodeReport:
 
 
 def classify_line(line: DigitalLine, report: DecodeReport) -> Optional[str]:
-    """The `categ` this line carries, or None to leave the field absent.
+    """The decode verdict this line carries (`DigitalLine.decode`), or None when it decodes.
 
-    Only the two spellings `json_to_md.DROP_CATEGORIES` knows are ever produced. `Inverted`
-    wins over `Garbage`: mirrored text is a rendering-level fault, and its extracted string
-    is not evidence of anything, so reporting a decode verdict on it would be noise.
+    Only the two verdicts of the `decode-verdict` scheme are ever produced. `inverted` wins
+    over `garbled`: mirrored text is a rendering-level fault, and its extracted string is not
+    evidence of anything, so a verdict on its characters would be noise.
     """
     if line.inverted:
-        return CATEG_INVERTED
+        return DECODE_INVERTED
     if report.is_garbage:
-        return CATEG_GARBAGE
+        return DECODE_GARBLED
     return None
 
 
@@ -542,8 +586,39 @@ def _reason_furniture_only(page: DigitalPage) -> str:
     )
 
 
-def assess_page(page: DigitalPage) -> None:
-    """Fill in `quality_score`, `quality_band`, `needs_ocr` and its reason, in place.
+def _reason_picture_only(page: DigitalPage, pictures: int) -> str:
+    """Why a rendered office page goes to the ATR (atrium-project#84 decision 3), or "" when it
+    keeps its own text.
+
+    The PDF rule: a page with no text of its own that shows a picture. "No text of its own" is no
+    line outside the running header and footer (a header's or footer's line is page furniture, as
+    in `_reason_furniture_only`); a footnote, a table cell or a chart's text is the page's text.
+    "A picture" is one of `digital_ir.page_pictures` (a raster image of at least `GRAPHIC_MIN_SIDE`
+    that is not a repeated logo, or a drawing). So a pasted scan goes, alone or under the running
+    header; a page of a table, a chart or a text box alone keeps its text; a page with nothing on
+    it stays `empty`. The same for DOCX, DOC, ODT and RTF.
+    """
+    if not pictures or any(
+        line.region not in (REGION_HEADER, REGION_FOOTER) for line in page.lines
+    ):
+        return ""
+    return (
+        f"an office page with no text of its own (no line outside its running header or footer) "
+        f"that shows {pictures} picture(s): its text, if any, is in the picture (a pasted scan); "
+        f"read whole by the ATR, as a PDF page without text is (atrium-project#84 decision 3)"
+    )
+
+
+def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> None:
+    """Fill in the page's `decode_score`, `needs_ocr` and its reason, in place.
+
+    A page of the textual workflow (`textual`: a text-only input or a spreadsheet,
+    atrium-digital-convert#9 point 4) never needs the ATR: it has nothing to render. Its decode
+    flags stay on its lines for scoring. A rendered office page (its `render_words` measured,
+    `render_place`) keeps its text, which is its own XML read in full, and is judged by what it
+    holds instead (`_reason_picture_only`, atrium-project#84 decision 3): a page with no line
+    outside its running header and footer that shows `pictures` pictures (`digital_ir.page_pictures`)
+    goes to the ATR, as a PDF page without text does: its text, if any, is in the picture.
 
     `needs_ocr_reason` is written whenever `needs_ocr` is, and never alone. The flag means
     different things on the two originator paths — "no text layer" for a scan, "a text
@@ -551,8 +626,8 @@ def assess_page(page: DigitalPage) -> None:
     Without it every digital-born page rendered "no extractable text layer", which is false
     for a page that has one.
 
-    A page with no lines has no score: there is nothing the score could be about, and
-    writing Clear/1.0 for it is how an image-only page vanished (G1). A PDF page without text
+    A page with no lines has no decode score: there is nothing the score could be about, and
+    writing 1.0 for it is how an image-only page vanished (G1). A PDF page without text
     is flagged (Layer A's `text_layer == "none"`); an empty DOCX page (`blank`, two breaks in
     a row) is not — there is no page image for an OCR engine to read. A prior OCR layer is
     flagged whether or not any of its text became a line (a page whose words are all table
@@ -560,31 +635,29 @@ def assess_page(page: DigitalPage) -> None:
     `pages[].text_layer` (`digital_ir.text_layer_of`). That includes a `none` page that HAS lines:
     its only text is its running header or footer, over images that cover the page
     (`digital_pdf._mark_furniture_only`, #5); its lines are scored like any other.
+
+    A page whose words lose letters to glyphs without a Unicode mapping (U+FFFD) but which decodes
+    otherwise is not flagged: since atrium-digital-convert#9 (point 3, agreed 11-13) that is a
+    question of text quality, answered by ocr-postprocess's scoring of its lines, not a reason to
+    send the page to the ATR. (#5 flagged it from 10-22, at `ROUTE_DAMAGED_WORD_SHARE`.)
     """
     reasons: List[str] = []
     if not page.lines:
-        page.quality_score = None
-        page.quality_band = None
+        page.decode_score = None
         if page.text_layer == TEXT_LAYER_NONE:
             reasons.append(_reason_no_text(page))
     else:
-        scored = [ln.quality_score for ln in page.lines if ln.quality_score is not None]
-        page.quality_score = round(sum(scored) / len(scored), 4) if scored else 1.0
-        if page.quality_score >= BAND_CLEAR_AT:
-            page.quality_band = "Clear"
-        elif page.quality_score >= BAND_NOISY_AT:
-            page.quality_band = "Noisy"
-        else:
-            page.quality_band = "Trash"
+        scored = [ln.decode_score for ln in page.lines if ln.decode_score is not None]
+        page.decode_score = round(sum(scored) / len(scored), 4) if scored else 1.0
 
-        garbled = [ln for ln in page.lines if ln.categ == CATEG_GARBAGE]
+        garbled = [ln for ln in page.lines if ln.decode == DECODE_GARBLED]
         undecodable = [ln for ln in garbled if decode_sanity(ln.text).is_undecodable]
         mojibake = [ln for ln in garbled if ln not in undecodable]
         if mojibake:
             reasons.append(
                 f"embedded text layer does not decode: {len(mojibake)} of {len(page.lines)} "
                 f"lines carry CP1250 bytes read as CP1252 (mojibake diacritics), page "
-                f"decode-sanity {page.quality_score:.2f}. The page has a text layer; it is "
+                f"decode-sanity {page.decode_score:.2f}. The page has a text layer; it is "
                 f"not trustworthy."
             )
         if undecodable:
@@ -596,10 +669,9 @@ def assess_page(page: DigitalPage) -> None:
             )
         if page.text_layer == TEXT_LAYER_NONE:
             # The page's content has no text layer; its lines are a page number or a running
-            # header. Scoring them would call a scan `Clear`, so the page carries no score.
+            # header. A decode score of them would vouch for a scan, so the page carries none.
             reasons.append(_reason_furniture_only(page))
-            page.quality_score = None
-            page.quality_band = None
+            page.decode_score = None
     if page.text_layer == TEXT_LAYER_OCR:
         reasons.append(
             f"the text layer is a prior OCR run: {page.invisible_text_objects} of "
@@ -608,6 +680,11 @@ def assess_page(page: DigitalPage) -> None:
             f"source.origin ocr:pdf-text-layer)."
         )
 
+    if textual:
+        reasons = []
+    elif page.render_words is not None:
+        picture = _reason_picture_only(page, pictures)
+        reasons = [picture] if picture else []
     page.needs_ocr = bool(reasons)
     page.needs_ocr_reason = " ".join(reasons)
 
@@ -622,7 +699,10 @@ def normalize(doc: DigitalDocument) -> DigitalDocument:
     Only the shared-letter requirement is relaxed there; a French letter or a character
     CP1252 cannot hold still clears the line.
     """
-    for page in doc.pages:
+    # The pictures each page shows (atrium-project#84 decision 3): counted once, across pages,
+    # because a picture that recurs at the same place is furniture (`page_graphics`).
+    shown_per_page = page_graphics(doc) if doc.workflow == WORKFLOW_VISUAL else [0] * len(doc.pages)
+    for page, shown in zip(doc.pages, shown_per_page, strict=True):
         reports: Dict[int, DecodeReport] = {}
         for line in page.lines:
             report = decode_sanity(line.text)
@@ -630,25 +710,25 @@ def normalize(doc: DigitalDocument) -> DigitalDocument:
             quality = report.score
             if report.chars:
                 quality = min(quality, 1.0 - report.bad / report.chars)
-            line.quality_score = round(quality, 4)
-            categ = classify_line(line, report)
-            if categ:
-                line.categ = categ
+            line.decode_score = round(quality, 4)
+            verdict = classify_line(line, report)
+            if verdict:
+                line.decode = verdict
         condemned = any(
-            line.categ == CATEG_GARBAGE and reports[id(line)].is_mojibake for line in page.lines
+            line.decode == DECODE_GARBLED and reports[id(line)].is_mojibake for line in page.lines
         )
         if condemned:
             for line in page.lines:
                 report = reports[id(line)]
                 if (
-                    line.categ is None
+                    line.decode is None
                     and report.suspicious >= 1
                     and report.encodable
                     and not report.foreign
                 ):
-                    line.categ = CATEG_GARBAGE
+                    line.decode = DECODE_GARBLED
         assign_group_ids(page.lines, prefix=f"p{page.page_index}-")
-        assess_page(page)
+        assess_page(page, textual=doc.workflow == WORKFLOW_TEXTUAL, pictures=shown)
     return doc
 
 
@@ -668,7 +748,7 @@ _ODF_KINDS = {
     "application/vnd.oasis.opendocument.spreadsheet": "ods",
     "application/vnd.oasis.opendocument.spreadsheet-template": "ods",
 }
-_ACCEPTED = "PDF, DOCX, ODT, ODS, XLSX, RTF, DOC or XLS"
+_ACCEPTED = "PDF, DOCX, ODT, RTF, DOC (visual); ODS, XLSX, XLS, TXT, CSV, TSV or JSON (textual)"
 
 
 def sniff(path: str) -> str:
@@ -688,6 +768,10 @@ def sniff(path: str) -> str:
             head = handle.read(1024)
     except OSError as exc:
         raise DigitalInputError("unsupported", f"unsupported input {path!r}: {exc}") from exc
+    if not head:
+        # An empty file is a broken one, as the service answers it (422 `corrupt`), not a
+        # format this converter does not take.
+        raise DigitalInputError("corrupt", f"the file {os.path.basename(path)!r} is empty")
     if b"%PDF-" in head:
         return "pdf"
     if head.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{\\rtf"):
@@ -728,7 +812,87 @@ def sniff(path: str) -> str:
             f"unsupported input {path!r}: a legacy binary Office file that is neither a Word "
             f"document nor an Excel workbook (expected {_ACCEPTED})",
         )
-    raise DigitalInputError("unsupported", f"unsupported input {path!r}: expected {_ACCEPTED}")
+    return _sniff_text(path)
+
+
+def _sniff_text(path: str) -> str:
+    """A text-only input's kind (`TEXT_ONLY_KINDS`), by the shared reader's detection: its content
+    decides, its extension only chooses among plain-text dialects (atrium-digital-convert#9).
+
+    An image is refused: images skip digital-convert and go to the ATR (H13). So is every other
+    text format the shared reader knows (Markdown, JSON Lines, HTML, XML, ALTO, PAGE, hOCR, ...),
+    and a compressed or binary file."""
+    import text_formats as tf  # noqa: PLC0415  (repo root; vendored from ocr-postprocess)
+
+    if tf.compression_of(path):
+        raise DigitalInputError(
+            "unsupported", f"unsupported input {path!r}: a compressed file; decompress it first"
+        )
+    try:
+        kind = tf.sniff_kind(path, tf.DEFAULT_LIMITS, [])
+    except tf.IngestError as exc:
+        if exc.code == "image_needs_ocr":
+            raise DigitalInputError(
+                "unsupported",
+                f"unsupported input {path!r}: an image. Images skip digital-convert and go to the "
+                f"ATR (H13); digital-convert reads {_ACCEPTED}",
+            ) from exc
+        raise DigitalInputError(
+            "unsupported", f"unsupported input {path!r}: {exc.message} (expected {_ACCEPTED})"
+        ) from exc
+    if kind in TEXT_ONLY_KINDS:
+        return kind
+    spec = tf.READERS.get(kind)
+    label = spec.label if spec else kind
+    raise DigitalInputError(
+        "unsupported",
+        f"unsupported input {path!r}: {label}, not a type digital-convert reads ({_ACCEPTED})",
+    )
+
+
+def open_record(baseline: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The record `--document-json` names, opened as the service opens its `document_json` part.
+
+    None when there is none: no path, a missing file (rule 1: a first stage has no record) or an
+    empty one. A record that cannot be opened at all is refused, `invalid_record` (exit 3; the
+    service's 422): not UTF-8 JSON, not a JSON object, or a `schema_version` major newer than
+    this tool reads. It used to end in a traceback. A record that opens but does not validate
+    is returned: it is accreted onto, and reported (`inherited_schema_problem`).
+    """
+    if not baseline or not os.path.exists(baseline):
+        return None
+    with open(baseline, "rb") as handle:
+        raw = handle.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise DigitalInputError("invalid_record", f"{baseline!r} is not UTF-8 text") from exc
+    if not text.strip():
+        return None
+    try:
+        record = json.loads(text)
+    except ValueError as exc:
+        raise DigitalInputError("invalid_record", f"{baseline!r} is not valid JSON: {exc}") from exc
+    if not isinstance(record, dict):
+        raise DigitalInputError(
+            "invalid_record", f"{baseline!r} is a JSON {type(record).__name__}, not an object"
+        )
+    version = record.get("schema_version")
+    if version is not None:
+        supported = int(str(SCHEMA_VERSION).split(".")[0])
+        try:
+            major = int(str(version).split(".")[0])
+        except ValueError:
+            raise DigitalInputError(
+                "invalid_record",
+                f"{baseline!r} has schema_version {version!r}, which is not a version",
+            ) from None
+        if major > supported:
+            raise DigitalInputError(
+                "invalid_record",
+                f"{baseline!r} has schema_version {version}; this tool reads up to {supported}.x",
+            )
+    return record
 
 
 def verify_seed_digest(input_path: str, baseline: Optional[str]) -> Optional[str]:
@@ -740,12 +904,10 @@ def verify_seed_digest(input_path: str, baseline: Optional[str]) -> Optional[str
     without `sha512` passes (the field is optional in the schema), as does a missing baseline.
     Returns the verified digest, or None when there was nothing to verify.
     """
-    if not baseline or not os.path.exists(baseline):
+    seed = open_record(baseline)
+    if seed is None:
         return None
-    try:
-        source = load_document(baseline).get("source") or {}
-    except Exception:  # a baseline that cannot be opened is DocumentRecord.open()'s to refuse
-        return None
+    source = seed.get("source") or {}
     expected = source.get("sha512") if isinstance(source, dict) else None
     if not isinstance(expected, str) or not expected.strip():
         return None
@@ -791,52 +953,47 @@ def check_page_count(pages: Optional[int], what: str = "The document") -> None:
     )
 
 
-def extract_pdf(path: str, doc_id: Optional[str] = None) -> DigitalDocument:
-    """Layer A for PDF, light engine — `api_util/digital_pdf.py`."""
+def extract_pdf(
+    path: str, doc_id: Optional[str] = None, keep_vectors: bool = False
+) -> DigitalDocument:
+    """Layer A for PDF, light engine — `api_util/digital_pdf.py` (`keep_vectors` for an office
+    document's rendering, whose drawings are boxed from its vector paths)."""
     from api_util.digital_pdf import extract_pdf as _extract  # noqa: PLC0415
 
-    return _extract(path, doc_id or canonical_doc_id(path), ORIGIN_PDF)
+    return _extract(path, doc_id or canonical_doc_id(path), ORIGIN_PDF, keep_vectors=keep_vectors)
 
 
 def extract_docx(
-    path: str, doc_id: Optional[str] = None, page_breaks: str = "auto"
+    path: str, doc_id: Optional[str] = None, page_breaks: str = "explicit"
 ) -> DigitalDocument:
-    """Layer A for DOCX — `api_util/digital_docx.py`."""
+    """The native DOCX reading — `api_util/digital_docx.py`.
+
+    `explicit` breaks by default: the pages of an office document are its rendering's, and Word's
+    `lastRenderedPageBreak` (the `auto` mode) would only cut a line where Word once broke a page
+    (atrium-digital-convert#9)."""
     from api_util.digital_docx import extract_docx as _extract  # noqa: PLC0415
 
     return _extract(path, doc_id or canonical_doc_id(path), ORIGIN_DOCX, page_breaks=page_breaks)
 
 
-def _refuse_ocr_layer(document: DigitalDocument) -> None:
-    """An OCR-layer PDF is not born-digital: refuse it rather than stamp it so (G7)."""
-    with_text = [p for p in document.pages if p.text_layer in (TEXT_LAYER_DIGITAL, TEXT_LAYER_OCR)]
-    ocr = [p for p in with_text if p.text_layer == TEXT_LAYER_OCR]
-    share = ocr_layer_document_share()
-    if ocr and len(ocr) >= share * len(with_text):
-        raise DigitalInputError(
-            "ocr_text_layer",
-            f"{len(ocr)} of {len(with_text)} text-bearing pages are a prior OCR run's invisible "
-            f"text over a page image (OCR_LAYER_DOCUMENT_SHARE {share:g}), so this PDF is not "
-            f"born-digital: send it to OCR. Its originator is ocr-postprocess (source.origin "
-            f"ocr:pdf-text-layer).",
-        )
+def extract(path: str, doc_id: Optional[str] = None, engine: str = "light") -> DigitalDocument:
+    """Dispatch on the content, by workflow. Unknown formats fail loudly rather than guessing.
 
-
-def extract(
-    path: str,
-    doc_id: Optional[str] = None,
-    engine: str = "light",
-    docx_page_breaks: str = "auto",
-) -> DigitalDocument:
-    """Dispatch on the content. Unknown formats fail loudly rather than guessing."""
+    * PDF — the PDF engine on its own pages (visual);
+    * DOCX, DOC, ODT, RTF — native text placed on the pages of the rendering (visual,
+      `_extract_rendered`);
+    * ODS — sheets through the shared reader; XLSX, XLS — displayed by LibreOffice and read as
+      ODS (textual, every cell as the sheet displays it);
+    * TXT, CSV, TSV, JSON — as they are (textual, `digital_text.extract_text_only`).
+    """
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}, got {engine!r}")
     kind = sniff(path)
     doc_id = doc_id or canonical_doc_id(path)
     if engine == "docling" and kind != "pdf":
         print(
-            "[digital-convert] NOTE - --engine docling applies to PDF only: Docling's DOCX "
-            "backend reads the same OOXML with no page model. Using the light readers.",
+            "[digital-convert] NOTE - --engine docling applies to PDF only: an office document's pages "
+            "come from its rendering, read by the light engine. Using the light readers.",
             file=sys.stderr,
         )
     if kind == "pdf":
@@ -850,8 +1007,12 @@ def extract(
                     "docling", "docling", "requirements_digital_docling.txt"
                 ) from exc
             document = refine_with_docling(path, document)
-        _refuse_ocr_layer(document)
-    elif kind in ("doc", "xls"):
+        # No refusal (atrium-project#84 §1): a page whose text layer is a prior OCR run needs
+        # the ATR like any page whose text cannot be used (`assess_page`, `needs_atr`). Until
+        # #84 a PDF mostly of such pages was refused whole (422 `ocr_text_layer`).
+    elif kind in RENDERED_KINDS:
+        document = _extract_rendered(path, doc_id, kind)
+    elif kind in ("xls", "xlsx"):
         from api_util.digital_legacy import extract_legacy  # noqa: PLC0415
 
         document = extract_legacy(
@@ -859,20 +1020,79 @@ def extract(
             doc_id,
             kind,
             read_converted=lambda converted, converted_kind: _read_native(
-                converted, doc_id, converted_kind, docx_page_breaks
+                converted, doc_id, converted_kind
             ),
         )
+    elif kind in TEXT_ONLY_KINDS:
+        from api_util.digital_text import extract_text_only  # noqa: PLC0415
+
+        document = extract_text_only(path, doc_id, kind, max_file_mb=_upload_mb())
     else:
-        document = _read_native(path, doc_id, kind, docx_page_breaks)
+        document = _read_native(path, doc_id, kind)
     document.kind = document.kind or kind
+    document.workflow = WORKFLOWS[kind]
     check_page_count(len(document.pages))
     return document
 
 
-def _read_native(path: str, doc_id: str, kind: str, docx_page_breaks: str) -> DigitalDocument:
-    """DOCX through this repository's reader; ODT/ODS/XLSX/RTF through the shared reader."""
+def _upload_mb() -> Optional[float]:
+    try:
+        import tool_limits  # noqa: PLC0415  (repo root)
+    except ImportError:  # pragma: no cover
+        return None
+    return tool_limits.MAX_UPLOAD.get()
+
+
+def _extract_rendered(path: str, doc_id: str, kind: str) -> DigitalDocument:
+    """An office document: its native text on the pages of its rendering (atrium-digital-convert#9).
+
+    The text is read natively (`digital_docx` for DOCX, and for a DOC through its DOCX; the shared
+    reader for ODT and RTF); the document is rendered by LibreOffice (`office_render.render_pdf`,
+    from a copy with its tracked changes accepted — a DOC from its converted DOCX, so both read
+    the same text), the rendering is read by the light PDF engine, and `render_place.place` puts the
+    native text on the rendered pages. The result keeps the ORIGINAL's identity; the rendering's
+    facts and bytes go with it for the paradata and the visual steps."""
+    import tempfile  # noqa: PLC0415
+
+    from api_util.digital_legacy import MEDIA_TYPES as LEGACY_MEDIA  # noqa: PLC0415
+    from api_util.digital_legacy import ORIGINS, convert_legacy  # noqa: PLC0415
+    from api_util.office_render import render_pdf  # noqa: PLC0415
+    from api_util.render_place import place  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory(prefix="digital_render_") as workdir:
+        if kind == "doc":
+            converted, conversion = convert_legacy(path, kind, os.path.join(workdir, "convert"))
+            native = _read_native(converted, doc_id, "docx")
+            native.origin = ORIGINS[kind]
+            native.media_type = LEGACY_MEDIA[kind]
+            native.conversion = conversion
+            native.notes.append(f"converted:{kind}->{conversion['to']}")
+            source, source_kind = converted, "docx"
+        else:
+            native = _read_native(path, doc_id, kind)
+            source, source_kind = path, kind
+        pdf, facts = render_pdf(source, source_kind, os.path.join(workdir, "render"))
+        facts["from"] = kind
+        check_page_count(_pdf_page_count(pdf), "The rendered document")
+        rendered = extract_pdf(pdf, doc_id=doc_id, keep_vectors=True)
+        with open(pdf, "rb") as handle:
+            rendered_bytes = handle.read()
+    document = place(native, rendered)
+    document.doc_id = doc_id
+    document.sha512 = sha512_file(path)
+    document.filename = os.path.basename(path)
+    document.kind = kind
+    facts["pages"] = len(rendered.pages)
+    document.rendering = facts
+    document.rendered_pdf = rendered_bytes
+    document.use("libreoffice")
+    return document
+
+
+def _read_native(path: str, doc_id: str, kind: str) -> DigitalDocument:
+    """DOCX through this repository's reader; ODT/ODS/RTF through the shared reader."""
     if kind == "docx":
-        document = extract_docx(path, doc_id=doc_id, page_breaks=docx_page_breaks)
+        document = extract_docx(path, doc_id=doc_id)
         document.kind = "docx"
         return document
     from api_util.digital_text import extract_text_document  # noqa: PLC0415
@@ -887,7 +1107,7 @@ def _read_native(path: str, doc_id: str, kind: str, docx_page_breaks: str) -> Di
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Layer C — serialization into DocumentRecord
+# Layer C — the development dict (the Markdown and /describe views) and docproc
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -895,22 +1115,15 @@ def _page_rows(doc: DigitalDocument) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for page in doc.pages:
         row: Dict[str, Any] = {"page": page.page, "page_index": page.page_index}
-        # Absent, never null: the schema types both as number/enum, and a line-less page
-        # has nothing to score.
-        if page.quality_score is not None:
-            row["quality_score"] = page.quality_score
-        if page.quality_band is not None:
-            row["quality_band"] = page.quality_band
-        # `canvas.unit` is mandatory whenever any bbox exists on the page, and meaningless
-        # when none does (DOCX) — so the whole block is conditional on the adapter knowing a
-        # page size. A PDF page with no lines (a scan) still has one, and says so.
+        # Absent, never null: a line-less page has nothing to decode. The decode score only:
+        # the page's quality score and band are ocr-postprocess's (D18 rule 3).
+        if page.decode_score is not None:
+            row["decode_score"] = page.decode_score
         if page.width and page.height:
             row["canvas"] = {"width": page.width, "height": page.height, "unit": page.unit}
         if page.needs_ocr:
             row["needs_ocr"] = True
             row["needs_ocr_reason"] = page.needs_ocr_reason
-        # The verdict as a closed enum (hub schema since 2026-10-05), so a routing step reads a
-        # value instead of `needs_ocr_reason`'s prose; `/describe` reports the same function's.
         row["text_layer"] = text_layer_of(page)
         rows.append(row)
     return rows
@@ -924,16 +1137,17 @@ def _line_rows(doc: DigitalDocument) -> List[Dict[str, Any]]:
             row["bbox"] = line.bbox
         if line.group_id is not None:
             row["group_id"] = line.group_id
-        if line.categ:
-            row["categ"] = line.categ
-        if line.quality_score is not None:
-            row["quality_score"] = line.quality_score
+        # The decode verdict is a flag, as on docproc lines (D18 rule 2): `json_to_md` drops
+        # the line, and no line category or quality score is written (the record builder's).
+        if line.decode:
+            row["flags"] = [decode_flag(line.decode)]
+        if line.decode_score is not None:
+            row["decode_score"] = line.decode_score
         if line.lang:
             row["lang"] = line.lang
         # Semantic style only — bold/italic/heading_level, plus `region` for page furniture
-        # and footnotes (see `api_util/digital_ir.py` for why it lives here). Typeface and
-        # point size are deliberately dropped: a reader can act on "this was a heading" and
-        # cannot act on "this was Helvetica 12pt".
+        # and footnotes. Typeface and point size are deliberately dropped: a reader can act on
+        # "this was a heading" and cannot act on "this was Helvetica 12pt".
         style: Dict[str, Any] = {}
         if line.bold:
             style["bold"] = True
@@ -968,7 +1182,7 @@ def _table_rows(doc: DigitalDocument) -> List[Dict[str, Any]]:
 
 
 def _content_text(doc: DigitalDocument) -> str:
-    """Reading-order text for search: no `Garbage`, no running headers or footers.
+    """Reading-order text for search: no `garbled` line, no running headers or footers.
 
     Furniture repeats on every page and says nothing about the document's content; a
     footnote does, so it stays.
@@ -976,85 +1190,110 @@ def _content_text(doc: DigitalDocument) -> str:
     return "\n".join(
         line.text
         for line in doc.all_lines()
-        if line.categ != CATEG_GARBAGE and line.region not in (REGION_HEADER, REGION_FOOTER)
+        if line.decode != DECODE_GARBLED and line.region not in (REGION_HEADER, REGION_FOOTER)
     )
 
 
-def to_record(
-    doc: DigitalDocument,
+#: `record_type` of the development dict: record-shaped, never a record (atrium-project#84).
+DEVELOPMENT_RECORD_TYPE = "digital-convert-development"
+
+
+def development_dict(doc: DigitalDocument) -> Dict[str, Any]:
+    """The document as a record-shaped development dict: what `json_to_md` renders as Markdown
+    and `/describe` assesses. It is not the ATRIUM record and is never stored: since record
+    schema 2.0 (atrium-project#84) digital-convert writes docproc, and the record is built from
+    it by ocr-postprocess. No run data and no licence; the layout cues (`group_id`, `style`,
+    `tables`) and the page verdicts docproc carries are kept for the views."""
+    return {
+        "record_type": DEVELOPMENT_RECORD_TYPE,
+        "doc_id": doc.doc_id,
+        "source": {
+            k: v
+            for k, v in {
+                "sha512": doc.sha512,
+                "filename": doc.filename,
+                "media_type": doc.media_type,
+                "origin": doc.origin,
+                "page_count": len(doc.pages),
+            }.items()
+            if v not in ("", None)
+        },
+        "pages": _page_rows(doc),
+        "lines": _line_rows(doc),
+        "content": {"text": _content_text(doc) or None, "reading_order": doc.reading_order},
+        "tables": _table_rows(doc),
+    }
+
+
+def seed_doc_id(seed: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The seed's `doc_id` (AMČR's file id), which wins over one derived from a file name."""
+    if not isinstance(seed, dict):
+        return None
+    value = seed.get("doc_id")
+    return str(value) if isinstance(value, str) and value.strip() else None
+
+
+def prepare(
+    input_path: str,
     baseline: Optional[str] = None,
-    run_id: Optional[str] = None,
-    paradata_ref: str = "",
-    out_dir: str = ".",
-    strict: bool = False,
-    license_detail: Optional[Dict[str, Any]] = None,
-    run_uuid: Optional[str] = None,
-) -> Tuple[DocumentRecord, List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Build the record. Returns it with the page and line rows, for Layer D to re-check.
+    doc_id: Optional[str] = None,
+    engine: str = "light",
+) -> Tuple[DigitalDocument, Dict[str, Any]]:
+    """Layers A–C for one file: the normalised document and its development dict.
 
-    `DocumentRecord.open()` handles the baseline for us: a missing or absent path is not an
-    error (rule 3, standalone-safe), and when one IS given every other tool's blocks are
-    deep-copied through untouched (rule 2). Note that `open()` also decides the doc_id — a
-    baseline's own id wins over the one derived here, because our id came from a LOCAL
-    FILENAME and the record already knows what document it is.
+    A seed (``baseline``) is read, never written: its `source.sha512` is verified against the
+    original first (`verify_seed_digest`), so a mismatched seed never reaches a reader, and its
+    `doc_id` names the document."""
+    verify_seed_digest(input_path, baseline)
+    doc_id = seed_doc_id(open_record(baseline)) or doc_id
+    document = normalize(extract(input_path, doc_id=doc_id, engine=engine))
+    if not document.sha512:
+        document.sha512 = sha512_file(input_path)
+    document.use("jsonschema")  # the docproc gate runs on every output
+    return document, development_dict(document)
 
-    `set_source()` is called FIRST. The module re-checks blocks written before an origin
-    arrives, so this is no longer strictly required — but `source.origin` is what authorises
-    this program to write the plane at all, and writing it first keeps the authorisation
-    visible in the code rather than dependent on a deferred re-check. It is also
-    first-writer-wins, so on a re-run the original acquisition facts are preserved and only
-    a genuine contradiction is reported.
 
-    `license_detail` is this run's component licence union (rule 5). Without it the record
-    reports the conservative CC BY-NC 4.0 default, which is what every digital-born record
-    said until 2026-09-25: nothing here ever contributed the MIT/Apache stack it runs on.
+def build_development(
+    input_path: str,
+    baseline: Optional[str] = None,
+    doc_id: Optional[str] = None,
+    engine: str = "light",
+) -> Dict[str, Any]:
+    """The development dict, written nowhere — for in-memory consumers.
 
-    `run_uuid` is the run's `ParadataLogger.run_uuid` (atrium-project#71), stamped with every
-    block and the contributor entry beside `run_id`.
-    """
-    record = DocumentRecord.open(
-        doc.doc_id,
-        PROGRAM,
-        baseline=baseline,
-        run_id=run_id,
-        run_uuid=run_uuid,
-        paradata_ref=paradata_ref,
-        out_dir=out_dir,
-        strict=strict,
+    `api_util/doc_to_visual_md.py` renders PDF/DOCX to Markdown through this, so the LLM's
+    diet and the docproc come from one reading (G8). A seed (`baseline`) is checked as for a
+    conversion."""
+    _, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
+    return dev
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Layer D — docproc, validated, and the run's paradata
+# ──────────────────────────────────────────────────────────────────────────────
+
+#: AMČR distribution names (atrium-project#84). The original's name is open (#84, Q11).
+ORIGINAL_DISTRIBUTION = "original"
+RECORD_DISTRIBUTION = "atrium/document-json"
+#: The rendered PDF of an office document (atrium-digital-convert#9): the pages the docproc's page
+#: numbers and boxes refer to. Not stored: named in `result` by its SHA-512, `stored: false`, for
+#: every office document, because the docproc is built on it (atrium-project#84 decision 5). It is
+#: handed over when the ATR or page-classification reads it (`rendered_pdf_read`). Whether AMČR
+#: stores it, and under which name, is AMČR's; the shared stand-in
+#: (`atrium_paradata.RENDERED_PDF_DISTRIBUTION`) holds until then.
+RENDERED_DISTRIBUTION = RENDERED_PDF_DISTRIBUTION
+
+
+def rendered_pdf_read(document: DigitalDocument, docproc: Dict[str, Any]) -> bool:
+    """Whether an office document's rendered PDF is read downstream (atrium-project#84 decisions
+    4 and 5): by the ATR when a page is forced to it (the whole document goes there, as the
+    rendered PDF, whose pages and boxes the docproc's are), or by page-classification when a page
+    holds a `figure` block (decision 6). Only then is it handed over."""
+    from api_util import docproc_writer  # noqa: PLC0415
+
+    return document.rendered_pdf is not None and (
+        docproc_writer.needs_atr(docproc) or bool(docproc_writer.figure_pages(docproc))
     )
-    record.set_source(
-        sha256=doc.sha256,
-        filename=doc.filename,
-        media_type=doc.media_type,
-        origin=doc.origin,
-        page_count=len(doc.pages),
-    )
-    if license_detail:
-        record.add_license_detail(license_detail)
-
-    page_rows = _page_rows(doc)
-    line_rows = _line_rows(doc)
-
-    # pages[] and lines[] are FIELD-SPLIT (page-classification contributes category;
-    # nlp-enrich contributes morphology), so merge_block — set_block would erase a
-    # co-contributor's fields on a re-run over an existing record.
-    record.merge_block("pages", page_rows)
-    record.merge_block("lines", line_rows)
-
-    # `content` has a single owner per document and `tables` is declared for the two
-    # ORIGINATORS only — which are mutually exclusive per record — so neither has a
-    # co-contributor to erase and set_block is both correct and quiet for them.
-    body = _content_text(doc)
-    record.set_block("content", {"text": body or None, "reading_order": doc.reading_order})
-
-    tables = _table_rows(doc)
-    if tables:
-        record.set_block("tables", tables)
-
-    return record, page_rows, line_rows
-
-
-# ── provenance: the licence of what actually ran ─────────────────────────────
 
 
 def _paradata_logger(paradata_dir: str, config: Dict[str, Any]) -> Optional[Any]:
@@ -1065,124 +1304,105 @@ def _paradata_logger(paradata_dir: str, config: Dict[str, Any]) -> Optional[Any]
     return ParadataLogger(PROGRAM, config, paradata_dir=paradata_dir, config_dir=REPO_ROOT)
 
 
-def license_detail_for(
-    components: Sequence[str], logger: Optional[Any] = None
-) -> Optional[Dict[str, Any]]:
-    """The licence union (accretion rule 5) of the `para_config.txt` components used.
-
-    Through `ParadataLogger`, so the licences come from the same `[components]` rows and the
-    same `para_licenses` ranking every other stage uses. With no logger of the caller's, a
-    throwaway one in a temporary directory computes the block and writes nothing.
-    """
-    if logger is not None:
-        for name in components:
-            logger.log_component(name)
-        return logger.get_license_block()
-    with tempfile.TemporaryDirectory(prefix="digital_convert_") as scratch:
-        scratch_logger = _paradata_logger(scratch, {})
-        if scratch_logger is None:
-            return None
-        return license_detail_for(components, scratch_logger)
-
-
-def prepare(
-    input_path: str,
-    baseline: Optional[str] = None,
-    doc_id: Optional[str] = None,
-    run_id: Optional[str] = None,
-    paradata_ref: str = "",
-    out_dir: str = ".",
-    strict: bool = False,
-    engine: str = "light",
-    docx_page_breaks: str = "auto",
-    logger: Optional[Any] = None,
-    run_uuid: Optional[str] = None,
-) -> Tuple[DigitalDocument, DocumentRecord, List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Layers A–C for one file: the normalised document, the record and its rows.
-
-    A seed's `source.sha512` is verified against the original first (`verify_seed_digest`),
-    so a mismatched seed never reaches a reader.
-    """
-    verify_seed_digest(input_path, baseline)
-    document = normalize(
-        extract(input_path, doc_id=doc_id, engine=engine, docx_page_breaks=docx_page_breaks)
-    )
-    document.use("jsonschema")  # Layer D's gate runs on every record
-    record, page_rows, line_rows = to_record(
-        document,
-        baseline=baseline,
-        run_id=run_id,
-        paradata_ref=paradata_ref,
-        out_dir=out_dir,
-        strict=strict,
-        license_detail=license_detail_for(document.components, logger),
-        run_uuid=run_uuid,
-    )
-    return document, record, page_rows, line_rows
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Layer D — validation and export
-# ──────────────────────────────────────────────────────────────────────────────
-
-
-def _gate(
-    record: DocumentRecord, page_rows: List[Dict[str, Any]], line_rows: List[Dict[str, Any]]
+def run_config(
+    input_name: str,
+    engine: str,
+    markdown: bool = False,
+    describe: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    record.assert_fields_survived("lines", line_rows)
-    record.assert_fields_survived("pages", page_rows)
-    data = record.to_dict()
-    validate_document(data)
-    return data
+    """The run's configuration as its paradata records it, for the command line and the service
+    alike (atrium-project#72); the service adds the `endpoint` it was called on. Settings only
+    (atrium-project#84 decision 1): the original is the paradata's `original` input, by SHA-512."""
+    config: Dict[str, Any] = {"engine": engine}
+    if markdown:
+        config["markdown"] = True
+    if describe is not None:
+        config["describe"] = dict(describe)
+    return config
 
 
-def emit(
-    record: DocumentRecord,
-    page_rows: List[Dict[str, Any]],
-    line_rows: List[Dict[str, Any]],
-    out_path: Optional[str] = None,
-) -> str:
-    """The output gate: round-trip assertion, then schema validation, then write.
+def record_run(
+    logger: Any,
+    document: DigitalDocument,
+    docproc: Dict[str, Any],
+    original: Dict[str, Any],
+    docproc_data: bytes,
+    seed: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Paradata 3.0 of one conversion (atrium-project#84, H14): the original read (`original`,
+    and the seed if one was sent, by SHA-512), the docproc written (`atr/docproc-json`, marked
+    `stored: false` when a page needs the ATR: the ATR's docproc is then the stored one), the
+    parameters that shaped it, the splits it rests on, and the components used, as facts.
 
-    Both checks run BEFORE `finalize()`, so a record that fails either is never written —
-    not written-then-flagged. They catch different things and neither subsumes the other:
+    An office document's rendering (atrium-digital-convert#9) adds the pinned export options to
+    `parameters` and LibreOffice with its version to `components`; the rendered PDF itself is in
+    `result` by SHA-512, `stored: false`, for every office document (atrium-project#84 decision 5:
+    the docproc's pages and boxes are its), whether or not this run hands it over. A drawing that
+    could not be boxed on the rendering is counted in `parameters.figures_without_box`. A text-only
+    input's wrapped lines are `split` notes in `limits` (D13)."""
+    from api_util import docproc_writer  # noqa: PLC0415
 
-      * `assert_fields_survived()` catches a **field-ownership drop**, which the schema
-        structurally cannot. `lines[]` requires only `page`+`line`, so a row stripped of its
-        `text` by a too-narrow grant is a *valid* row. That exact bug shipped once already:
-        an earlier draft granted this program only `["group_id"]` on `lines`, `merge_block()`
-        honoured it silently, and the resulting text-free records validated clean.
-      * `validate_document()` catches everything the schema does describe — and it raises
-        rather than passing when `jsonschema` is absent, because a gate that quietly
-        no-ops is indistinguishable from a passing one.
-    """
-    _gate(record, page_rows, line_rows)
-    return record.finalize(out_path)
-
-
-def build_record(
-    input_path: str,
-    baseline: Optional[str] = None,
-    doc_id: Optional[str] = None,
-    engine: str = "light",
-    docx_page_breaks: str = "auto",
-    strict: bool = False,
-) -> Dict[str, Any]:
-    """The validated record as a dict, written nowhere — for in-memory consumers.
-
-    `api_util/doc_to_visual_md.py` renders PDF/DOCX to Markdown through this, so the LLM's
-    diet and the stored record come from one route (G8). Same gates as `emit()`: a record
-    that fails the round-trip assertion or the schema is never returned.
-    """
-    _, record, page_rows, line_rows = prepare(
-        input_path,
-        baseline=baseline,
-        doc_id=doc_id,
-        strict=strict,
-        engine=engine,
-        docx_page_breaks=docx_page_breaks,
+    logger.add_input(ORIGINAL_DISTRIBUTION, **original)
+    if seed is not None:
+        logger.add_input(RECORD_DISTRIBUTION, **seed)
+    logger.add_output(
+        docproc_writer.DISTRIBUTION,
+        docproc_data,
+        media_type="application/json",
+        stored=not docproc_writer.needs_atr(docproc),
     )
-    return _gate(record, page_rows, line_rows)
+    logger.set_parameter("engine", document.engine)
+    logger.set_parameter("workflow", document.workflow)
+    if document.conversion and document.conversion.get("locale"):
+        # #9: the locale LibreOffice displayed a spreadsheet's numbers and dates in.
+        logger.set_parameter("spreadsheet_locale", document.conversion["locale"])
+    if document.workflow != WORKFLOW_TEXTUAL and any(
+        page.text_layer == TEXT_LAYER_BLANK and not page.lines for page in document.pages
+    ):
+        # D29: what made a text-less page `blank` (routed `empty`) rather than one for the ATR.
+        from api_util import digital_pdf  # noqa: PLC0415
+
+        logger.set_parameter(
+            "blank_page",
+            {"render_dpi": digital_pdf.BLANK_RENDER_DPI, "ink_level": digital_pdf.BLANK_INK_LEVEL},
+        )
+    if document.workflow != WORKFLOW_TEXTUAL:
+        # What a page shows (its `figure` blocks; atrium-project#84 decisions 3, 6): the smallest
+        # image counted as a picture, and the drawings the rendering could not box.
+        from api_util.digital_ir import GRAPHIC_MIN_SIDE  # noqa: PLC0415
+
+        logger.set_parameter("graphic_min_side_pt", GRAPHIC_MIN_SIDE)
+        unboxed = docproc_writer.figures_without_box(docproc)
+        if unboxed:
+            logger.set_parameter("figures_without_box", unboxed)
+    versions: Dict[str, str] = {}
+    if document.rendering is not None:
+        from api_util.office_render import CONVERT_TO  # noqa: PLC0415
+
+        logger.add_output(
+            RENDERED_DISTRIBUTION,
+            sha512=document.rendering["sha512"],
+            media_type="application/pdf",
+            stored=False,
+        )
+        logger.set_parameter("render", CONVERT_TO)
+        if document.rendering.get("version"):
+            versions["libreoffice"] = str(document.rendering["version"])
+    elif document.conversion and document.conversion.get("tool") == "libreoffice":
+        from api_util.office_render import libreoffice_version  # noqa: PLC0415
+
+        version = libreoffice_version()
+        if version:
+            versions["libreoffice"] = version
+    for limit, value, count, detail in document.splits:
+        logger.note_limit(limit, value, "split", count, detail)
+    for name in document.components:
+        logger.log_component(name, version=versions.get(name))
+
+
+def docproc_bytes(docproc: Dict[str, Any]) -> bytes:
+    """The bytes a docproc is written and named (SHA-512) by."""
+    return (json.dumps(docproc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
 def convert(
@@ -1190,63 +1410,169 @@ def convert(
     out_path: Optional[str] = None,
     baseline: Optional[str] = None,
     doc_id: Optional[str] = None,
-    run_id: Optional[str] = None,
-    paradata_ref: str = "",
     out_dir: str = ".",
-    strict: bool = False,
     engine: str = "light",
-    docx_page_breaks: str = "auto",
     paradata_dir: Optional[str] = None,
-    run_uuid: Optional[str] = None,
+    rendered_out: Optional[str] = None,
+    markdown_out: Optional[str] = None,
+    describe_out: Optional[str] = None,
+    include_text: bool = True,
 ) -> str:
-    """A → B → C → D for one file. Returns the written record's path.
+    """A → D for one file. Returns the written docproc's path (`<doc_id>.docproc.json` in
+    `out_dir` unless `out_path` names one).
 
-    With `paradata_dir`, the run also writes its paradata record there (the pair the
-    accretion model expects of every stage): its `run_id` and file name stamp the blocks
-    unless the caller passed its own.
+    With `paradata_dir`, the run also writes its paradata record there (`record_run()`). A
+    failed conversion writes no docproc, and its paradata say `failed` (D13).
+
+    With `rendered_out`, an office document's rendered PDF is written there too when it is read
+    downstream (`rendered_pdf_read`, atrium-project#84 decision 5): by the ATR when a page is forced
+    to it, by page-classification when a page holds a `figure` block. A rendered PDF that is read
+    but not asked for is not written, with a NOTE; LibreOffice's output differs per run, so a later
+    step uses the bytes handed over, never a re-render. The paradata name it (`stored: false`) for
+    every office document either way. A PDF or a textual input has none.
+
+    The two views `POST /reformat` and `POST /describe` add, run by the same code
+    (`service/describe.py`, atrium-project#72): `markdown_out` writes the development dict as
+    annotated Markdown (`markdown=true`), `describe_out` the per-page assessment.
     """
+    from api_util import docproc_writer  # noqa: PLC0415
+
     logger = None
     if paradata_dir:
-        logger = _paradata_logger(
-            paradata_dir,
-            {
-                "input": os.path.basename(input_path),
-                "engine": engine,
-                "docx_page_breaks": docx_page_breaks,
-            },
-        )
-        if logger is not None:
-            # The logger's run_uuid goes with its run_id: blocks a caller stamps with its own
-            # run_id belong to the caller's run, not to this logger's.
-            if not run_id:
-                run_uuid = run_uuid or logger.run_uuid
-            run_id = run_id or logger.run_id
-            paradata_ref = paradata_ref or f"{logger.run_id}_{PROGRAM}.json"
-    try:
-        _, record, page_rows, line_rows = prepare(
+        config = run_config(
             input_path,
-            baseline=baseline,
-            doc_id=doc_id,
-            run_id=run_id,
-            paradata_ref=paradata_ref,
-            out_dir=out_dir,
-            strict=strict,
-            engine=engine,
-            docx_page_breaks=docx_page_breaks,
-            logger=logger,
-            run_uuid=run_uuid,
+            engine,
+            markdown=markdown_out is not None,
+            describe={"include_text": include_text} if describe_out is not None else None,
         )
-        written = emit(record, page_rows, line_rows, out_path=out_path)
+        logger = _paradata_logger(paradata_dir, config)
+    try:
+        # What the service checks before it converts, in its order: an empty file, then a seed
+        # that cannot be opened (atrium-project#72).
+        if os.path.isfile(input_path) and os.path.getsize(input_path) == 0:
+            raise DigitalInputError(
+                "corrupt", f"the file {os.path.basename(input_path)!r} is empty"
+            )
+        seed = open_record(baseline)
+        if seed is None:
+            baseline = None  # an empty file counts as none, as an empty part does
+        document, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
+        docproc = docproc_writer.build_docproc(document)
+        data = docproc_bytes(docproc)
+        written = out_path or os.path.join(out_dir, f"{document.doc_id}.docproc.json")
+        _write_bytes(written, data)
+        read = rendered_pdf_read(document, docproc)
+        if rendered_out:
+            if document.rendered_pdf is None:
+                print(
+                    f"[digital-convert] NOTE - --rendered-out: a {document.kind.upper()} is not rendered "
+                    f"(only DOCX, DOC, ODT and RTF are); nothing written",
+                    file=sys.stderr,
+                )
+            elif not read:
+                print(
+                    "[digital-convert] NOTE - --rendered-out: no page goes to the ATR and none holds a "
+                    "figure, so nothing reads the rendered PDF; nothing written",
+                    file=sys.stderr,
+                )
+            else:
+                _write_bytes(rendered_out, document.rendered_pdf)
+                print(f"[digital-convert] wrote {rendered_out}")
+        elif read:
+            print(
+                "[digital-convert] NOTE - the ATR / page-classification need the rendered PDF: pass "
+                "--rendered-out to write it",
+                file=sys.stderr,
+            )
+        if markdown_out is not None or describe_out is not None:
+            _write_views(
+                document,
+                dev,
+                written,
+                markdown_out,
+                describe_out,
+                include_text,
+                logger,
+            )
     except Exception as exc:
         if logger is not None:
-            logger.log_skip(input_path, getattr(exc, "reason", type(exc).__name__))
+            logger.fail(f"{getattr(exc, 'reason', type(exc).__name__)}: {exc}")
             logger.finalize(input_total=1, processed_total=0)
         raise
     if logger is not None:
-        logger.log_success("document_json")
+        record_run(
+            logger,
+            document,
+            docproc,
+            {"path": input_path, "media_type": document.media_type},
+            data,
+            {"path": baseline, "media_type": "application/json"} if baseline else None,
+        )
+        logger.log_success("docproc_json")
         logger.log_document_success()
         logger.finalize(input_total=1)
     return written
+
+
+def _write_bytes(path: str, data: bytes) -> None:
+    """Write-then-rename."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp_path, path)
+
+
+def _write_json(path: str, data: Dict[str, Any]) -> None:
+    """Write-then-rename."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
+
+
+def view_path(output_path: str, doc_id: str, requested: str, suffix: str) -> str:
+    """The path of a view: the one asked for, or `<doc_id><suffix>` beside the docproc."""
+    if requested:
+        return requested
+    return os.path.join(os.path.dirname(output_path) or ".", f"{doc_id}{suffix}")
+
+
+def _write_views(
+    document: DigitalDocument,
+    data: Dict[str, Any],
+    output_path: str,
+    markdown_out: Optional[str],
+    describe_out: Optional[str],
+    include_text: bool,
+    logger: Optional[Any],
+) -> None:
+    """`--describe` and `--markdown`: the service's two views, from the service's own code."""
+    from service import describe as views  # noqa: PLC0415
+
+    doc_id = str(data["doc_id"])
+    if describe_out is not None:
+        assessed = views.describe_document(document, data, include_text=include_text)
+        report = {
+            "doc_id": doc_id,
+            "reader": views.reader_info(document, data),
+            "pages": assessed["pages"],
+            "summary": assessed["summary"],
+        }
+        target = view_path(output_path, doc_id, describe_out, ".describe.json")
+        _write_json(target, report)
+        print(f"[digital-convert] wrote {target}")
+        if logger is not None:
+            logger.log_success("describe_json")
+    if markdown_out is not None:
+        target = view_path(output_path, doc_id, markdown_out, ".md")
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(views.render_markdown(data))
+        print(f"[digital-convert] wrote {target}")
+        if logger is not None:
+            logger.log_success("markdown")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1258,48 +1584,45 @@ def build_parser() -> argparse.ArgumentParser:
     """Exposed separately so `--help` is testable in-process (repo convention I1)."""
     parser = argparse.ArgumentParser(
         prog="digital_to_json.py",
-        description="Convert a born-digital PDF, DOCX, ODT, ODS, XLSX, RTF, DOC or XLS into an "
-        "atrium_document JSON record.",
-        epilog="Exit codes: 0 written; 2 dependency missing (LibreOffice for DOC/XLS too); 3 not a "
-        "born-digital input this converter takes, or a seed whose source.sha512 does not match "
-        "(source_digest_mismatch); 4 corrupt, encrypted, over the ZIP limits, a failed "
-        "conversion, or over a limit (MAX_PAGES, LIBREOFFICE_TIMEOUT_S).",
+        description="Convert a born-digital document into docproc (atr/docproc-json; "
+        "atrium-project#84). Visual workflow: a PDF on its pages, a DOCX, DOC, ODT or RTF as its "
+        "native text on the pages of its LibreOffice rendering; each page gets a text-layer verdict "
+        "and needsAtr where its text cannot be used. Textual workflow (no pages to render, never the "
+        "ATR): ODS, XLSX, XLS, TXT, CSV, TSV, JSON, extracted as they are, every cell of a sheet as "
+        "it displays (an XLSX or XLS through LibreOffice, in cs-CZ; atrium-digital-convert#9). "
+        "The ATRIUM record is built from the docproc by ocr-postprocess.",
+        epilog="Exit codes: 0 written; 2 dependency missing (LibreOffice for DOCX/DOC/ODT/RTF/XLSX/XLS); 3 "
+        "not an input this converter takes (images go to the ATR), a seed whose source.sha512 does "
+        "not match (source_digest_mismatch), or a --document-json seed that cannot be opened "
+        "(invalid_record); 4 empty, corrupt, encrypted, over the ZIP limits, a failed "
+        "conversion or rendering, a reading that would skip content, or over a limit (MAX_PAGES, "
+        "LIBREOFFICE_TIMEOUT_S, ODF repeats).",
     )
     parser.add_argument(
-        "input", help="path to the born-digital file (.pdf .docx .odt .ods .xlsx .rtf .doc .xls)"
+        "input",
+        help="path to the file (.pdf .docx .doc .odt .rtf; .ods .xlsx .xls .txt .csv .tsv .json)",
     )
-    # W9: `--document-json-out` is the CANONICAL name, `--out` a retained alias.
-    #
-    # Every other stage in the ecosystem takes the PAIR --document-json /
-    # --document-json-out (alto-postprocess, translator, page-classification,
-    # nlp-enrich, llm-enrich). This converter took --document-json in and `--out`
-    # out, so the one asymmetric spelling in the ecosystem sat on the newest tool —
-    # and a pipeline step written by pattern-matching the others would silently write
-    # to the default path instead of the requested one.
-    #
-    # `--out` still works: it is in digital_born/README.md and in the existing tests.
-    # argparse resolves both to `args.out` via the shared dest.
     parser.add_argument(
-        "--document-json-out",
+        "--docproc-out",
         "--out",
         dest="out",
         default=None,
-        help="output path for the record (default <out-dir>/<doc_id>.document.json). "
-        "`--out` is a retained alias for the canonical --document-json-out.",
+        help="output path for the docproc (default <out-dir>/<doc_id>.docproc.json). `--out` is an "
+        "alias. Until atrium-project#84 this wrote the record (--document-json-out).",
     )
     parser.add_argument(
         "--document-json",
         default=None,
-        help="previous version of the record to accrete onto (rule 1); missing is not an error",
+        help="the AMČR seed (or a record) of the document: its doc_id names the output, and its "
+        "source.sha512 is checked against the file. Read only; missing is not an error",
     )
     parser.add_argument("--doc-id", default=None, help="override the derived doc_id")
     parser.add_argument("--out-dir", default=".", help="directory for the default output path")
-    parser.add_argument("--run-id", default=None, help="paradata run id to stamp blocks with")
-    parser.add_argument("--paradata-ref", default="", help="paradata record this run wrote")
     parser.add_argument(
         "--paradata-dir",
         default=None,
-        help="also write this run's paradata record into DIR (the paradata half of the pair)",
+        help="also write this run's paradata record into DIR (paradata 3.0: the original read "
+        "and the docproc written, by distribution name and SHA-512)",
     )
     parser.add_argument(
         "--engine",
@@ -1309,41 +1632,69 @@ def build_parser() -> argparse.ArgumentParser:
         "models for PDF structure — pip install -r requirements_digital_docling.txt",
     )
     parser.add_argument(
-        "--docx-page-breaks",
-        choices=DOCX_PAGE_BREAK_MODES,
-        default="auto",
-        help="DOCX pages: auto = explicit breaks + Word's last rendered breaks (default); "
-        "explicit = explicit breaks only; none = one page",
+        "--rendered-out",
+        default=None,
+        metavar="PATH",
+        help="also write an office document's rendered PDF (DOCX, DOC, ODT, RTF) when the ATR or "
+        "page-classification reads it (a page forced to the ATR, a page with a figure block): the "
+        "pages the docproc's page numbers and boxes refer to. Not stored; the paradata name it by "
+        "SHA-512 for every office document",
     )
-    parser.add_argument(
-        "--strict",
-        action="store_true",
-        help="raise instead of warning on an ownership violation",
+    views = parser.add_argument_group(
+        "views (what POST /reformat's markdown=true and POST /describe return)"
+    )
+    views.add_argument(
+        "--markdown",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="PATH",
+        help="also write the document as annotated Markdown (default <doc_id>.md beside the docproc)",
+    )
+    views.add_argument(
+        "--describe",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="PATH",
+        help="also write the per-page assessment of POST /describe (default <doc_id>.describe.json "
+        "beside the docproc), from what the converter read; it calls no other tool",
+    )
+    views.add_argument(
+        "--no-text",
+        dest="include_text",
+        action="store_false",
+        help="with --describe: leave each page's text out of pages[].text",
     )
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     try:
         written = convert(
             args.input,
             out_path=args.out,
             baseline=args.document_json,
             doc_id=args.doc_id,
-            run_id=args.run_id,
-            paradata_ref=args.paradata_ref,
             out_dir=args.out_dir,
-            strict=args.strict,
             engine=args.engine,
-            docx_page_breaks=args.docx_page_breaks,
             paradata_dir=args.paradata_dir,
+            rendered_out=args.rendered_out,
+            markdown_out=args.markdown,
+            describe_out=args.describe,
+            include_text=args.include_text,
         )
     except DigitalInputError as exc:
         print(f"[digital-convert] {exc.reason}: {exc}", file=sys.stderr)
         return exc.exit_code
     except LimitExceeded as exc:
         print(f"[digital-convert] limit_exceeded: {exc.detail}", file=sys.stderr)
+        return 4
+    except ContentLimitError as exc:
+        # D13 (atrium-project#84): a limit that would cut content fails the run; nothing written.
+        print(f"[digital-convert] limit_exceeded: {exc}", file=sys.stderr)
         return 4
     except RuntimeError as exc:  # a missing optional dependency, reported as advice
         print(f"[digital-convert] {exc}", file=sys.stderr)

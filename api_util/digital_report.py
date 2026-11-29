@@ -1,28 +1,34 @@
 """
 api_util/digital_report.py — the per-page assessment `/describe` answers with (#2).
 
-For every page of a converted document it says, in one place:
+For every page of a converted document it says, in one place, what digital-convert itself read:
 
   * **text_layer** — is there an embedded text layer, and can it be taken as it is?
       `digital` a layer that decodes; `garbled` a layer that exists but does not decode
       (mojibake, U+FFFD/control characters); `ocr` the layer is a prior OCR run's invisible text;
       `none` no text layer (a scan, text drawn as curves, an empty page); `blank` an empty page
       of a format without page images (DOCX/ODT/sheets) — nothing to re-acquire.
-  * **category** — what kind of page it is, from page-classification (when it ran for the page).
-  * **quality** — does the text read as language: ocr-postprocess's common line-quality model
-    when it ran (`source: ocr-postprocess`), else the converter's own decode check
-    (`source: digital-convert`, which says "decodes", not "reads well").
+  * **decode** — do the characters decode: the converter's own check, apart from quality (D18
+    rules 2 and 3): the page's `decode_score` and its lines per decode flag (`decode:garbled`,
+    `decode:inverted`). It says "decodes", never "reads well".
   * **route** — where the page should go next:
       `nlp`  the text is good to go to NLP enrichment;
       `ocr`  re-acquire the page with ATR (printed or typed text, or unknown);
       `htr`  re-acquire it with a handwriting model;
       `none` there is no text to read (a blank page, a drawing or photo).
-    A `digital` page goes to `ocr` instead of `nlp` in two cases (atrium-digital-convert#5):
-    when at least ROUTE_DAMAGED_WORD_SHARE of the words of its body text (outside its running
-    header and footer) lose a letter to a glyph without a Unicode mapping (U+FFFD: the
-    converter's own evidence, so it holds without any stage), and
-    when the quality model calls more than ROUTE_TRASH_SHARE of its *prose* lines Trash. A prose
-    line is outside a table, at least `PROSE_MIN_CHARS` long, mostly letters and not a dot
+    Words of the body text (outside the running header and footer) that lose a letter to a glyph
+    without a Unicode mapping are counted (`layout.damaged_words`) but route nothing: since
+    atrium-digital-convert#9 (point 3, 11-13) they are a question of text quality, for
+    ocr-postprocess's scoring (#5 routed such a page to `ocr` from 10-22).
+  * **layout** and **text** — what the converter found on the page.
+
+Since v2.0.0-beta `/describe` calls no other tool, so the report routes by the converter's own
+signals: a page that does not decode, or has no text layer, goes to `ocr` (its page type is not
+known here). `route_page` also holds the rules for the answers of the pipeline's own steps, for a
+caller that has them (`tools/samples_report.py` re-applies them to the #5 runs):
+    A `digital` page goes to `ocr` instead of `nlp`
+    when the quality model calls more than `trash_share_limit` (0.5) of its *prose* lines Trash. A
+    prose line is outside a table, at least `PROSE_MIN_CHARS` long, mostly letters and not a dot
     leader, and the page needs `MIN_PROSE_LINES` of them: the model is trained on running text,
     and on born-digital pages its Trash lines are table cells, codes, coordinates and tables of
     contents, whose text is exact (612 of 1,981 AMČR pages were moved for that before #5).
@@ -30,13 +36,12 @@ For every page of a converted document it says, in one place:
     routed by its page type when page-classification gave one: a drawing with a legend or a
     page of text carries its text in the image, which the text layer does not hold (#5: six
     excavation plans whose labels nothing read).
-  * **layout** and **text** — what the converter found on the page.
 
-Everything here is derived: from the converter's internal document, the record and the stages'
-answers. Nothing is stored — the record keeps the persisted signals (`needs_ocr` and its
-reason, `category`, the quality fields) and this view is regenerated from them on request.
+Everything here is derived from the converter's internal document. Nothing is stored — docproc
+keeps the persisted signals (`needsAtr` and its reason, the decode flags), and this view is
+regenerated from them on request.
 
-The route rules are deterministic and deliberately simple (README, "The per-page report"). Page
+The route rules are deterministic and deliberately simple (docs/reference/parked.md). Page
 categories are read through `atrium_vocab.COLLECTIONS["page-category"]` (handwritten / printed /
 typed / graphical / tabular), so a category added to the registry is routed without an edit here.
 """
@@ -51,7 +56,6 @@ from api_util.digital_ir import (
     REGION_FOOTER,
     REGION_FOOTNOTE,
     REGION_HEADER,
-    REPLACEMENT_CHAR,
     TEXT_LAYER_BLANK,
     TEXT_LAYER_DIGITAL,
     TEXT_LAYER_GARBLED,
@@ -59,6 +63,8 @@ from api_util.digital_ir import (
     TEXT_LAYER_OCR,
     DigitalDocument,
     DigitalPage,
+    count_damaged_words,  # noqa: F401  (re-exported: `digital_report.count_damaged_words`)
+    damaged_body_words,
     in_table,
     text_layer_of,
 )
@@ -79,9 +85,6 @@ QUALITY_CATEGORIES = ("Clear", "Noisy", "Trash", "Non-text", "Empty")
 #: answers: no model ran, the score is a 0.0 placeholder and the language `N/A`.
 JUDGED_CATEGORIES = ("Clear", "Noisy", "Trash")
 
-#: The converter's own decode verdicts on `lines[].categ`.
-DECODE_CATEGORIES = ("Garbage", "Inverted")
-
 #: What the quality rule counts on a `digital` page: prose lines only (atrium-digital-convert#5).
 #: A line shorter than this (stripped) is not prose: a table cell, a label, a page number.
 PROSE_MIN_CHARS = 20
@@ -97,7 +100,6 @@ LINE_KINDS = ("table", "short", "few letters", "dot leaders", "prose")
 #: How a quality-rule reroute's `route_reason` starts (`tools/samples_report.py` counts them).
 QUALITY_ROUTE_PREFIX = "the text layer decodes, but the quality model calls"
 #: How a lost-letter reroute's `route_reason` starts.
-DAMAGED_ROUTE_PREFIX = "the text layer decodes, but"
 
 
 def line_kind(text: str, group_id: Optional[str] = None) -> str:
@@ -123,20 +125,6 @@ def line_kind(text: str, group_id: Optional[str] = None) -> str:
 def is_prose_line(text: str, group_id: Optional[str] = None) -> bool:
     """Whether the quality rule counts this line (`line_kind` is `prose`)."""
     return line_kind(text, group_id) == "prose"
-
-
-def count_damaged_words(texts: Iterable[str]) -> Tuple[int, int]:
-    """`(damaged, words)` over lines of text: whitespace tokens, and those of them that hold
-    U+FFFD and a letter — a word that lost a letter to a glyph without a Unicode mapping
-    ("poh�ební"). A token of U+FFFD alone is an unmapped symbol (a bullet), not a damaged word.
-    """
-    damaged = words = 0
-    for text in texts:
-        for token in str(text or "").split():
-            words += 1
-            if REPLACEMENT_CHAR in token and any(char.isalpha() for char in token):
-                damaged += 1
-    return damaged, words
 
 
 #: Used when `atrium_vocab` is not importable (it is vendored; this keeps the module standalone).
@@ -177,8 +165,8 @@ def summarize_quality(
     prose: Optional[Sequence[bool]] = None,
     **extra: Any,
 ) -> Optional[Dict[str, Any]]:
-    """One page's quality from ocr-postprocess's per-line answers (`category`/`categ`,
-    `quality_score`, `lang`). None when no line was scored.
+    """One page's quality from ocr-postprocess's per-line answers (`categ`, `quality_score`,
+    `lang`; `category` from an ocr-postprocess before v2.0.0). None when no line was scored.
 
     `score`, `lang` and `lines_scored` count the lines the model judged (Clear/Noisy/Trash), as
     ocr-postprocess's own page score does: a pre-filter answer (`Non-text`, `Empty`) carries a
@@ -191,12 +179,12 @@ def summarize_quality(
     """
     every = list(lines)
     flags = list(prose) if prose is not None and len(prose) == len(every) else None
-    rows = [row for row in every if (row.get("category") or row.get("categ"))]
+    rows = [row for row in every if (row.get("categ") or row.get("category"))]
     if not rows:
         return None
-    counts = Counter(str(row.get("category") or row.get("categ")) for row in rows)
+    counts = Counter(str(row.get("categ") or row.get("category")) for row in rows)
     judged = [
-        row for row in rows if str(row.get("category") or row.get("categ")) in JUDGED_CATEGORIES
+        row for row in rows if str(row.get("categ") or row.get("category")) in JUDGED_CATEGORIES
     ]
     scores = [
         float(row["quality_score"])
@@ -219,9 +207,9 @@ def summarize_quality(
         summary["band"] = quality_band(clear, noisy, trash)
     if flags is not None:
         prose_counts = Counter(
-            str(row.get("category") or row.get("categ"))
+            str(row.get("categ") or row.get("category"))
             for row, flag in zip(every, flags, strict=True)
-            if flag and (row.get("category") or row.get("categ"))
+            if flag and (row.get("categ") or row.get("category"))
         )
         summary["prose_lines_scored"] = sum(prose_counts.values())
         summary["prose_lines_by_category"] = dict(sorted(prose_counts.items()))
@@ -243,18 +231,16 @@ def furniture_only(page: DigitalPage) -> bool:
     )
 
 
-def _converter_quality(page: DigitalPage) -> Optional[Dict[str, Any]]:
+def _decode_check(page: DigitalPage) -> Optional[Dict[str, Any]]:
+    """The converter's decode check of a page: its `decode_score` and its lines per decode flag.
+    None for a page without lines."""
     if not page.lines:
         return None
-    counts = Counter(line.categ for line in page.lines if line.categ in DECODE_CATEGORIES)
-    flagged = sum(counts.values())
+    counts = Counter("decode:" + line.decode for line in page.lines if line.decode)
     return {
-        "source": "digital-convert",
-        "score": page.quality_score,
-        "band": page.quality_band,
-        "lines_by_category": {**dict(sorted(counts.items())), "decoded": len(page.lines) - flagged},
-        "lang": None,
-        "lines_scored": len(page.lines),
+        "decode_score": page.decode_score,
+        "lines_by_flag": dict(sorted(counts.items())),
+        "lines_decoded": len(page.lines) - sum(counts.values()),
     }
 
 
@@ -331,28 +317,17 @@ def route_page(
     trash_share_limit: float = 0.5,
     collections: Optional[Mapping[str, frozenset]] = None,
     drew_anything: bool = True,
-    damaged_words: Optional[Tuple[int, int]] = None,
-    damaged_word_limit: float = 0.05,
     min_prose_lines: int = MIN_PROSE_LINES,
     furniture_only: bool = False,
 ) -> tuple:
     """`(route, reason)` for one page. Deterministic; see the module docstring.
 
-    `damaged_words` is the page's `count_damaged_words` (`(damaged, words)`): a `digital` page
-    at or over `damaged_word_limit` goes to `ocr` whatever the quality model says.
     `furniture_only` (the module's `furniture_only()`): a `digital` page whose only text is its
     running header or footer goes where its page type says, when that type carries text.
     """
     if text_layer == TEXT_LAYER_BLANK:
         return ROUTE_NONE, "empty page; nothing to read"
     if text_layer == TEXT_LAYER_DIGITAL:
-        damaged, words = damaged_words or (0, 0)
-        if words and damaged and damaged / words >= damaged_word_limit:
-            return ROUTE_OCR, (
-                f"{DAMAGED_ROUTE_PREFIX} {damaged} of its {words} words ({damaged / words:.0%}) "
-                "lose a letter to a glyph without a Unicode mapping (U+FFFD; "
-                f"ROUTE_DAMAGED_WORD_SHARE {damaged_word_limit:g}): re-acquire it"
-            )
         if furniture_only and category:
             routed = _route_by_category(
                 category,
@@ -407,58 +382,34 @@ def _layout(page: DigitalPage) -> Dict[str, Any]:
         "images": page.images,
         "vector_paths": page.vector_paths,
     }
-    # Body text only: a figure page whose only text is a running header that lost a letter has
-    # nothing to re-acquire (36 such pages in one AMČR report, #5).
-    damaged, words = count_damaged_words(
-        line.text for line in page.lines if line.region not in (REGION_HEADER, REGION_FOOTER)
-    )
+    # Body text only (`damaged_body_words`), the count the record's flag uses too.
+    damaged, words = damaged_body_words(page)
     layout["words"], layout["damaged_words"] = words, damaged
     return layout
 
 
-def build_report(
-    document: DigitalDocument,
-    categories: Optional[Mapping[int, Mapping[str, Any]]] = None,
-    quality: Optional[Mapping[int, Mapping[str, Any]]] = None,
-    trash_share_limit: float = 0.5,
-    include_text: bool = True,
-    damaged_word_limit: float = 0.05,
-) -> Dict[str, Any]:
-    """`{"pages": [...], "summary": {...}}` for a converted document.
-
-    `categories` and `quality` are keyed by `page_index` (1-based): what page-classification
-    and ocr-postprocess answered for that page, as `stages.py` normalises it.
-    `trash_share_limit` and `damaged_word_limit` are ROUTE_TRASH_SHARE and
-    ROUTE_DAMAGED_WORD_SHARE (`tool_limits.py`).
-    """
-    categories = categories or {}
-    quality = quality or {}
+def build_report(document: DigitalDocument, include_text: bool = True) -> Dict[str, Any]:
+    """`{"pages": [...], "summary": {...}}` for a converted document, from its own signals."""
     collections = page_category_collections()
     pages: List[Dict[str, Any]] = []
     for page in document.pages:
         layer = text_layer_of(page)
-        category = categories.get(page.page_index)
-        page_quality = quality.get(page.page_index) or _converter_quality(page)
         layout = _layout(page)
         route, reason = route_page(
             layer,
-            (category or {}).get("label"),
-            page_quality,
-            trash_share_limit=trash_share_limit,
+            None,
+            None,
             collections=collections,
             drew_anything=bool(page.images or page.vector_paths or page.lines),
-            damaged_words=(layout["damaged_words"], layout["words"]),
-            damaged_word_limit=damaged_word_limit,
             furniture_only=furniture_only(page),
         )
         entry: Dict[str, Any] = {
             "page": page.page,
             "page_index": page.page_index,
             "text_layer": layer,
-            "needs_ocr": bool(page.needs_ocr),
-            "needs_ocr_reason": page.needs_ocr_reason or None,
-            "category": dict(category) if category else None,
-            "quality": dict(page_quality) if page_quality else None,
+            "needs_atr": bool(page.needs_ocr),
+            "needs_atr_reason": page.needs_ocr_reason or None,
+            "decode": _decode_check(page),
             "route": route,
             "route_reason": reason,
             "layout": layout,
@@ -482,7 +433,7 @@ def summarize(pages: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     return {
         "pages": len(pages),
         "routes": {route: routes.get(route, 0) for route in ROUTES},
-        "needs_ocr_pages": [page["page_index"] for page in pages if page.get("needs_ocr")],
+        "needs_atr_pages": [page["page_index"] for page in pages if page.get("needs_atr")],
         "reacquire_pages": [
             page["page_index"] for page in pages if page["route"] in (ROUTE_OCR, ROUTE_HTR)
         ],

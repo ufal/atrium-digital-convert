@@ -82,18 +82,26 @@ USER atrium
 # ---------------------------------------------------------------------------
 # Born-digital converter, command line — published as :<version>-digital
 #
-# api_util/digital_to_json.py turns a born-digital document directly into an
-# atrium_document record. It is the ORIGINATOR of a born-digital record's positional
-# plane: with an AMČR seed (--document-json) it keeps the seed's identity and checks its
-# source.sha512 against the file; without one it creates the record.
+# api_util/digital_to_json.py turns a born-digital document into docproc
+# (atr/docproc-json, atrium-project#84); ocr-postprocess builds the record from it. With an
+# AMČR seed (--document-json) it checks the seed's source.sha512 against the file;
+# --rendered-out writes an office document's rendered PDF (atrium-digital-convert#9).
 #
 # The image carries the LIGHT engine only — requirements_digital.txt: pdfplumber,
 # pypdfium2, python-docx, jsonschema, lxml, all permissive, no models, no network — plus
 # headless LibreOffice for the legacy DOC/XLS (atrium-digital-convert#4, accepted by AMČR
-# 2026-09-26: MPL-2.0, a conditional component in para_config.txt, it only converts the
-# file). `-core` alone cannot load a document ("source file could not be loaded"): the
-# writer and calc filters are what convert DOC and XLS, so both are installed, in their
-# `-nogui` builds. The opt-in heavy engine is its own stage below.
+# 2026-09-26: MPL-2.0, a conditional component in para_config.txt) and, since
+# atrium-digital-convert#9, for rendering office documents (DOCX, DOC, ODT, RTF) to PDF: their
+# native text is placed on the rendered pages, and the PDF is what page-classification and the
+# ATR read (atrium-project#84 decisions 3-5). A spreadsheet (XLSX, XLS) is displayed by LibreOffice in
+# cs-CZ and read as ODS, so that every cell keeps the form the sheet shows (#9, motyc 2026-11-18).
+# `-core` alone cannot load a document ("source file could not be loaded"): the writer and calc
+# filters are installed, in their `-nogui` builds.
+# The fonts are metric-compatible with the ones office documents name (Liberation for Times New
+# Roman, Arial and Courier New; Carlito for Calibri; Caladea for Cambria; DejaVu as the
+# fallback), all with the Czech letters, so a rendering breaks lines and pages close to the
+# author's. No hyphenation dictionary is installed, so LibreOffice never hyphenates a word the
+# native text has whole. The opt-in heavy engine is its own stage below.
 # ---------------------------------------------------------------------------
 FROM base AS digital
 
@@ -102,6 +110,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libreoffice-writer-nogui \
         libreoffice-calc-nogui \
+        fonts-liberation \
+        fonts-crosextra-carlito \
+        fonts-crosextra-caladea \
+        fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements_digital.txt ./
 RUN pip install -r requirements_digital.txt
@@ -110,7 +122,12 @@ RUN chown -R atrium:0 /app /home/atrium \
 ENV LIBREOFFICE_BIN=soffice
 USER atrium
 
-ENTRYPOINT ["python", "api_util/digital_to_json.py"]
+# container_entrypoint.py (hub-canonical, vendored; atrium-project#66) runs /app/api_util/digital_to_json.py by its absolute path with
+# the arguments `docker run` passes, as before. A first argument that names a shell or Python
+# (`/bin/sh tool_script.sh`) runs as given: that is how Galaxy starts a tool's container, in the
+# job's own working directory, where the old relative `python api_util/digital_to_json.py` failed. It ends in os.execv,
+# so the program is PID 1.
+ENTRYPOINT ["python", "/app/container_entrypoint.py", "/app/api_util/digital_to_json.py"]
 CMD ["--help"]
 
 
@@ -119,7 +136,7 @@ CMD ["--help"]
 #
 #   docker build --target digital-docling -t atrium-digital-convert-digital-docling .
 #   docker run --rm -v "$PWD:/data" atrium-digital-convert-digital-docling \
-#       /data/report.pdf --engine docling --document-json-out /data/report.document.json
+#       /data/report.pdf --engine docling --docproc-out /data/report.docproc.json
 #
 # `--engine docling` (api_util/digital_docling.py): Docling's layout and table models
 # decide reading order, headings, furniture and tables on complex PDFs; the light
@@ -145,16 +162,16 @@ RUN pip install -r requirements_digital_docling.txt \
 ENV DOCLING_ARTIFACTS_PATH=/opt/docling-models
 USER atrium
 
-ENTRYPOINT ["python", "api_util/digital_to_json.py"]
+# The same entry point as `digital`.
+ENTRYPOINT ["python", "/app/container_entrypoint.py", "/app/api_util/digital_to_json.py"]
 CMD ["--help"]
 
 
 # ---------------------------------------------------------------------------
 # API service — published as :<version>-api, THE production image (atrium-project#72)
-# `api-digital` (atrium-digital-convert#2): POST /reformat (the AMČR route's endpoint;
-# calls no other service) and POST /describe (the per-page assessment; calls
-# page-classification and ocr-postprocess only when PAGE_CLASSIFICATION_URL /
-# OCR_POSTPROCESS_URL are set). The `digital` stack + the web server; no model, no GPU.
+# `api-digital` (atrium-digital-convert#2): POST /reformat (the AMČR route's endpoint) and
+# POST /describe (the parked per-page assessment). Neither calls another service. The
+# `digital` stack + the web server; no model, no GPU.
 # ---------------------------------------------------------------------------
 FROM digital AS api
 
@@ -183,9 +200,8 @@ STOPSIGNAL SIGTERM
 #
 # GRACEFUL_SHUTDOWN_S carries the `--timeout-graceful-shutdown 20` that used to sit on
 # the ENTRYPOINT line. It bounds uvicorn's wait for in-flight HTTP requests. A
-# conversion takes seconds; a /describe with stages configured waits for them (up to
-# STAGE_TIMEOUT_S per call), so raise this together with the deployment's grace period
-# when /describe is used (docs/k8s_deployment.md in the hub).
+# conversion takes seconds, an office rendering up to LIBREOFFICE_TIMEOUT_S; raise this
+# together with the deployment's grace period (docs/k8s_deployment.md in the hub).
 ENV PORT=8000 GRACEFUL_SHUTDOWN_S=20
 
 # `python -m service.api`, NOT `python service/api.py`: a script launch puts

@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Zero-dependency client for the ATRIUM digital-convert API (strategy §6 / Appendix B).
 
-Sends born-digital documents (PDF, DOCX, ODT, ODS, XLSX, RTF; DOC and XLS when the server has
-LibreOffice) to a running digital-convert service and prints one row per page:
+Sends born-digital documents (PDF, DOCX, ODT, RTF, DOC; ODS, XLSX, XLS, TXT, CSV, TSV, JSON) to a
+running digital-convert service, POST /reformat, and prints one row per page of the docproc layout
+(atr/docproc-json, release 2.0.0-beta): its route (`text-layer`, `atr` or `empty`), its text-layer
+verdict, its lines, and why it needs the ATR when it does. A document with any page routed `atr`
+goes to text recognition as a whole. The ATRIUM record is built from the docproc by ocr-postprocess.
 
-  - default:     POST /reformat — the ATRIUM document record; per page its text layer and
-                 whether it needs OCR;
-  - --describe:  POST /describe — the same conversion, then a per-page assessment: the page
-                 type (page-classification) and text quality (ocr-postprocess) when the server
-                 has their URLs, and where each page should go next (nlp, ocr, htr, none).
-
-  --out-dir DIR writes each record as DIR/<doc_id>.document.json (and DIR/<doc_id>.md with
-  --markdown). Per-file summaries go to stderr; stdout stays clean for table/csv/json.
+  --out-dir DIR writes DIR/<doc_id>.docproc.json (and DIR/<doc_id>.md with --markdown, and an office
+  document's rendered PDF as DIR/<doc_id>.rendered.pdf when the server returns it). Per-file
+  summaries go to stderr; stdout stays clean for table/csv/json.
 
 Exit codes:
     0 - success
@@ -21,6 +19,7 @@ Exit codes:
 """
 
 import argparse
+import base64
 import csv
 import json
 import mimetypes
@@ -33,15 +32,15 @@ import uuid
 from pathlib import Path
 
 DEFAULT_BASE_URL = os.environ.get("ATRIUM_DC_URL", "http://localhost:8000")
-INPUT_SUFFIXES = {".pdf", ".docx", ".odt", ".ods", ".xlsx", ".rtf", ".doc", ".xls"}
-MAX_UPLOAD_MB = 200  # mirrors the server's MAX_UPLOAD_MB default
+INPUT_SUFFIXES = {".pdf", ".docx", ".odt", ".rtf", ".doc", ".ods", ".xlsx", ".xls", ".txt", ".csv", ".tsv", ".json"}
+MAX_UPLOAD_MB = 250  # mirrors the server's MAX_UPLOAD_MB default
 RETRY_STATUS = {502, 503, 504}
 # A 502 is retried only with one of these reasons (atrium_service.REASON_CODES); without one,
 # `detail` names a cause that a retry does not change (atrium-nlp-enrich#41).
 RETRY_502_REASONS = {"upstream_unavailable"}
 RETRY_ATTEMPTS = 3
 RETRY_WAIT_S = 10
-TIMEOUT_S = 900  # a large PDF, plus /describe's calls to two other services
+TIMEOUT_S = 900  # a large PDF or an office document rendered by LibreOffice
 
 KNOWN_PIPELINE_SUFFIXES = [  # mirror of atrium_document.KNOWN_PIPELINE_SUFFIXES
     ".document.json",
@@ -91,8 +90,7 @@ KNOWN_PIPELINE_SUFFIXES = [  # mirror of atrium_document.KNOWN_PIPELINE_SUFFIXES
 
 # What to do about a refusal, by the error body's `reason` (service/README.md, Errors).
 HINTS = {
-    "ocr_text_layer": "its text layer is an earlier OCR run: send the scan to the OCR route instead",
-    "unsupported_media_type": "not a born-digital type this service reads; a scanned document goes to OCR",
+    "unsupported_media_type": "not a born-digital type this service reads; an image goes to the ATR",
     "source_digest_mismatch": "the seed's source.sha512 is not this file's: send the file the seed was made for",
     "invalid_record": "the --seed record cannot be opened: send the seed AMČR made",
     "limit_exceeded": "over a server limit (the body's `limit` names it): split the document",
@@ -158,7 +156,7 @@ def refusal_hint(status: int, body: str) -> str:
     if status == 429:
         return "all conversion slots are busy: retry after the Retry-After seconds"
     if status == 501:
-        return "this server has no LibreOffice for DOC/XLS: use the image, or convert to DOCX/XLSX first"
+        return "this server has no LibreOffice for an office document: use the image"
     hint = HINTS.get(error.get("reason"), "")
     suffixes = [item for item in error.get("accepted") or [] if str(item).startswith(".")]
     if suffixes:
@@ -198,10 +196,10 @@ def http_json(url: str, data: bytes = None, content_type: str = None, timeout: i
     sys.exit(3)
 
 
-def process_file(base_url: str, path: Path, endpoint: str, seed: Path = None, **params) -> dict:
-    """Pre-check, then upload one document (and its seed) to /reformat or /describe."""
+def process_file(base_url: str, path: Path, seed: Path = None, **params) -> dict:
+    """Pre-check, then upload one document (and its seed) to /reformat."""
     if path.suffix.lower() not in INPUT_SUFFIXES:
-        print(f"Skipping {path}: not a born-digital type this service reads", file=sys.stderr)
+        print(f"Skipping {path}: not a born-digital type this service reads (an image goes to the ATR)", file=sys.stderr)
         return {}
     size = path.stat().st_size
     if size > MAX_UPLOAD_MB * 1024 * 1024:
@@ -211,46 +209,30 @@ def process_file(base_url: str, path: Path, endpoint: str, seed: Path = None, **
     if seed is not None:
         files["document_json"] = seed
     body, content_type = build_multipart(params, files)
-    return http_json(f"{base_url}/{endpoint}", data=body, content_type=content_type)
+    return http_json(f"{base_url}/reformat", data=body, content_type=content_type)
 
 
-def reformat_rows(path: Path, result: dict) -> list[tuple]:
-    """(FILE, PAGE, TEXT_LAYER, LINES, NEEDS_OCR, REASON) per page of the record."""
-    record = result.get("document_json") or {}
-    lines = {}
-    for line in record.get("lines") or []:
-        lines[str(line.get("page"))] = lines.get(str(line.get("page")), 0) + 1
+def page_rows(path: Path, result: dict) -> list[tuple]:
+    """(FILE, PAGE, ROUTE, TEXT_LAYER, LINES, NEEDS_ATR, REASON) per page of the original: the docproc's
+    routing lists every page (an empty one has no pages[] entry)."""
+    docproc = result.get("docproc") or {}
+    by_number = {page.get("pageNumber"): page for page in docproc.get("pages") or []}
+    routing = ((docproc.get("metadata") or {}).get("routing") or {}).get("pages") or []
     rows = []
-    for page in record.get("pages") or []:
-        key = str(page.get("page"))
-        needs = "yes" if page.get("needs_ocr") else "no"
-        rows.append(
-            (path.name, key, page.get("text_layer") or "", lines.get(key, 0), needs, page.get("needs_ocr_reason") or "")
-        )
-    return rows
-
-
-def describe_rows(path: Path, result: dict) -> list[tuple]:
-    """(FILE, PAGE, TEXT_LAYER, CATEGORY, QUALITY, ROUTE, REASON) per page of the assessment."""
-    rows = []
-    for page in result.get("pages") or []:
-        category = page.get("category") or {}
-        label = category.get("label") or ""
-        if label and category.get("confidence") is not None:
-            label = f"{label} {category['confidence']:.2f}"
-        quality = page.get("quality") or {}
-        band = quality.get("band") or ""
-        if band:
-            band = f"{band} ({quality.get('source')})"
+    for entry in routing:
+        number = entry.get("page")
+        page = by_number.get(number) or {}
+        lines = sum(len(block.get("lines") or []) for block in page.get("blocks") or [])
+        needs = "yes" if page.get("needsAtr") else "no"
         rows.append(
             (
                 path.name,
-                str(page.get("page")),
-                page.get("text_layer") or "",
-                label,
-                band,
-                page.get("route") or "",
-                page.get("route_reason") or "",
+                str(number),
+                entry.get("route") or "",
+                page.get("textLayer") or "",
+                lines,
+                needs,
+                page.get("needsAtrReason") or "",
             )
         )
     return rows
@@ -270,36 +252,33 @@ def print_table(header: tuple, rows: list[tuple], as_csv: bool) -> None:
         print("  ".join(str(value).ljust(width) for value, width in zip(row, widths)).rstrip())
 
 
-def summarize(path: Path, result: dict, describe: bool) -> None:
+def summarize(path: Path, result: dict) -> None:
     """One stderr line per document."""
     reader = result.get("reader") or {}
-    line = f"{path.name}: doc_id {result.get('doc_id')}, {reader.get('kind')}, {reader.get('pages')} pages"
-    if describe:
-        summary = result.get("summary") or {}
-        stages = ", ".join(f"{s.get('stage')} {s.get('status')}" for s in result.get("stages") or [])
-        line += f"; route {summary.get('document_route')}, re-acquire pages {summary.get('reacquire_pages')}"
-        line += f"; stages: {stages}"
-    else:
-        flagged = [p.get("page") for p in (result.get("document_json") or {}).get("pages") or [] if p.get("needs_ocr")]
-        line += f"; needs_ocr pages {flagged}"
-    if result.get("document_json_schema_error"):
-        line += "; the record does not validate (document_json_schema_error)"
+    routing = (((result.get("docproc") or {}).get("metadata") or {}).get("routing") or {}).get("pages") or []
+    atr = [entry.get("page") for entry in routing if entry.get("route") == "atr"]
+    line = f"{path.name}: doc_id {result.get('doc_id')}, {reader.get('kind')}, {len(routing)} pages"
+    line += f"; pages for the ATR {atr}" if atr else "; no page needs the ATR"
     print(line, file=sys.stderr)
 
 
 def write_outputs(out_dir: Path, result: dict) -> None:
-    """DIR/<doc_id>.document.json, and DIR/<doc_id>.md when the server rendered Markdown."""
+    """DIR/<doc_id>.docproc.json; DIR/<doc_id>.md when the server rendered Markdown; an office document's
+    rendered PDF as DIR/<doc_id>.rendered.pdf when the server returned it."""
     out_dir.mkdir(parents=True, exist_ok=True)
     doc_id = result.get("doc_id") or "document"
-    record_path = out_dir / f"{doc_id}.document.json"
-    record_path.write_text(
-        json.dumps(result.get("document_json"), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    print(f"  wrote {record_path}", file=sys.stderr)
+    docproc_path = out_dir / f"{doc_id}.docproc.json"
+    docproc_path.write_text(json.dumps(result.get("docproc"), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"  wrote {docproc_path}", file=sys.stderr)
     if result.get("markdown") is not None:
         md_path = out_dir / f"{doc_id}.md"
         md_path.write_text(result["markdown"], encoding="utf-8")
         print(f"  wrote {md_path}", file=sys.stderr)
+    rendered = result.get("rendered_pdf") or {}
+    if rendered.get("data"):
+        pdf_path = out_dir / f"{doc_id}.rendered.pdf"
+        pdf_path.write_bytes(base64.b64decode(rendered["data"]))
+        print(f"  wrote {pdf_path} (not stored; the docproc's pages and boxes refer to it)", file=sys.stderr)
 
 
 class UsageParser(argparse.ArgumentParser):
@@ -313,35 +292,18 @@ class UsageParser(argparse.ArgumentParser):
 
 def main() -> None:
     parser = UsageParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("files", nargs="*", help="born-digital documents (.pdf .docx .odt .ods .xlsx .rtf .doc .xls)")
+    parser.add_argument("files", nargs="*", help="born-digital documents (" + " ".join(sorted(INPUT_SUFFIXES)) + ")")
     parser.add_argument(
         "--base-url", default=DEFAULT_BASE_URL, help=f"API base URL (default: {DEFAULT_BASE_URL}, env: ATRIUM_DC_URL)"
     )
-    parser.add_argument("--describe", action="store_true", help="POST /describe: assess and route every page")
     parser.add_argument(
         "--seed",
         type=Path,
-        help="a record to send as document_json (the AMČR seed, or an earlier record); one file only",
+        help="the AMČR seed of the document, sent as document_json (read only: it names the docproc and its "
+        "source.sha512 must match the file); one file only",
     )
-    parser.add_argument("--markdown", action="store_true", help="/reformat: also render the record as Markdown")
-    parser.add_argument(
-        "--stages",
-        help="/describe: page-classification, ocr-postprocess (comma-separated), or none; default every configured one",
-    )
-    parser.add_argument(
-        "--classify-pages",
-        choices=["needs_ocr", "all"],
-        default="needs_ocr",
-        help="/describe: which pages page-classification is asked about (default: needs_ocr)",
-    )
-    parser.add_argument("--no-text", action="store_true", help="/describe: leave pages[].text out of the answer")
-    parser.add_argument(
-        "--docx-page-breaks",
-        choices=["auto", "explicit", "none"],
-        default="auto",
-        help="how DOCX pages are cut (default: auto)",
-    )
-    parser.add_argument("--out-dir", type=Path, help="write <doc_id>.document.json (and .md) here")
+    parser.add_argument("--markdown", action="store_true", help="also render the document as annotated Markdown")
+    parser.add_argument("--out-dir", type=Path, help="write <doc_id>.docproc.json (and .md, .rendered.pdf) here")
     parser.add_argument("--format", choices=["table", "csv", "json"], default="table", help="output format")
     parser.add_argument("--info", action="store_true", help="print service capabilities and limits, then exit")
     args = parser.parse_args()
@@ -359,18 +321,8 @@ def main() -> None:
     if args.seed is not None and not args.seed.is_file():
         print(f"File not found: {args.seed}", file=sys.stderr)
         sys.exit(1)
-    if args.describe and args.markdown:
-        parser.error("--markdown is a /reformat option; /describe does not render Markdown")
 
-    endpoint = "describe" if args.describe else "reformat"
-    params = {"docx_page_breaks": args.docx_page_breaks}
-    if args.describe:
-        params["classify_pages"] = args.classify_pages
-        params["include_text"] = "false" if args.no_text else "true"
-        if args.stages is not None:
-            params["stages"] = args.stages
-    elif args.markdown:
-        params["markdown"] = "true"
+    params = {"markdown": "true"} if args.markdown else {}
 
     raw_results = {}
     rows = []
@@ -380,15 +332,15 @@ def main() -> None:
             print(f"File not found: {path}", file=sys.stderr)
             sys.exit(1)
 
-        result = process_file(base_url, path, endpoint, seed=args.seed, **params)
+        result = process_file(base_url, path, seed=args.seed, **params)
         if not result:
             continue
         doc_id = result.get("doc_id") or canonical_doc_id(path)
         raw_results[doc_id] = result
-        summarize(path, result, args.describe)
+        summarize(path, result)
         if args.out_dir is not None:
             write_outputs(args.out_dir, result)
-        rows.extend(describe_rows(path, result) if args.describe else reformat_rows(path, result))
+        rows.extend(page_rows(path, result))
 
     if not raw_results:
         print("No results produced.", file=sys.stderr)
@@ -396,11 +348,8 @@ def main() -> None:
 
     if args.format == "json":
         print(json.dumps(raw_results, indent=2, ensure_ascii=False))
-    elif args.describe:
-        header = ("FILE", "PAGE", "TEXT_LAYER", "CATEGORY", "QUALITY", "ROUTE", "REASON")
-        print_table(header, rows, as_csv=(args.format == "csv"))
     else:
-        header = ("FILE", "PAGE", "TEXT_LAYER", "LINES", "NEEDS_OCR", "REASON")
+        header = ("FILE", "PAGE", "ROUTE", "TEXT_LAYER", "LINES", "NEEDS_ATR", "REASON")
         print_table(header, rows, as_csv=(args.format == "csv"))
 
 
