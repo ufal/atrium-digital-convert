@@ -45,7 +45,7 @@
     },
     "document_subject": {
       "type": "object",
-      "description": "An AMČR document, named as its record names it: the doc_id (the file name's stem unless given) and the original by its file name and SHA-512, as read (atrium-project#84 decision 2: the file's name next to its hash).",
+      "description": "An AMČR document, named as its record names it: the doc_id (the file name's stem unless --doc-ids names it) and the original by its file name and SHA-512, as read (atrium-project#84 decision 2: the file's name next to its hash).",
       "additionalProperties": false,
       "required": [
         "doc_id",

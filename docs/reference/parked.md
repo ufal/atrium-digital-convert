@@ -184,12 +184,12 @@ The originals: a PDF is rendered with pypdfium2; a DOCX, ODT or RTF is rendered 
 LibreOffice step, the PDF the docproc's page numbers and boxes refer to (named in the paradata as `rendered-pdf`,
 the stand-in name of decision 5, by SHA-512, not stored); an image (PNG, JPEG, TIFF, WebP) is its own page, a
 multi-page TIFF one page per frame. The docproc can come from either producer, this repository or the ATR:
-`<stem>.docproc.json` or `<stem>.<producer>.docproc.json`. An office document with a page this repository cannot read
-goes whole to the ATR, which reads the same rendering (decision 3), so its stored docproc is the ATR's and its boxes
-still refer to that rendering; the SHA-512 in the two paradata shows whether both read the same one. A box is
-mapped to the rendered pixels by the ratio of the image to the docproc
-page's `width` and `height`, so points, the UserUnit, pixel pages and wrapped images all map the same way. An image
-rotated only by its EXIF tag is read as stored.
+`<name>.docproc.json` or `<name>.<producer>.docproc.json`, where the name is the document's `doc_id`, else its file
+name's stem. An office document with a page this repository cannot read goes whole to the ATR, which reads the
+same rendering (decision 3), so its stored docproc is the ATR's and its boxes still refer to that rendering; the
+SHA-512 in the two paradata shows whether both read the same one. A box is mapped to the rendered pixels by the
+ratio of the image to the docproc page's `width` and `height`, so points, the UserUnit, pixel pages and wrapped
+images all map the same way. An image rotated only by its EXIF tag is read as stored.
 
 The answers of the three levels are never merged: which is right is what the evaluation is to find out. It needs
 `requirements_digital.txt` (pypdfium2, and Pillow through pdfplumber), LibreOffice for office files, and a server.
@@ -206,7 +206,8 @@ python3 tools/decide_documents.py --input <pdf> --out-dir <dir> --level page
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------|
 | `--input`                       | an original, or a folder: every PDF, DOCX, ODT, RTF and image under it (required)                                            |
 | `--out-dir`                     | where the answers, the tables, the summary and the paradata go (required)                                                    |
-| `--docproc`                     | a folder of docprocs, one per original, for the figures                                                                      |
+| `--docproc`                     | a folder of docprocs, one per original, for the figures, named by the `doc_id` or the file name's stem                       |
+| `--doc-ids`                     | a CSV of `file,doc_id`, one row per original: each document's `doc_id` (default: the file name's stem)                       |
 | `--level`                       | `page`, `figure`, `document` or `all` (default; without `--docproc`, all but `figure`)                                       |
 | `--max-side`                    | the long side of a sent image, in pixels (default 1024)                                                                      |
 | `--doc-pages`                   | the pages of a document request, from the first: 1 to 4 (default 4); a longer document is a `sampled` note                   |
@@ -226,23 +227,29 @@ python3 tools/decide_documents.py --input <pdf> --out-dir <dir> --level page
 `--review-below` is not above `--accept-at`. The thresholds belong to one model revision and one question wording,
 so set them on dev data. They are recorded in the paradata, and the answers do not depend on them.
 
+**The `doc_id`.** A record keeps the `doc_id` its seed wrote and never takes it from a file name, so a run over
+AMČR originals names them in `--doc-ids`. The CSV's `file` is an original's file name; rows for other files are
+ignored. Without the CSV, a document's `doc_id` is its file name's stem.
+
 A bad option ends the run before the first request, with exit code 2: a threshold out of range or without the
-other, a `--doc-pages` outside 1 to 4, `--level figure` without `--docproc`, no original at `--input`, or no server
-or model.
+other, a `--doc-pages` outside 1 to 4, `--level figure` without `--docproc`, no original at `--input`, a
+`--doc-ids` that misses an original, lists a file twice or gives an empty `doc_id`, two originals that would share
+a `doc_id` (or, under `--doc-ids`, a file name), or no server or model.
 
 It writes into `--out-dir`:
 
 * `document_type.v4.page.answers.jsonl`, `…figure…` and `…document…`: one line per document and level, in the
   format of [decisions/answers.schema.json](../../decisions/answers.schema.json). A line names the document as its
-  record does (`doc_id`, the file name's stem, and the original by its file name and SHA-512), its pages by
-  `page_index` and its
-  figures by `page_index` and docproc block id, and holds the model's probabilities with the most probable option.
-  It holds nothing about the run: no model, server, status, latency or path.
+  record does (`doc_id`, the file name's stem unless `--doc-ids` names it, and the original by its file name and
+  SHA-512), its pages by `page_index` and its figures by `page_index` and docproc block id, and holds the model's
+  probabilities with the most probable option. It holds nothing about the run: no model, server, status, latency
+  or path.
 * `DECIDE_PAGES.csv`, `DECIDE_FIGURES.csv` and `DECIDE_DOCS.csv`: the evaluation views, rebuilt from the answers
-  and the gold at the end of every run. A row holds the chosen `group` (pages and documents) and type with every
-  option's probability (`P_group_*`, `P_type_*`), `type_group` (the chosen type's group), `consistent` (whether the
-  type falls in the chosen group; on a page, `unspecified` also agrees with `text`), `confidence`, `top3`, `lane`
-  and the gold.
+  and the gold at the end of every run. A row is keyed by the `doc_id` and `file`, the original's stem, on which
+  the gold joins (with the page, and the block of a figure). It holds the chosen `group` (pages and documents) and
+  type with every option's probability (`P_group_*`, `P_type_*`), `type_group` (the chosen type's group),
+  `consistent` (whether the type falls in the chosen group; on a page, `unspecified` also agrees with `text`),
+  `confidence`, `top3`, `lane` and the gold.
 * `decide_documents.summary.json`: per level, the spread of groups and types, the `unspecified` share and the
   inconsistent rows; with gold, the group accuracy and the type accuracy (on pages, over the rows whose gold is a
   picture type, `type_rows`); and this run's requests: where they were served (`--served-on`), their statuses,
@@ -250,10 +257,11 @@ It writes into `--out-dir`:
   the documents longer than `--doc-pages`.
 * `paradata/`, the run's paradata record, as atrium-project#84 decisions 1, 2 and 4 set it: program
   `digital-convert`; `config` holds only what shaped the answers (the model and its revision, the image style,
-  `--max-side` and `--doc-pages`); `parameters` the views asked, the lanes and the selection rule with its
-  statement, so an item without an answer reads as not selected, not as a gap; `limits` a `sampled` note when a
-  document was longer than `--doc-pages`; `inputs` and `outputs` name every file the run read and wrote by file name
-  and SHA-512, the list, the originals, the docprocs and the office renderings among them; components
+  `--max-side` and `--doc-pages`); `parameters` the views asked, the lanes, the selection rule with its
+  statement, so an item without an answer reads as not selected, not as a gap, and `doc_id` (`doc-ids CSV` or
+  `file stem`); `limits` a `sampled` note when a document was longer than `--doc-pages`; `inputs` and `outputs` name
+  every file the run read and wrote by file name and SHA-512, the list, the originals, the `--doc-ids` CSV, the
+  docprocs and the office renderings among them; components
   `decision_model`, `pypdfium2` and, for office files, `libreoffice`. The server's URL is recorded nowhere.
 
 A document whose requests do not all succeed, or whose original cannot be opened or rendered, gets no answers at any

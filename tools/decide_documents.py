@@ -31,9 +31,11 @@ the ratio of the image's size to the docproc page's ``width`` and ``height``, wh
 the UserUnit, pixel pages and wrapped images alike.
 
 **Formats.** In ``--out-dir``: ``document_type.v4.<view>.answers.jsonl``, one line per document and view
-(``decisions/answers.schema.json``: the document by ``doc_id``, the file name's stem, and the original by
-file name and SHA-512; its pages by ``page_index``, its figures by ``page_index`` and docproc block id; the
-model's probabilities, nothing about the run); ``DECIDE_PAGES.csv``, ``DECIDE_FIGURES.csv`` and
+(``decisions/answers.schema.json``: the document by ``doc_id``, the file name's stem unless ``--doc-ids``
+names it, and the original by file name and SHA-512; its pages by ``page_index``, its figures by
+``page_index`` and docproc block id; the model's probabilities, nothing about the run). A record keeps
+the ``doc_id`` its seed wrote and never takes it from a file name, so a run over AMČR originals names
+them in ``--doc-ids`` (``file,doc_id``). ``DECIDE_PAGES.csv``, ``DECIDE_FIGURES.csv`` and
 ``DECIDE_DOCS.csv``, the evaluation views rebuilt from the answers and the gold at the end of every run
 (whether a type falls in its group, the top three, the lanes); ``decide_documents.summary.json``; and the
 paradata (3.0): what shaped the answers in ``config`` (the model, its revision, the image settings), the
@@ -58,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import glob
 import hashlib
 import json
 import os
@@ -203,6 +206,54 @@ def input_originals(path: Path) -> List[Path]:
     return sorted(p for p in path.rglob("*") if p.is_file() and kind_of(p))
 
 
+def doc_ids_for(originals: Sequence[Path], csv_path: Optional[Path] = None) -> Dict[Path, str]:
+    """Each original's ``doc_id``: its row of *csv_path* (``file,doc_id``, ``file`` the original's
+    name), else its file name's stem. A record keeps the ``doc_id`` its seed wrote and never takes it
+    from a file name, so a run over AMČR originals names them here. Rows for files not under
+    ``--input`` are ignored. Raises ``ValueError``, before any request, when the CSV lacks a column,
+    lists a file twice, gives an empty ``doc_id`` or misses an original, when two originals share a
+    file name under a CSV, and when two originals would share one ``doc_id``."""
+    if csv_path is None:
+        ids = {path: path.stem for path in originals}
+    else:
+        given: Dict[str, str] = {}
+        with Path(csv_path).open(newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            missing = {"file", "doc_id"} - set(reader.fieldnames or ())
+            if missing:
+                raise ValueError(
+                    f"{Path(csv_path).name} has no {', '.join(sorted(missing))} column"
+                )
+            for row in reader:
+                name = Path(str(row.get("file") or "").strip()).name
+                doc_id = str(row.get("doc_id") or "").strip()
+                if not name:
+                    raise ValueError(f"line {reader.line_num} names no file")
+                if name in given:
+                    raise ValueError(f"{name} is listed twice")
+                if not doc_id:
+                    raise ValueError(f"{name} has an empty doc_id")
+                given[name] = doc_id
+        names = Counter(path.name for path in originals)
+        shared = sorted(name for name, count in names.items() if count > 1)
+        if shared:
+            raise ValueError(
+                f"two originals under --input are named {shared[0]}; a row names one file"
+            )
+        unlisted = [path.name for path in originals if path.name not in given]
+        if unlisted:
+            more = f" and {len(unlisted) - 3} more" if len(unlisted) > 3 else ""
+            raise ValueError(f"no doc_id for {', '.join(unlisted[:3])}{more}")
+        ids = {path: given[path.name] for path in originals}
+    seen: Dict[str, Path] = {}
+    for path, doc_id in ids.items():
+        if doc_id in seen:
+            hint = "" if csv_path else "; name them in --doc-ids"
+            raise ValueError(f"{seen[doc_id].name} and {path.name} share doc_id {doc_id!r}{hint}")
+        seen[doc_id] = path
+    return ids
+
+
 class Original:
     """One original as pages: a PDF (or the PDF an office file renders to) or an image's frames."""
 
@@ -263,11 +314,12 @@ class Original:
 
 
 def docproc_for(stem: str, folder: Optional[Path]) -> Optional[Path]:
-    """The docproc of the original named *stem* in *folder* (``<stem>.docproc.json`` or
-    ``<stem>.<producer>.docproc.json``); ``None`` without one; two are an error."""
+    """The docproc named *stem* in *folder* (``<stem>.docproc.json`` or
+    ``<stem>.<producer>.docproc.json``, the name matched as it is, glob characters included);
+    ``None`` without one; two are an error."""
     if folder is None:
         return None
-    found = sorted(folder.glob(f"{stem}.*docproc.json"))
+    found = sorted(folder.glob(f"{glob.escape(stem)}.*docproc.json"))
     if len(found) > 1:
         raise ValueError(f"two docprocs for {stem}: {', '.join(p.name for p in found)}")
     return found[0] if found else None
@@ -364,13 +416,21 @@ def decide_document(
     max_side: int = 1024,
     doc_pages: int = dc.MAX_IMAGES,
     docproc_dir: Optional[Path] = None,
+    doc_id: Optional[str] = None,
 ) -> DocumentOutcome:
-    """Ask about one original at every level of *levels*. Never raises for a server or input
+    """Ask about one original at every level of *levels*, as *doc_id* (default: its stem). Its
+    docproc is found under the ``doc_id``, else under the stem. Never raises for a server or input
     problem: the outcome carries it, and a failed document's answers are dropped whole."""
-    outcome = DocumentOutcome(doc_id=path.stem, filename=path.name, sha512=sha512_file(path))
+    outcome = DocumentOutcome(
+        doc_id=doc_id or path.stem, filename=path.name, sha512=sha512_file(path)
+    )
     with tempfile.TemporaryDirectory(prefix="decide-") as workdir:
         try:
-            outcome.docproc = docproc_for(path.stem, docproc_dir) if "figure" in levels else None
+            if "figure" in levels:
+                for name in dict.fromkeys((outcome.doc_id, path.stem)):
+                    outcome.docproc = docproc_for(name, docproc_dir)
+                    if outcome.docproc is not None:
+                        break
             original = Original(path, workdir)
         except Exception as exc:  # an original that cannot be opened or rendered fails the document
             outcome.failure = f"open: {type(exc).__name__}: {exc}"
@@ -496,9 +556,11 @@ def run(
     docproc_dir: Optional[Path] = None,
     resume: bool = False,
     progress: bool = False,
+    doc_ids: Optional[Mapping[Path, str]] = None,
 ) -> RunOutcome:
-    """Ask about every original; a document's answers are appended to the views' files once all its
-    requests have succeeded. A failed document gets none and the run goes on."""
+    """Ask about every original, each as its ``doc_id`` in *doc_ids* (default: its stem); a
+    document's answers are appended to the views' files once all its requests have succeeded. A
+    failed document gets none and the run goes on."""
     out_dir = Path(out_dir)
     version = next(iter(views.values()))["version"]
     paths = {level: answers_path(out_dir, level, version) for level in levels}
@@ -510,10 +572,13 @@ def run(
     done = done_documents(out_dir, levels, version) if resume else set()
     outcome = RunOutcome(written=list(paths.values()))
     for number, path in enumerate(originals, start=1):
-        if path.stem in done:
+        doc_id = (doc_ids or {}).get(path, path.stem)
+        if doc_id in done:
             outcome.resumed += 1
             continue
-        doc = decide_document(client, path, views, levels, max_side, doc_pages, docproc_dir)
+        doc = decide_document(
+            client, path, views, levels, max_side, doc_pages, docproc_dir, doc_id=doc_id
+        )
         for d in doc.decisions:
             outcome.statuses[d.status] += 1
             if d.ok and d.latency_ms is not None:
@@ -567,9 +632,10 @@ def consistent(group: str, kind: str, kind_group: str, view: Mapping[str, Any]) 
 
 
 def columns(view: Mapping[str, Any]) -> List[str]:
-    """The header of a view's table: the key, the answers with one ``P_group_*`` column per group and
-    one ``P_type_*`` per offered type, the lane, and the gold where the view has one."""
-    key = {"page": ["file", "page"], "figure": ["file", "page", "block"], "document": ["file"]}[
+    """The header of a view's table: the key (the ``doc_id``, ``file``, the original's stem the gold
+    CSVs name, and the page and block), the answers with one ``P_group_*`` column per group and one
+    ``P_type_*`` per offered type, the lane, and the gold where the view has one."""
+    key = ["doc_id", "file"] + {"page": ["page"], "figure": ["page", "block"], "document": []}[
         view["name"]
     ]
     groups = ["group"] + [f"P_group_{g}" for g in view["groups"]] if view["groups"] else []
@@ -633,27 +699,29 @@ def table_rows(
     accept_at: Optional[float] = None,
     review_below: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
-    """The rows of one view's table, from its answers documents."""
+    """The rows of one view's table, from its answers documents. The gold is joined on the
+    original's stem (``file``), the name the gold CSVs give, whatever the ``doc_id``."""
     view, groups = views[level], group_of(views)
     rows: List[Dict[str, Any]] = []
     for document in documents:
-        doc_id = document["subject"]["doc_id"]
+        subject = document["subject"]
+        doc_id = subject["doc_id"]
+        stem = Path(subject.get("source_filename") or doc_id).stem
+        base = {"doc_id": doc_id, "file": stem}
         if level == "document":
-            items = [
-                ({"file": doc_id}, document["document"]["answers"], (gold or {}).get((doc_id,), ""))
-            ]
+            items = [(base, document["document"]["answers"], (gold or {}).get((stem,), ""))]
         elif level == "page":
             items = [
                 (
-                    {"file": doc_id, "page": r["page_index"]},
+                    {**base, "page": r["page_index"]},
                     r["answers"],
-                    (gold or {}).get((doc_id, str(r["page_index"])), ""),
+                    (gold or {}).get((stem, str(r["page_index"])), ""),
                 )
                 for r in document["pages"]
             ]
         else:
             items = [
-                ({"file": doc_id, "page": r["page_index"], "block": r["block"]}, r["answers"], "")
+                ({**base, "page": r["page_index"], "block": r["block"]}, r["answers"], "")
                 for r in document["blocks"]
             ]
         for key, answers, gold_type in items:
@@ -788,7 +856,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--docproc",
         type=Path,
-        help="a folder of docprocs (<stem>.docproc.json, <stem>.<producer>.docproc.json)",
+        help="a folder of docprocs (<doc_id or stem>.docproc.json, <…>.<producer>.docproc.json)",
+    )
+    parser.add_argument(
+        "--doc-ids",
+        type=Path,
+        help="the documents' doc_id: file,doc_id, one row per original (default: the file stem)",
     )
     parser.add_argument("--level", choices=LEVEL_CHOICES, default="all")
     parser.add_argument(
@@ -863,6 +936,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     originals = input_originals(args.input)
     if not originals:
         parser.error(f"no PDF, office file or image at {args.input}")
+    try:
+        doc_ids = doc_ids_for(originals, args.doc_ids)
+    except (OSError, ValueError) as exc:
+        parser.error(f"--doc-ids: {exc}" if args.doc_ids else str(exc))
     client = dc.DecisionClient(
         args.url,
         args.model,
@@ -902,12 +979,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "sets", [{"name": SET_NAME, "version": version, "view": lv} for lv in levels]
     )
     paradata.set_parameter("selection", selection(levels, args.doc_pages))
+    paradata.set_parameter("doc_id", "doc-ids CSV" if args.doc_ids else "file stem")
     if args.accept_at is not None:
         paradata.set_parameter(
             "lanes", {"accept_at": args.accept_at, "review_below": args.review_below}
         )
     paradata.add_input_files(LIST, *originals)
-    for extra in (args.gold, args.page_gold):
+    for extra in (args.doc_ids, args.gold, args.page_gold):
         if extra:
             paradata.add_input_files(extra)
 
@@ -922,6 +1000,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.docproc,
         args.resume,
         progress=True,
+        doc_ids=doc_ids,
     )
     if outcome.docprocs:
         paradata.add_input_files(*sorted(set(outcome.docprocs)))

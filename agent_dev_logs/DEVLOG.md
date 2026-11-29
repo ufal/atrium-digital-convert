@@ -1794,3 +1794,10 @@ Documentation only; no code, test or configuration change.
   0.15.18 check and format clean; `build_document_types.py --check` clean.
 * **Left as is:** `decision_client.py` (byte-identical); an image's EXIF rotation is not applied (read as stored).
 * **Not pushed;** no release. The files and the rewritten issue body delivered for review.
+* **Addendum, after the review of the pushed branch (`dm-v2-beta`, PR #21):** `--doc-ids` (`file,doc_id`) names
+  the documents, since a record never takes its `doc_id` from a file name; without it, the stem. A missing row, a
+  file listed twice, an empty `doc_id`, two originals with one `doc_id` (or, under the CSV, one file name) exit 2
+  before any request. `--resume` and the docproc lookup (`<doc_id>`, then the stem, glob characters escaped) use the
+  `doc_id`; the tables gain a `doc_id` column and join the gold on the original's stem; the CSV is a paradata input
+  and `parameters.doc_id` says how the ids were given. 69 DM tests (10 new); the suite here 999 passed, 24 skipped
+  (optional dependencies absent), coverage 69.7 % (floor 61); ruff 0.15.18 clean; `--check` clean. Not pushed.

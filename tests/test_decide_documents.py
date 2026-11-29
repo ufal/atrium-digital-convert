@@ -379,6 +379,148 @@ def test_gold_scores_documents_and_pages(pdfs, tmp_path):
     assert summary["documents"]["gold"]["rows"] == 2 and summary["pages"]["gold"]["type_rows"] == 1
 
 
+def _doc_ids(tmp_path, text):
+    path = tmp_path / "doc_ids.csv"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_doc_ids_name_the_documents_and_the_gold_still_joins_on_the_file(pdfs, tmp_path):
+    """A record keeps its seed's doc_id and never takes it from a file name (record 2.0)."""
+    doc_ids = _doc_ids(tmp_path, "file,doc_id\nCTX1.pdf,C-TX-0001\nCTX2.pdf,C-TX-0002\nX.pdf,C9\n")
+    gold = tmp_path / "gold.csv"
+    gold.write_text("file,document_type\nCTX1.pdf,nálezová zpráva\n", encoding="utf-8")
+    out = tmp_path / "run"
+    with dc.FakeSystemOne() as fake:
+        code = dd.main(
+            ["--input", str(pdfs), "--out-dir", str(out), "--url", fake.url, "--model", "m"]
+            + ["--doc-ids", str(doc_ids), "--gold", str(gold)]
+        )
+    assert code == 0
+    for view in ("page", "document"):
+        subjects = [d["subject"] for d in _answers(out, view)]
+        assert [(s["doc_id"], s["source_filename"]) for s in subjects] == [
+            ("C-TX-0001", "CTX1.pdf"),
+            ("C-TX-0002", "CTX2.pdf"),
+        ]
+    docs = _read(out / dd.TABLES["document"])
+    assert list(docs[0])[:2] == ["doc_id", "file"]
+    assert [(r["doc_id"], r["file"]) for r in docs] == [
+        ("C-TX-0001", "CTX1"),
+        ("C-TX-0002", "CTX2"),
+    ]
+    assert docs[0]["gold_type"] == "fieldwork_report" and docs[1]["gold_type"] == ""
+    assert {r["doc_id"] for r in _read(out / dd.TABLES["page"])} == {"C-TX-0001", "C-TX-0002"}
+    (record_path,) = (out / "paradata").glob("*.json")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    assert record["parameters"]["doc_id"] == "doc-ids CSV"
+    (entry,) = [e for e in record["inputs"] if e["name"] == "doc_ids.csv"]
+    assert entry["sha512"] == hashlib.sha512(doc_ids.read_bytes()).hexdigest()
+    with dc.FakeSystemOne() as fake:
+        code = dd.main(
+            ["--input", str(pdfs), "--out-dir", str(out), "--url", fake.url, "--model", "m"]
+            + ["--doc-ids", str(doc_ids), "--resume"]
+        )
+        assert code == 0 and fake.requests == []  # both answered under their doc_id
+    summary = json.loads((out / dd.SUMMARY_NAME).read_text(encoding="utf-8"))
+    assert summary["this_run"]["resumed"] == 2
+
+
+def test_without_doc_ids_the_stem_is_the_doc_id_and_the_paradata_say_so(pdfs, tmp_path):
+    out = tmp_path / "run"
+    with dc.FakeSystemOne() as fake:
+        code = dd.main(
+            ["--input", str(pdfs), "--out-dir", str(out), "--url", fake.url, "--model", "m"]
+            + ["--level", "document"]
+        )
+    assert code == 0
+    assert [(r["doc_id"], r["file"]) for r in _read(out / dd.TABLES["document"])] == [
+        ("CTX1", "CTX1"),
+        ("CTX2", "CTX2"),
+    ]
+    (record_path,) = (out / "paradata").glob("*.json")
+    assert (
+        json.loads(record_path.read_text(encoding="utf-8"))["parameters"]["doc_id"] == "file stem"
+    )
+
+
+@pytest.mark.parametrize(
+    "rows, message",
+    [
+        ("file,doc_id\nCTX1.pdf,C1\n", "no doc_id for CTX2.pdf"),
+        ("file,doc_id\nCTX1.pdf,C1\nCTX2.pdf,C1\n", "share doc_id 'C1'"),
+        ("file,doc_id\nCTX1.pdf,C1\nCTX2.pdf, \n", "CTX2.pdf has an empty doc_id"),
+        ("file,doc_id\nCTX1.pdf,C1\nCTX1.pdf,C2\nCTX2.pdf,C3\n", "CTX1.pdf is listed twice"),
+        ("file,id\nCTX1.pdf,C1\n", "has no doc_id column"),
+    ],
+    ids=["missing row", "repeated doc_id", "empty doc_id", "file twice", "no column"],
+)
+def test_doc_ids_are_refused_before_any_request(pdfs, tmp_path, capsys, rows, message):
+    out = tmp_path / "run"
+    with dc.FakeSystemOne() as fake:
+        with pytest.raises(SystemExit) as refused:
+            dd.main(
+                ["--input", str(pdfs), "--out-dir", str(out), "--url", fake.url, "--model", "m"]
+                + ["--doc-ids", str(_doc_ids(tmp_path, rows))]
+            )
+        assert fake.requests == []
+    assert refused.value.code == 2 and message in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_two_originals_with_one_stem_are_refused_without_doc_ids(pdfs, tmp_path, capsys):
+    Image.new("RGB", (40, 60), "white").save(pdfs / "CTX1.png")
+    out = tmp_path / "run"
+    with dc.FakeSystemOne() as fake:
+        with pytest.raises(SystemExit) as refused:
+            dd.main(
+                ["--input", str(pdfs), "--out-dir", str(out), "--url", fake.url, "--model", "m"]
+            )
+        assert fake.requests == []
+    assert refused.value.code == 2
+    assert "CTX1.pdf and CTX1.png share doc_id 'CTX1'; name them in --doc-ids" in (
+        capsys.readouterr().err
+    )
+    # under --doc-ids the two get their own ids
+    doc_ids = _doc_ids(tmp_path, "file,doc_id\nCTX1.pdf,C1\nCTX1.png,C1-photo\nCTX2.pdf,C2\n")
+    assert dd.doc_ids_for(dd.input_originals(pdfs), doc_ids) == {
+        pdfs / "CTX1.pdf": "C1",
+        pdfs / "CTX1.png": "C1-photo",
+        pdfs / "CTX2.pdf": "C2",
+    }
+
+
+def test_two_originals_with_one_name_are_refused_under_doc_ids(pdfs, tmp_path):
+    (pdfs / "sub").mkdir()
+    _pdf(pdfs / "sub" / "CTX1.pdf", ["Kopie"])
+    with pytest.raises(ValueError, match="two originals under --input are named CTX1.pdf"):
+        dd.doc_ids_for(
+            dd.input_originals(pdfs), _doc_ids(tmp_path, "file,doc_id\nCTX1.pdf,C1\nCTX2.pdf,C2\n")
+        )
+
+
+def test_the_docproc_is_found_under_the_doc_id_before_the_stem(tmp_path):
+    folder, docprocs = tmp_path / "in", tmp_path / "docproc"
+    folder.mkdir()
+    docprocs.mkdir()
+    _pdf(folder / "scan [1].pdf", ["Obr. 1"], figure=True)
+    _docproc(docprocs / "C-TX-0003.docproc.json")
+    _docproc(docprocs / "scan [1].atr.docproc.json", boxed=False)
+    views = dd.load_views()
+    with dc.FakeSystemOne() as fake:
+        by_id = dd.decide_document(
+            _client(fake), folder / "scan [1].pdf", views, ["figure"], 256, 4, docprocs, "C-TX-0003"
+        )
+        by_stem = dd.decide_document(
+            _client(fake), folder / "scan [1].pdf", views, ["figure"], 256, 4, docprocs
+        )
+    assert by_id.doc_id == "C-TX-0003" and by_id.docproc.name == "C-TX-0003.docproc.json"
+    assert by_id.figures_cut == 1
+    # the stem holds glob characters, matched as they are
+    assert by_stem.doc_id == "scan [1]" and by_stem.docproc.name == "scan [1].atr.docproc.json"
+    assert (by_stem.figures_cut, by_stem.figures_without_box) == (0, 2)
+
+
 def test_main_end_to_end_names_files_by_sha512_and_keeps_settings_apart(pdfs, tmp_path):
     out, docprocs = tmp_path / "run", tmp_path / "docproc"
     docprocs.mkdir()
