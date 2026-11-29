@@ -143,8 +143,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   page whose CropBox or MediaBox is offset.
 - **An office document's pages are LibreOffice's.** They follow LibreOffice's layout with metric-compatible fonts,
   which can break pages differently from Word. The docproc and the rendered PDF use the same pages. Tracked
-  changes are accepted in a DOCX, DOC and ODT before rendering, but not in an RTF. An office document never goes to
-  the ATR, so text inside a picture pasted into it (a scanned page, a photo of a table) is not read.
+  changes are accepted in a DOCX, DOC and ODT before rendering, but not in an RTF. Text inside a picture on a page
+  that has text of its own (a photo of a table beside a paragraph) is not read: only a page with no text of its own
+  that shows a picture goes to the ATR (the PDF rule, above).
 - **No partial output.** A step that cannot finish fails the job and writes nothing: a limit that would cut content
   (the ODF repeat cap) fails the conversion. On the command line the docproc is written before the rendered PDF and
   the Markdown, so a failure in those leaves it on disk, with paradata that say the run failed.
