@@ -8,14 +8,14 @@
 
 # ATRIUM digital-convert - Agent Skill 🤖📄
 
-### Goal: let coding agents convert born-digital documents and route their pages via a server-client skill
+### Goal: let coding agents read born-digital documents into the docproc layout via a server-client skill
 
 This branch (`agent-skill`) packages the **ATRIUM digital-convert API service** together with a **Skill for
 coding agents** (Claude Code, Codex, Gemini/Antigravity). The design follows a strict server-client split:
 
 - **Server** 🖥️ - the FastAPI service in [`service/`](service/) reads PDF, DOCX, ODT, ODS, XLSX and RTF (DOC and
-  XLS through LibreOffice) into the ATRIUM document record, and assesses every page (Docker Compose `api` profile
-  or a local venv; no model, no GPU).
+  XLS through LibreOffice), TXT, CSV, TSV and JSON into the docproc layout, with a verdict and a route for every page
+  (Docker Compose `api` profile or a local venv; no model, no GPU).
 - **Client** 🪶 - [`scripts/atrium_convert.py`](scripts/atrium_convert.py), a **zero-dependency** stdlib-only
   script that agents call directly.
 - **Skill contract** 📜 - [`SKILL.md`](SKILL.md) tells the agent when and how to use it: text-layer verdicts,
@@ -82,22 +82,20 @@ bash scripts/server.sh --local  # a local server in venv-dc (no Docker)
 
 The script exits at once if `/ready` already answers, and otherwise waits for it. With Docker it runs the
 released image of this branch's version (from `para_config.txt`), and builds it from the checkout when it cannot
-pull it. The port defaults to `8000` (`ATRIUM_DC_PORT`). For `/describe` to ask the other stages, set
-`PAGE_CLASSIFICATION_URL` and `OCR_POSTPROCESS_URL` in `.env` (see `.env.example`). Every setting, limit and
-error is in [`service/README.md`](service/README.md).
+pull it. The port defaults to `8000` (`ATRIUM_DC_PORT`). The service calls no other service. Every setting, limit
+and error is in [`service/README.md`](service/README.md).
 
 ## Client usage 🪶
 
 ```bash
-python3 scripts/atrium_convert.py report.pdf                         # record + per-page text layer
-python3 scripts/atrium_convert.py report.pdf --describe              # + page type, quality and route
+python3 scripts/atrium_convert.py report.pdf                         # per page: route, text layer, ATR or not
 python3 scripts/atrium_convert.py report.docx --markdown --out-dir out/
 python3 scripts/atrium_convert.py report.pdf --format json           # the whole answer
 python3 scripts/atrium_convert.py --info                             # capabilities and limits
 ```
 
 Point the client at another deployment with `--base-url` or `ATRIUM_DC_URL`. The text-layer verdicts and the
-routes are explained in [`SKILL.md`](SKILL.md#text-layers-and-routes-).
+routes are explained in [`SKILL.md`](SKILL.md#pages-and-routes-).
 
 ## Maintenance notes 🔍
 

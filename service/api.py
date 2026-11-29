@@ -2,32 +2,37 @@
 
 Two operations, one converter:
 
-* ``POST /reformat`` — the production endpoint the AMČR route calls. A born-digital file (PDF,
-  DOCX, ODT, ODS, XLSX, RTF; DOC and XLS through LibreOffice) and optionally the AMČR seed in;
-  the ``atrium_document`` record out, with Markdown only on request and the run's Process Run
-  Crate ``CreateAction`` as ``paradata``. It calls NO other service: in the AMČR deployment
-  Temporal chains the stages (atrium-digital-convert#1, 30 September).
-* ``POST /describe`` — the same conversion, then a per-page assessment
-  (``api_util/digital_report.py``): is each page's text layer usable, what kind of page it is
-  (page-classification), does its text read (ocr-postprocess), and where should it go next —
-  ``nlp``, ``ocr``, ``htr`` or ``none``. The two stages are called only when their URLs are
-  configured, through ``service/stages.py``, and every stage failure is a ``stages[]`` entry,
-  never a failed request. Each stage writes into the record only through its own accretion, and
-  the converter guards what comes back.
+* ``POST /reformat`` — the production endpoint the AMČR route calls. A born-digital file and
+  optionally the AMČR seed in; the document's layout out as docproc (``atr/docproc-json``: pages,
+  blocks and lines with each page's text-layer verdict and ``needsAtr``; atrium-project#84), with
+  Markdown only on request and the run's Process Run Crate ``CreateAction`` as ``paradata``. Two
+  workflows (atrium-digital-convert#9): **visual** — a PDF on its pages; a DOCX, DOC, ODT or RTF
+  as its native text on the pages of its LibreOffice rendering, a page with no text of its own
+  that shows a picture routed to the ATR (atrium-project#84 decision 3), each picture a ``figure``
+  block (decision 6), the rendering's PDF back as ``rendered_pdf`` when the ATR or
+  page-classification reads it, named in the paradata and not stored (decision 5); **textual** — ODS, XLSX, XLS, TXT, CSV,
+  TSV, JSON, extracted as they are, without page geometry, never the ATR. No record: ocr-postprocess builds it from the docproc. It calls NO
+  other service: in the AMČR deployment Temporal chains the stages (atrium-digital-convert#1,
+  30 September).
+* ``POST /describe`` — parked (not part of the pilot): the same conversion, then a per-page
+  assessment (``api_util/digital_report.py``) of what the converter read. It calls no other
+  service either (since v2.0.0-beta).
 
 The common contract (atrium-project#32/#53/#55/#71): ``/health``, ``/ready``, ``/info`` with every
 setting of ``tool_limits.py``; typed responses documented in the committed
 ``service/openapi.json``; the §4.4 error body with registered reasons; a SIGTERM drain. Refusals:
 
-* 415 ``unsupported_media_type`` — not a born-digital type this service reads (``cause``:
-  ``unsupported`` or ``legacy_office_unsupported``; ``accepted`` lists the types);
-* 422 ``ocr_text_layer`` — a PDF whose text layer is an earlier OCR run (``OCR_LAYER_DOCUMENT_SHARE``);
+* 415 ``unsupported_media_type`` — not a type this service reads, an image among them (images go to
+  the ATR, H13) (``cause``: ``unsupported`` or ``legacy_office_unsupported``; ``accepted`` lists
+  the types);
 * 422 ``source_digest_mismatch`` — the seed's ``source.sha512`` is not the file's digest;
 * 422 ``invalid_record`` — a ``document_json`` part that cannot be opened;
-* 422 (``cause``: ``encrypted``, ``corrupt``, ``zip_limits_exceeded``, ``conversion_failed``);
-* 413/422 ``limit_exceeded`` — ``MAX_UPLOAD_MB``, ``MAX_PAGES``, ``LIBREOFFICE_TIMEOUT_S``;
+* 422 (``cause``: ``encrypted``, ``corrupt`` — a reading that would skip content among them —,
+  ``zip_limits_exceeded``, ``conversion_failed`` — a failed LibreOffice conversion or rendering);
+* 413/422 ``limit_exceeded`` — ``MAX_UPLOAD_MB``, ``MAX_PAGES``, ``LIBREOFFICE_TIMEOUT_S``, and the
+  ODF repeat cap, which would cut content (D13);
 * 429 ``busy`` — ``MAX_CONCURRENT_JOBS`` conversions already running;
-* 501 (``cause``: ``dependency_missing``) — LibreOffice is not installed for a DOC/XLS;
+* 501 (``cause``: ``dependency_missing``) — LibreOffice is not installed for an office document or an XLS;
 * 503 — the service is draining.
 
 Regenerate the spec after an API change::
@@ -38,6 +43,7 @@ Regenerate the spec after an API change::
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -45,33 +51,27 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 import atrium_rocrate
 from api_util import digital_to_json as d2j
+from api_util import docproc_writer
 from api_util.digital_ir import DigitalDocument, DigitalInputError
-from api_util.digital_report import build_report, furniture_only
-from atrium_document import canonical_doc_id, validate_baseline, validate_document
+from atrium_document import canonical_doc_id
 from atrium_limits import LimitExceeded
 from atrium_paradata import ParadataLogger
 from tool_limits import (
     LIMITS,
     MAX_CONCURRENT_JOBS,
     MAX_UPLOAD,
-    ROUTE_DAMAGED_WORD_SHARE,
-    ROUTE_TRASH_SHARE,
-    STAGE_TIMEOUT_S,
 )
-
-from . import stages
 
 # Shared ATRIUM meta-contract helpers (§4). Byte-identical across every service,
 # enforced by para-drift.reusable.yml.
 from .atrium_service import (
-    AtriumDocument,
     AtriumHTTPError,
     CreateAction,
     InfoBase,
@@ -91,6 +91,7 @@ from .atrium_service import (
     read_upload_bounded,
     serve_lifecycle,
 )
+from .describe import describe_document, reader_info, render_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -118,13 +119,16 @@ SUPPORTED_SUFFIXES: Tuple[str, ...] = (
     ".rtf",
     ".doc",
     ".xls",
+    ".txt",
+    ".csv",
+    ".tsv",
+    ".json",
 )
 
 #: DigitalInputError reason -> (HTTP status, registered reason or None).
 _REFUSALS: Dict[str, Tuple[int, Optional[str]]] = {
     "unsupported": (415, "unsupported_media_type"),
     "legacy_office_unsupported": (415, "unsupported_media_type"),
-    "ocr_text_layer": (422, "ocr_text_layer"),
     "source_digest_mismatch": (422, "source_digest_mismatch"),
     "dependency_missing": (501, None),
     "encrypted": (422, None),
@@ -147,7 +151,17 @@ class ReaderInfo(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     kind: str = Field(
-        description="The input kind, by content: `pdf`, `docx`, `odt`, `ods`, `xlsx`, `rtf`, `doc`, `xls`."
+        description=(
+            "The input kind, by content: `pdf`, `docx`, `odt`, `rtf`, `doc`; `ods`, `xlsx`, `xls`, `txt`, `csv`, "
+            "`tsv`, `json`."
+        )
+    )
+    workflow: Optional[str] = Field(
+        None,
+        description=(
+            "`visual` (pages with a verdict each: a PDF, an office document on its rendered pages) or `textual` "
+            "(extracted as it is, no pages to render, never the ATR) — atrium-digital-convert#9."
+        ),
     )
     media_type: str = Field(
         description="The original's media type (`source.media_type` unless a seed named one)."
@@ -162,97 +176,95 @@ class ReaderInfo(BaseModel):
     conversion: Optional[Dict[str, Any]] = Field(
         description="DOC/XLS only: how LibreOffice converted the original (`tool`, `from`, `to`, `seconds`); else null."
     )
+    rendering: Optional[Dict[str, Any]] = Field(
+        None,
+        description=(
+            "DOCX/DOC/ODT/RTF only: how LibreOffice rendered the document for its pages (`tool`, `version`, `from`, "
+            "`to`, `seconds`, `pages`, `sha512` of the PDF); else null."
+        ),
+    )
     notes: List[str] = Field(
         description="Reader notes worth knowing (e.g. a conversion); usually empty."
     )
 
 
+class RenderedPdf(BaseModel):
+    """An office document's rendered PDF (atrium-digital-convert#9)."""
+
+    media_type: str = Field(description="`application/pdf`.")
+    sha512: str = Field(
+        description="Its SHA-512, as the paradata name it: `rendered-pdf`, not stored (atrium-project#84 decision 5)."
+    )
+    data: str = Field(description="The PDF, base64-encoded.")
+
+
 class ReformatResponse(BaseModel):
-    """`/reformat`: the document's record, and its Markdown when asked for."""
+    """`/reformat`: the document's layout as docproc, and its Markdown when asked for."""
 
     model_config = ConfigDict(extra="allow")
 
     service: str = Field(description="`atrium-digital-convert`.")
     doc_id: str = Field(
-        description="The record's `doc_id`: the seed's when one was sent, else derived from the file name."
+        description="The document's id: the seed's `doc_id` when one was sent, else derived from the file name."
     )
-    document_json: AtriumDocument = Field(
+    docproc: Dict[str, Any] = Field(
         description=(
-            "The ATRIUM document record: digital-convert's `source`, `pages`, `content`, `lines` and `tables` "
-            "written, every other block of a sent record passed through."
+            "The document's layout as docproc (`atr/docproc-json`, atrium-project#84): pages with the text-layer "
+            "verdict (`textLayer`) and, where the text cannot be used, `needsAtr` with its reason; blocks with their "
+            "`lines[]`; each picture a page shows a `figure` block with its `bbox` and no `imageRef` (atrium-project#84 "
+            "decision 6); `metadata.routing.pages[]` routing every page (`text-layer`, `atr`, `empty`). An office "
+            "document's page with no line outside its running header and footer that shows a picture is routed `atr` "
+            "(decision 3). The forced pages and the pages with `figure` blocks are the pages page-classification reads "
+            "(decision 4). Valid against `schemas/docproc/document.atrium-proposal.schema.json` (the ATR's schema with "
+            "asks 3, 5, 10 and 13 and answer 12). No record is written: ocr-postprocess builds it from this."
         )
     )
     reader: ReaderInfo
     markdown: Optional[str] = Field(
         None,
-        description="Only with `markdown=true`: the record rendered as annotated Markdown (json_to_md).",
+        description="Only with `markdown=true`: the document rendered as annotated Markdown (json_to_md).",
     )
-    document_json_schema_error: Optional[str] = Field(
+    rendered_pdf: Optional[RenderedPdf] = Field(
         None,
-        description="Only when the sent record did not validate and the result inherits that: the schema error.",
+        description=(
+            "An office document's rendered PDF (DOCX, DOC, ODT, RTF): the pages the docproc's `pageNumber` and boxes "
+            "refer to. Returned when it is read downstream: by the ATR when a page is routed `atr` (the whole "
+            "document goes there as this PDF), by page-classification when a page holds a `figure` block. The "
+            "paradata name it in `result` for every office document (`rendered-pdf`, `stored: false`; "
+            "atrium-project#84 decision 5), returned or not. Absent for a PDF and the textual workflow. A later step "
+            "uses these bytes, never a re-render: LibreOffice's output differs per run."
+        ),
     )
     limits_applied: List[LimitNote] = Field(
-        description="Every limit that shaped the result without refusing it."
+        description=(
+            "The splitting the result rests on (D13): lines of a text-only input or a spreadsheet wrapped at "
+            "`MAX_LINE_CHARS`, a sheet continued on further pages. Nothing is sampled."
+        )
     )
     paradata: CreateAction = Field(
         description=(
-            "The call's provenance: its Process Run Crate `CreateAction` (atrium-project#71), whose `@id` is the "
-            "`run_uuid` stamped into `document_json`."
+            "The call's provenance (paradata 3.0, atrium-project#84): its Process Run Crate `CreateAction`. `object` "
+            "is the upload as `original` (and the seed, `atrium/document-json`), `result` the docproc "
+            "(`atr/docproc-json`), each by SHA-512; the docproc is `stored: false` when a page needs the ATR (H14). "
+            "An office document's rendered PDF is in `result` too, as `rendered-pdf` with `stored: false`."
         )
     )
 
 
-class PageCategory(BaseModel):
-    """page-classification's answer for one page."""
+class PageDecode(BaseModel):
+    """Whether a page's characters decode: the converter's own check, a system apart from text
+    quality (D18 rules 2 and 3; atrium-project#84)."""
 
     model_config = ConfigDict(extra="allow")
 
-    label: Optional[str] = Field(
-        description="The top category (`TEXT_P`, `TEXT_HW`, `DRAW`, ...; page-category scheme)."
+    decode_score: Optional[float] = Field(
+        description="From 0 to 1: the mean of the lines' decode scores, how their characters decode (not how "
+        "the text reads)."
     )
-    confidence: Optional[float] = Field(description="Its score, from 0 to 1.")
-    top: List[Dict[str, Any]] = Field(description="The `topn` categories with scores, best first.")
-    source: str = Field(description="`page-classification`.")
-
-
-class PageQuality(BaseModel):
-    """Whether a page's text reads: the common quality model, or the converter's decode check."""
-
-    model_config = ConfigDict(extra="allow")
-
-    source: str = Field(
-        description="`ocr-postprocess` (the common line-quality model) or `digital-convert` (the decode check only)."
+    lines_by_flag: Dict[str, int] = Field(
+        description="Lines per decode flag, as on docproc lines: `decode:garbled`, `decode:inverted`."
     )
-    score: Optional[float] = Field(
-        description="From 0 to 1. ocr-postprocess: the mean line-quality score of the lines it judged "
-        "(Clear/Noisy/Trash; a pre-filter answer's 0.0 placeholder is left out). digital-convert: the "
-        "page's decode sanity (the record's `pages[].quality_score` before any scoring), a measure of "
-        "how the characters decode, not of how the text reads."
-    )
-    band: Optional[str] = Field(
-        description="`Clear`, `Noisy` or `Trash`; null when no line was judged. ocr-postprocess: the "
-        "plurality of its line verdicts. digital-convert: the decode-sanity band, so a garbled page can "
-        "read `Clear` here; `text_layer` and `lines_by_category.Garbage` say whether it decodes."
-    )
-    lines_by_category: Dict[str, int] = Field(
-        description="Lines per category: `Clear`/`Noisy`/`Trash`/`Non-text`/`Empty` (ocr-postprocess), or `Garbage`/`Inverted`/`decoded` (digital-convert)."
-    )
-    lang: Optional[str] = Field(
-        description="The page's dominant language among the lines the model judged, when it reports one."
-    )
-    lines_scored: int = Field(
-        description="Lines the verdict is based on. ocr-postprocess: the lines it judged Clear, Noisy or "
-        "Trash; `Non-text`/`Empty` lines are counted in `lines_by_category` only."
-    )
-    prose_lines_scored: Optional[int] = Field(
-        None,
-        description="ocr-postprocess only: the scored lines that are prose — outside a table, at "
-        "least 20 characters, mostly letters, not a table-of-contents line. The quality rule of a "
-        "`digital` page counts only these (`ROUTE_TRASH_SHARE`).",
-    )
-    prose_lines_by_category: Optional[Dict[str, int]] = Field(
-        None, description="ocr-postprocess only: `lines_by_category` over the prose lines."
-    )
+    lines_decoded: int = Field(description="Lines without a decode flag.")
 
 
 class PageLayout(BaseModel):
@@ -281,8 +293,8 @@ class PageLayout(BaseModel):
     )
     damaged_words: int = Field(
         description="Of those, the words that lost a letter to a glyph without a Unicode mapping "
-        "(U+FFFD). A `digital` page goes to `ocr` when their share reaches "
-        "`ROUTE_DAMAGED_WORD_SHARE`."
+        "(U+FFFD). Counted for information: they route nothing (atrium-digital-convert#9); whether "
+        "the text reads is ocr-postprocess's scoring, a step of the pipeline."
     )
 
 
@@ -294,16 +306,16 @@ class PageReport(BaseModel):
     page: str = Field(description="The page label (`pages[].page` in the record).")
     page_index: int = Field(description="1-based physical position.")
     text_layer: str = Field(
-        description="`digital` (decodes), `garbled` (exists, does not decode), `ocr` (a prior OCR run), `none` (no text layer, or only a running header or footer over a full-page image), `blank` (an empty page without a page image): the record's `pages[].text_layer`."
+        description="`digital` (decodes), `garbled` (exists, does not decode), `ocr` (a prior OCR run), `none` (no text layer, or only a running header or footer over a full-page image), `blank` (an empty page without a page image): docproc's page `textLayer`."
     )
-    needs_ocr: bool
-    needs_ocr_reason: Optional[str]
-    category: Optional[PageCategory] = Field(
-        description="Null when page-classification did not run for the page."
+    needs_atr: bool = Field(description="The page goes to the ATR: docproc's page `needsAtr`.")
+    needs_atr_reason: Optional[str] = Field(
+        description="Why; docproc's `needsAtrReason`. Null when it does not."
     )
-    quality: Optional[PageQuality] = Field(description="Null for a page without lines.")
+    decode: Optional[PageDecode] = Field(description="Null for a page without lines.")
     route: str = Field(
-        description="`nlp`, `ocr` (ATR), `htr` (handwriting) or `none` (nothing to read)."
+        description="`nlp`, `ocr` (ATR), `htr` (handwriting) or `none` (nothing to read), from the "
+        "converter's own signals: a page that does not decode or has no text layer goes to `ocr`."
     )
     route_reason: str
     layout: PageLayout
@@ -319,53 +331,25 @@ class DescribeSummary(BaseModel):
 
     pages: int
     routes: Dict[str, int] = Field(description="Pages per route: `nlp`, `ocr`, `htr`, `none`.")
-    needs_ocr_pages: List[int] = Field(description="`page_index` of the pages flagged `needs_ocr`.")
+    needs_atr_pages: List[int] = Field(description="`page_index` of the pages flagged `needs_atr`.")
     reacquire_pages: List[int] = Field(
         description="`page_index` of the pages routed to `ocr` or `htr`."
     )
     document_route: str = Field(description="`nlp`, `ocr`, `htr`, `none`, or `mixed`.")
 
 
-class StageOutcomeModel(BaseModel):
-    """What one adjacent stage did."""
-
-    model_config = ConfigDict(extra="allow")
-
-    stage: str = Field(description="`page-classification` or `ocr-postprocess`.")
-    status: str = Field(
-        description="`ok`, `partial`, `not_configured`, `not_requested`, `skipped`, `unavailable`, `error` or `rejected`."
-    )
-    detail: str
-    url: Optional[str] = Field(description="The stage's base URL; null when not configured.")
-    http_status: Optional[int]
-    reason: Optional[str] = Field(
-        description="The stage's reason code, or the guard's (`page_key_mismatch`, ...)."
-    )
-    elapsed_s: Optional[float]
-    service_version: Optional[str]
-    pages: Optional[List[int]] = Field(description="`page_index` of the pages sent.")
-    record_adopted: bool = Field(
-        description="Whether the stage's record write was taken into `document_json`."
-    )
-    paradata: Optional[Dict[str, Any]] = Field(
-        description="The stage's own `CreateAction`, when it returned one."
-    )
-    lines_unscored: Optional[int] = Field(
-        None,
-        description="ocr-postprocess: lines it could not score (out of GPU memory even one at a time; "
-        "its `limits_applied` `ppl_batch_lines`). They keep the converter's values in the record and "
-        "are left out of the report; the stage is then `partial`.",
-    )
-
-
 class DescribeResponse(ReformatResponse):
-    """`/describe`: the record, plus the per-page assessment and what each stage did."""
+    """`/describe` (parked): the docproc, the development dict and the per-page assessment."""
+
+    document: Dict[str, Any] = Field(
+        description=(
+            "The converter's development dict: record-shaped (`pages`, `lines` with `group_id`, `style` and "
+            "decode `flags`, `content`, `tables`), never a record and never stored."
+        )
+    )
 
     pages: List[PageReport] = Field(description="One entry per page, in page order.")
     summary: DescribeSummary
-    stages: List[StageOutcomeModel] = Field(
-        description="One entry per stage, in the order they run."
-    )
 
 
 class DigitalInfo(InfoBase):
@@ -378,21 +362,27 @@ class DigitalInfo(InfoBase):
         description="The file suffixes the converter reads (by content, not by name)."
     )
     media_types: Dict[str, str] = Field(description="The media type of each input kind.")
-    libreoffice: bool = Field(description="Whether DOC/XLS can be converted in this deployment.")
-    stages: Dict[str, bool] = Field(
-        description="Which adjacent stages `/describe` can call (their URLs are configured)."
+    workflows: Dict[str, List[str]] = Field(
+        description=(
+            "The input kinds of each workflow (atrium-digital-convert#9): `visual` (pages with a verdict each, the "
+            "ATR for a page whose text cannot be used) and `textual` (extracted as it is, never the ATR)."
+        )
+    )
+    libreoffice: bool = Field(
+        description="Whether office documents can be rendered and DOC/XLS converted in this deployment."
     )
 
 
 _RECORD_PART_HELP = (
-    "Optional ATRIUM document record: the AMČR seed (`doc_id`, `source` with `sha512`, `filename`, "
-    "`media_type`) or an earlier record of the same document. The seed's identity is kept; its `sha512` "
-    "must be the uploaded file's (else 422 `source_digest_mismatch`). Every other tool's block passes "
-    "through. A record that cannot be opened is refused (422 `invalid_record`); an empty part counts as none."
+    "Optional: the AMČR seed of the document (`doc_id`, `source` with `sha512`, `filename`, `media_type`), "
+    "read only. Its `doc_id` names the result; its `sha512` must be the uploaded file's (else 422 "
+    "`source_digest_mismatch`). Nothing is written into it: since atrium-project#84 the record is built by "
+    "ocr-postprocess from the docproc. A part that cannot be opened is refused (422 `invalid_record`); an "
+    "empty part counts as none."
 )
-_FILE_HELP = "The born-digital document: PDF, DOCX, ODT, ODS, XLSX, RTF, or legacy DOC/XLS (decided by content)."
-_BREAKS_HELP = (
-    "DOCX pages: `auto` (explicit + Word's rendered breaks), `explicit`, or `none` (one page)."
+_FILE_HELP = (
+    "The document, decided by content: PDF, DOCX, DOC, ODT, RTF (visual); ODS, XLSX, XLS, TXT, CSV, TSV, JSON "
+    "(textual). Not an image: images go to the ATR (H13)."
 )
 
 
@@ -453,12 +443,10 @@ async def lifespan(app: FastAPI):
         # shape at the default LOG_LEVEL (atrium-project#61), and nothing else here logs at INFO.
         from api_util.digital_legacy import libreoffice_binary  # noqa: PLC0415
 
-        configured = [stage for stage, on in stages.configured().items() if on]
         logger.info(
-            "digital-convert %s ready: LibreOffice %s; /describe stages configured: %s",
+            "digital-convert %s ready: LibreOffice %s",
             app.version,
             "available" if libreoffice_binary() else "not found (DOC/XLS are refused)",
-            ", ".join(configured) or "none",
         )
     _state.warm = problem is None
     async with serve_lifecycle(_state):
@@ -469,8 +457,9 @@ app = FastAPI(
     title="ATRIUM digital-convert API",
     version=read_tool_version(Path(__file__).resolve().parent),
     description=(
-        "Born-digital documents (PDF, DOCX, ODT, ODS, XLSX, RTF, DOC, XLS) into the ATRIUM document record, "
-        "and a per-page assessment of whether each page's text can be used as it is."
+        "Born-digital documents (PDF, DOCX, DOC, ODT, RTF, ODS, XLSX, XLS, TXT, CSV, TSV, JSON) into docproc "
+        "(atr/docproc-json), the layout ocr-postprocess builds the record from, and a per-page assessment of "
+        "whether each page's text can be used as it is."
     ),
     lifespan=lifespan,
     responses=error_responses(422, 500),
@@ -509,7 +498,7 @@ def _doc_id(filename: Optional[str]) -> str:
 
     `atrium_document.canonical_doc_id()` on the upload's own name — the same derivation the CLI
     and every other tool use, so a service upload and a batch run over the same file land on
-    the same record. A seed's `doc_id` still wins (DocumentRecord inherits it).
+    the same output. A seed's `doc_id` still wins (`d2j.prepare`).
     """
     return canonical_doc_id(_safe_name(filename)) or "upload"
 
@@ -531,110 +520,95 @@ def _require_capacity() -> None:
         ) from None
 
 
-def _reader_info(document: DigitalDocument, record: Dict[str, Any]) -> Dict[str, Any]:
-    source = record.get("source") or {}
-    return {
-        "kind": document.kind,
-        "media_type": source.get("media_type") or document.media_type,
-        "origin": source.get("origin") or document.origin,
-        "engine": document.engine,
-        "pages": len(document.pages),
-        "conversion": document.conversion,
-        "notes": list(document.notes),
-    }
-
-
 def _convert(
     work: Path,
     upload: Path,
     baseline: Optional[Dict[str, Any]],
-    docx_page_breaks: str,
     endpoint: str,
-) -> Tuple[DigitalDocument, Dict[str, Any], Optional[str], ParadataLogger]:
-    """Layers A–D for one upload (blocking): the IR, the gated record, a schema error, the run."""
+    markdown: bool = False,
+    describe: Optional[Dict[str, Any]] = None,
+) -> Tuple[DigitalDocument, Dict[str, Any], Dict[str, Any], bytes, ParadataLogger]:
+    """Layers A–D for one upload (blocking): the IR, the development dict, the validated docproc
+    and its bytes, and the run.
+
+    The run's configuration and the docproc gate are the command line's (`d2j.run_config`,
+    `docproc_writer.validate`, atrium-project#72)."""
     run = ParadataLogger(
         program=PROGRAM,
-        config={"endpoint": endpoint, "engine": "light", "docx_page_breaks": docx_page_breaks},
+        config={
+            "endpoint": endpoint,
+            **d2j.run_config(upload.name, "light", markdown=markdown, describe=describe),
+        },
         paradata_dir=None,
-        output_types=["json"],
         config_dir=_PARA_CONFIG_DIR,
     )
     baseline_path: Optional[str] = None
-    baseline_invalid = False
     if baseline is not None:
-        baseline_path = str(work / "baseline.document.json")
+        baseline_path = str(work / "seed.document.json")
         Path(baseline_path).write_text(json.dumps(baseline, ensure_ascii=False), encoding="utf-8")
-        try:
-            validate_baseline(baseline)
-        except Exception as exc:  # inherited, not ours: reported, not fatal (rule 6)
-            baseline_invalid = True
-            logger.warning("the sent record does not validate (%s); continuing", exc)
     try:
-        document, record, page_rows, line_rows = d2j.prepare(
+        document, dev = d2j.prepare(
             str(upload),
             baseline=baseline_path,
             doc_id=_doc_id(upload.name),
-            run_id=run.run_id,
-            run_uuid=run.run_uuid,
-            paradata_ref=run.paradata_ref,
-            out_dir=str(work),
-            docx_page_breaks=docx_page_breaks,
-            logger=run,
         )
     except RuntimeError as exc:
         if "is required to convert this input" in str(exc):
             raise AtriumHTTPError(501, str(exc), cause="dependency_missing") from exc
         raise
-    record.assert_fields_survived("lines", line_rows)
-    record.assert_fields_survived("pages", page_rows)
-    data = record.to_dict()
-    schema_error: Optional[str] = None
     try:
-        validate_document(data)
-    except Exception as exc:
-        message = getattr(exc, "message", None) or str(exc)
-        if not baseline_invalid:
-            raise HTTPException(
-                500, f"Document record rejected by its own schema: {message}"
-            ) from exc
-        schema_error = message
-    run.log_success("json")
+        docproc = docproc_writer.build_docproc(document)
+    except docproc_writer.DocprocError as exc:
+        raise HTTPException(500, f"docproc rejected by its own schema: {exc}") from exc
+    run.log_success("docproc_json")
     run.log_document_success()
-    return document, data, schema_error, run
+    return document, dev, docproc, d2j.docproc_bytes(docproc), run
 
 
 def _action(
     run: ParadataLogger,
-    upload_name: str,
     upload_bytes: bytes,
-    media_type: str,
-    baseline_sent: bool,
-    record: Dict[str, Any],
-    extra_outputs: Optional[List[Dict[str, Any]]] = None,
+    document: DigitalDocument,
+    docproc: Dict[str, Any],
+    docproc_data: bytes,
+    seed_bytes: Optional[bytes],
 ) -> Dict[str, Any]:
-    """The call's CreateAction (atrium-project#71): what it read and what it wrote."""
+    """The call's CreateAction (paradata 3.0, atrium-project#84): the original read and the
+    docproc written, by distribution name and SHA-512 (`d2j.record_run`, as the command line).
+    The seed, when one was sent, is an input as the bytes of the part (`atrium/document-json`).
+    An office document's rendered PDF is an output, `stored: false`, whether or not it was handed
+    over (decision 5).
+    The Markdown is a development output and is not named."""
+    seed = None
+    if seed_bytes is not None:
+        seed = {"data": seed_bytes, "media_type": "application/json"}
+    d2j.record_run(
+        run,
+        document,
+        docproc,
+        {"data": upload_bytes, "media_type": document.media_type},
+        docproc_data,
+        seed,
+    )
     run.finalize()
-    inputs = [atrium_rocrate.file_entity(upload_name, upload_bytes, media_type=media_type)]
-    if baseline_sent:
-        inputs.append(atrium_rocrate.record_entity(str(record.get("doc_id"))))
-    outputs = atrium_rocrate.block_entities(atrium_rocrate.blocks_written(record, run.run_uuid))
-    outputs.extend(extra_outputs or [])
-    return atrium_rocrate.create_action(run.record, inputs=inputs, outputs=outputs)
+    return atrium_rocrate.action_from_paradata(run.record)
 
 
 async def _read_parts(
     file: UploadFile, document_json: Optional[UploadFile]
-) -> Tuple[str, bytes, Optional[Dict[str, Any]]]:
+) -> Tuple[str, bytes, Optional[Dict[str, Any]], Optional[bytes]]:
+    """The upload's name and bytes, and the seed part opened and as sent (None, None without one)."""
     upload_mb = MAX_UPLOAD.get()
     name = _safe_name(file.filename)
     data = await read_upload_bounded(file, upload_mb, "File")
     if not data:
         raise AtriumHTTPError(422, "The uploaded file is empty.", cause="corrupt")
     baseline: Optional[Dict[str, Any]] = None
+    raw: Optional[bytes] = None
     if document_json is not None:
         raw = await read_upload_bounded(document_json, upload_mb, "document_json")
         baseline = parse_record_part(raw, "document_json")
-    return name, data, baseline
+    return name, data, baseline, raw if baseline is not None else None
 
 
 async def _run_blocking(func, *args):
@@ -673,8 +647,11 @@ async def info() -> Dict[str, Any]:
         program=PROGRAM,
         supported_inputs=list(SUPPORTED_SUFFIXES),
         media_types=dict(d2j.MEDIA_TYPES),
+        workflows={
+            workflow: [kind for kind in d2j.KINDS if d2j.WORKFLOWS[kind] == workflow]
+            for workflow in (d2j.WORKFLOW_VISUAL, d2j.WORKFLOW_TEXTUAL)
+        },
         libreoffice=libreoffice_binary() is not None,
-        stages=stages.configured(),
     )
 
 
@@ -697,17 +674,23 @@ async def reformat(
         json_schema_extra={"contentMediaType": "application/json"},
     ),
     markdown: bool = Form(
-        False, description="Also return the record rendered as annotated Markdown."
+        False,
+        description="Also return the document rendered as annotated Markdown (a development view).",
     ),
-    docx_page_breaks: Literal["auto", "explicit", "none"] = Form("auto", description=_BREAKS_HELP),
 ):
-    """Convert a born-digital document into its ATRIUM document record (§4.2).
+    """Convert a born-digital document into docproc (§4.2; atrium-project#84).
 
-    Calls no other service. Pages whose text layer does not decode, or that have none, carry
-    `needs_ocr` with a reason; a PDF whose text layer is an earlier OCR run is refused (422
-    `ocr_text_layer`) so the route can send it to OCR.
+    Calls no other service. A PDF page whose text layer cannot be used (it does not decode, it is
+    a prior OCR run, there is none) carries `needsAtr` with its reason and is routed `atr`; no
+    document is refused for its pages. An office document keeps its own text, but a page of it
+    with no line outside its running header and footer that shows a picture is routed `atr` too
+    (atrium-project#84 decision 3). Each picture is a `figure` block (decision 6); with the forced
+    pages, the pages holding one are those page-classification reads (decision 4). An office
+    document's rendered PDF comes with it when the ATR or page-classification reads it, and the
+    paradata name it, not stored, either way (decision 5). A textual input is never routed `atr`.
+    No record is written: ocr-postprocess builds it from the docproc.
     """
-    name, data, baseline = await _read_parts(file, document_json)
+    name, data, baseline, seed_bytes = await _read_parts(file, document_json)
 
     def work() -> Dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="digital_convert_") as tmp:
@@ -715,39 +698,33 @@ async def reformat(
             upload = workdir / "in" / name
             upload.parent.mkdir()
             upload.write_bytes(data)
-            document, record, schema_error, run = _convert(
-                workdir, upload, baseline, docx_page_breaks, "/reformat"
+            document, dev, docproc, docproc_data, run = _convert(
+                workdir, upload, baseline, "/reformat", markdown=markdown
             )
             result: Dict[str, Any] = {
                 "service": SERVICE,
-                "doc_id": record["doc_id"],
-                "document_json": record,
-                "reader": _reader_info(document, record),
-                "limits_applied": [],
+                "doc_id": document.doc_id,
+                "docproc": docproc,
+                "reader": reader_info(document, dev),
             }
-            extra = []
+            if d2j.rendered_pdf_read(document, docproc):
+                result["rendered_pdf"] = {
+                    "media_type": "application/pdf",
+                    "sha512": document.rendering["sha512"],
+                    "data": base64.b64encode(document.rendered_pdf).decode("ascii"),
+                }
             if markdown:
-                from api_util import json_to_md  # noqa: PLC0415
-
-                try:
-                    rendered = json_to_md.render_record(record, title=str(record["doc_id"]))
-                except ValueError:
-                    rendered = (
-                        f"# {record['doc_id']}\n"  # nothing to render: a document without text
-                    )
-                result["markdown"] = rendered
-                extra.append(
-                    atrium_rocrate.file_entity(
-                        f"{record['doc_id']}.md",
-                        rendered.encode("utf-8"),
-                        media_type="text/markdown",
-                    )
-                )
-            if schema_error:
-                result["document_json_schema_error"] = schema_error
+                result["markdown"] = render_markdown(dev)
+                run.log_success("markdown")
             result["paradata"] = _action(
-                run, name, data, document.media_type, baseline is not None, record, extra
+                run,
+                data,
+                document,
+                docproc,
+                docproc_data,
+                seed_bytes,
             )
+            result["limits_applied"] = run.limits
             return result
 
     return await _run_blocking(work)
@@ -759,7 +736,7 @@ async def reformat(
     responses={
         200: {
             "model": DescribeResponse,
-            "description": "The record, the per-page assessment, and what each adjacent stage did.",
+            "description": "The docproc, the development dict and the per-page assessment.",
         },
         **error_responses(413, 415, 429, 501, 503),
     },
@@ -771,36 +748,17 @@ async def describe(
         description=_RECORD_PART_HELP,
         json_schema_extra={"contentMediaType": "application/json"},
     ),
-    stages_requested: Optional[str] = Form(
-        None,
-        alias="stages",
-        description=(
-            "Which adjacent stages to call: a comma-separated subset of `page-classification`, `ocr-postprocess`; "
-            "empty for every configured one; `none` for none (the assessment then rests on the converter alone)."
-        ),
-    ),
-    classify_pages: Literal["needs_ocr", "all"] = Form(
-        "needs_ocr",
-        description=(
-            "Pages page-classification is asked about: those without a usable text layer and those whose only "
-            "text is a running header or footer over an image (default), or all."
-        ),
-    ),
     include_text: bool = Form(True, description="Include each page's text in `pages[].text`."),
-    docx_page_breaks: Literal["auto", "explicit", "none"] = Form("auto", description=_BREAKS_HELP),
 ):
-    """Convert a born-digital document and assess every page (§4.2).
+    """Convert a born-digital document and assess every page (§4.2). Parked: not part of the
+    pilot (atrium-project#84, H11).
 
-    For each page: whether its text layer can be used, what kind of page it is
-    (page-classification), whether its text reads (ocr-postprocess), and where it should go
-    next (`nlp`, `ocr`, `htr`, `none`). A stage that is not configured, not running or answers
-    badly is reported in `stages[]`; the request still succeeds.
+    For each page, from what the converter itself read: whether its text layer can be used,
+    whether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,
+    `htr`, `none`). It calls no other service: a page's type and the quality of its text are
+    the pipeline's own steps (page-classification, ocr-postprocess).
     """
-    try:
-        selected = stages.select_stages(stages_requested)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    name, data, baseline = await _read_parts(file, document_json)
+    name, data, baseline, seed_bytes = await _read_parts(file, document_json)
 
     def work() -> Dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="digital_describe_") as tmp:
@@ -808,137 +766,30 @@ async def describe(
             upload = workdir / "in" / name
             upload.parent.mkdir()
             upload.write_bytes(data)
-            document, record, schema_error, run = _convert(
-                workdir, upload, baseline, docx_page_breaks, "/describe"
+            document, dev, docproc, docproc_data, run = _convert(
+                workdir,
+                upload,
+                baseline,
+                "/describe",
+                describe={"include_text": include_text},
             )
-            paradata = _action(run, name, data, document.media_type, baseline is not None, record)
-            current, outcomes, categories, quality = _run_stages(
-                document, record, data, name, selected, classify_pages
-            )
-            report = build_report(
-                document,
-                categories=categories,
-                quality=quality,
-                trash_share_limit=ROUTE_TRASH_SHARE.get(),
-                include_text=include_text,
-                damaged_word_limit=ROUTE_DAMAGED_WORD_SHARE.get(),
-            )
-            result: Dict[str, Any] = {
+            assessed = describe_document(document, dev, include_text)
+            # The run ends with the assessment, as the command line's --describe run does.
+            run.log_success("describe_json")
+            current = assessed["document"]
+            return {
                 "service": SERVICE,
-                "doc_id": current["doc_id"],
-                "document_json": current,
-                "reader": _reader_info(document, current),
-                "pages": report["pages"],
-                "summary": report["summary"],
-                "stages": [outcome.to_dict() for outcome in outcomes],
-                "limits_applied": [],
-                "paradata": paradata,
+                "doc_id": document.doc_id,
+                "docproc": docproc,
+                "document": current,
+                "reader": reader_info(document, current),
+                "pages": assessed["pages"],
+                "summary": assessed["summary"],
+                "paradata": _action(run, data, document, docproc, docproc_data, seed_bytes),
+                "limits_applied": run.limits,
             }
-            if schema_error:
-                result["document_json_schema_error"] = schema_error
-            return result
 
     return await _run_blocking(work)
-
-
-def _validates(record: Dict[str, Any]) -> bool:
-    try:
-        validate_document(record)
-    except Exception:
-        return False
-    return True
-
-
-def _run_stages(
-    document: DigitalDocument,
-    record: Dict[str, Any],
-    data: bytes,
-    name: str,
-    selected: List[str],
-    classify_pages: str,
-) -> Tuple[
-    Dict[str, Any], List[stages.StageOutcome], Dict[int, Dict[str, Any]], Dict[int, Dict[str, Any]]
-]:
-    """Call the selected, configured stages in order; adopt each guarded record write."""
-    timeout = float(STAGE_TIMEOUT_S.get())
-    current = record
-    outcomes: List[stages.StageOutcome] = []
-    categories: Dict[int, Dict[str, Any]] = {}
-    quality: Dict[int, Dict[str, Any]] = {}
-    for stage in stages.STAGES:
-        base = stages.stage_url(stage)
-        if stage not in selected:
-            outcomes.append(
-                stages.StageOutcome(stage=stage, status=stages.STATUS_NOT_REQUESTED, url=base)
-            )
-            continue
-        if base is None:
-            outcomes.append(
-                stages.StageOutcome(
-                    stage=stage,
-                    status=stages.STATUS_NOT_CONFIGURED,
-                    detail=f"{stages.URL_ENV[stage]} is not set",
-                )
-            )
-            continue
-        if stage == stages.PAGE_CLASSIFICATION:
-            if document.kind != "pdf":
-                outcomes.append(
-                    stages.StageOutcome(
-                        stage=stage,
-                        status=stages.STATUS_SKIPPED,
-                        url=base,
-                        detail=f"page-classification reads the page images of a PDF; a {document.kind.upper()} has none",
-                    )
-                )
-                continue
-            # A page whose only text is its running header or footer is asked about too: its page
-            # type says whether its image holds text the text layer lacks (#5, plans with legends).
-            wanted = [
-                page.page_index
-                for page in document.pages
-                if classify_pages == "all" or page.needs_ocr or furniture_only(page)
-            ]
-            if not wanted:
-                outcomes.append(
-                    stages.StageOutcome(
-                        stage=stage,
-                        status=stages.STATUS_SKIPPED,
-                        url=base,
-                        detail="every page has usable body text (send classify_pages=all to classify them anyway)",
-                    )
-                )
-                continue
-            result = stages.run_page_classification(base, data, name, current, wanted, timeout)
-            categories = result.per_page
-        else:
-            lines = {
-                page.page_index: (page.page, [line.text for line in page.lines])
-                for page in document.pages
-                if page.lines
-            }
-            if not lines:
-                outcomes.append(
-                    stages.StageOutcome(
-                        stage=stage,
-                        status=stages.STATUS_SKIPPED,
-                        url=base,
-                        detail="the document has no lines to score",
-                    )
-                )
-                continue
-            result = stages.run_ocr_postprocess(base, current, lines, timeout)
-            quality = result.per_page
-        adopted = stages.adopt(result, current)
-        if adopted is not current and not _validates(adopted):
-            result.outcome.status = stages.STATUS_REJECTED
-            result.outcome.record_adopted = False
-            result.outcome.reason = "schema"
-            result.outcome.detail = "the returned record does not validate against the schema; the record was kept as it was"
-            adopted = current
-        current = adopted
-        outcomes.append(result.outcome)
-    return current, outcomes, categories, quality
 
 
 if __name__ == "__main__":
@@ -966,4 +817,8 @@ if __name__ == "__main__":
         # (12-factor IX) bounds uvicorn's wait for in-flight requests; serve_lifecycle() adds
         # its own drain on top (issue #55).
         timeout_graceful_shutdown=int(os.getenv("GRACEFUL_SHUTDOWN_S", "20")),
+        # LOG_LEVEL governs uvicorn's own records too, its start-up lines and its access log: the level
+        # basicConfig() set above, so `WARN` and the other spellings logging accepts work here too.
+        # Without it uvicorn logged INFO under LOG_LEVEL=WARNING (atrium-project#61).
+        log_level=logging.getLogger().getEffectiveLevel(),
     )
