@@ -1753,3 +1753,23 @@ Documentation only; no code, test or configuration change.
 * **Not yet, in the hub:** both E2E lanes on the `2.0.0-beta` images; `doc-schema-v2`'s tag, asked of motyc on
   atrium-project#84.
 * Logs only; not pushed.
+
+## 2026-11-28 (later) — atrium-project#84 / #10: the check after v2.0.0-beta
+
+* **Asked (K4TEL):** after the release, crucial problems in the code and docs; the command line and the service
+  aligned once more on record 2.0 and paradata 3.0; `agent-skill` aligned with `test`.
+* **Found and changed:** `README.md`'s limits still said an office document never goes to the ATR,
+  against ARÚP's 3(b), the README's own route section and the released `_reason_picture_only`. The vendored TEITOK
+  writer sample was atrium-nlp-enrich's `afc5aaf` copy, older than its v2.0.0-beta sample (the sibling check failed
+  locally; CI skips it): re-vendored from `328da74`, pins updated.
+* **The command line and the service:** no divergence found in what they write. `test_cli_service_parity.py` now also
+  compares their paradata: parameters, inputs and outputs by name, SHA-512 and `stored` (the rendered PDF named, not
+  stored, on both), components, limits.
+* **Left as is:** the parked `/describe` still returns its development dict (record-shaped, never stored); removing
+  it is a breaking API change for a parked endpoint.
+* **Tests:** 1052 passed, 8 skipped; coverage 74.1 % (floor 61).
+* **Pushed (11-29):** #19 (`v2-beta-post` → `test`) and #20 (`agent-skill-v2-beta` → `agent-skill`), with the hub's
+  atrium-project#96 (atrium-project#84); #20 got a follow-up commit for the deletions the first one missed. The
+  `gh-pages` card is deployed. CI: checks green on the first commits, but #19's `build / test`, which failed on an
+  Ubuntu mirror outage (`python3-uno`) before any test ran and was re-run.
+

@@ -199,3 +199,39 @@ def test_a_seed_is_read_alike_and_written_by_neither(tmp_path):
     )
     assert response.status_code == 200 and response.json()["doc_id"] == "C-1"
     assert "document_json" not in response.json()
+
+
+def _named(entries) -> list:
+    return sorted((e["name"], e.get("sha512"), e.get("stored", True)) for e in entries)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "minimal.pdf",
+        "garbled.pdf",
+        "headings.pdf",
+        pytest.param("rich.docx", marks=needs_libreoffice),
+    ],
+)
+def test_the_paradata_name_the_same_run_on_both_sides(tmp_path, name):
+    """atrium-project#84: one conversion, two entry points -- the same parameters, the same inputs and
+    outputs by distribution name, SHA-512 and `stored` (an office document's `rendered-pdf` named,
+    not stored, on both), the same components and the same limits."""
+    para = tmp_path / "paradata"
+    _cli(tmp_path, name, "--paradata-dir", str(para))
+    (written,) = list(para.glob("*_digital-convert.json"))
+    cli = json.loads(written.read_text(encoding="utf-8"))
+    served = _service("/reformat", name)["paradata"]["paradataRecord"]
+    assert cli["parameters"] == served["parameters"]
+
+    def distributions(entries):
+        return [e for e in _named(entries) if "/" in e[0] or e[0] in ("original", "rendered-pdf")]
+
+    assert distributions(cli["inputs"]) == distributions(served["inputs"])
+    assert distributions(cli["outputs"]) == distributions(served["outputs"])
+    assert sorted(c["name"] for c in cli["components"]) == sorted(
+        c["name"] for c in served["components"]
+    )
+    assert cli["limits"] == served["limits"]
+    assert cli["action_status"] == served["action_status"] == "completed"
