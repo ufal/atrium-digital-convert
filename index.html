@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Born-digital documents into ATRIUM document records — ATRIUM</title>
-<meta name="description" content="Digital-born documents transformed into JSON records, and page content information for the pages that still need OCR.">
+<title>Born-digital documents into docproc layout — ATRIUM</title>
+<meta name="description" content="Reads the text of born-digital PDFs and office files into the docproc layout, with a verdict for every page; a page without usable text sends the whole document to the ATR.">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="canonical" href="https://ufal.github.io/atrium-digital-convert/">
 </head>
@@ -18,50 +18,51 @@
   </div>
 
   <main class="card">
-    <h1>Born-digital documents into ATRIUM document records</h1>
-    <p class="sub">PDF · DOCX · ODT · ODS · XLSX · RTF · DOC · XLS → the document record</p>
-    <p class="tagline">Digital-born documents transformed into JSON records, and page content information for the pages that still need OCR.</p>
-    <p class="role">The born-digital route&#x27;s first stage: reads the text layer, flags the pages that need OCR.</p>
+    <h1>Born-digital documents into docproc layout</h1>
+    <p class="sub">PDF · DOCX · ODT · ODS · XLSX · RTF · DOC · XLS → docproc, a verdict per page</p>
+    <p class="tagline">Reads the text of born-digital PDFs and office files into the docproc layout, with a verdict for every page; a page without usable text sends the whole document to the ATR.</p>
+    <p class="role">The first step. Reads the text layer, gives every page a verdict; a page that needs it sends the document to the ATR.</p>
 
     <ul class="chips">
+      <li><a class="chip" href="https://github.com/ufal/atrium-digital-convert/releases/tag/v2.0.0-beta" rel="noopener"><span class="k">release</span><span class="v">v2.0.0-beta</span></a></li>
       <li><a class="chip" href="https://www.python.org/downloads/" rel="noopener"><span class="k">python</span><span class="v">3.11+</span></a></li>
-      <li><a class="chip" href="https://github.com/ufal/atrium-project/blob/main/docs/document_schema.md" rel="noopener"><span class="k">record</span><span class="v">atrium_document 1.0</span></a></li>
+      <li><a class="chip" href="https://github.com/ufal/atrium-digital-convert/blob/test/schemas/docproc/README.md" rel="noopener"><span class="k">layout</span><span class="v">docproc</span></a></li>
       <li><a class="chip" href="https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI" rel="noopener"><span class="k">SSH OMP</span><span class="v">jGxgQI</span></a></li>
       <li><a class="chip" href="https://opensource.org/license/mit/" rel="noopener"><span class="k">license</span><span class="v">MIT</span></a></li>
       <li><a class="chip" href="https://atrium-research.eu/" rel="noopener"><span class="k">funded by</span><span class="v">ATRIUM</span></a></li>
     </ul>
 
     <div class="actions">
-      <a class="btn btn-primary" href="https://ufal.github.io/atrium-project/workflows/digital-convert/">Documentation &rarr;</a>
+      <a class="btn btn-primary" href="https://github.com/ufal/atrium-digital-convert/blob/main/README.md#documentation">Documentation &rarr;</a>
       <a class="btn" href="https://github.com/ufal/atrium-digital-convert">Source on GitHub</a>
-      <a class="btn" href="https://ufal.github.io/atrium-project/">ATRIUM docs home</a>
+      <a class="btn" href="https://ufal.github.io/atrium-project/workflows/digital-convert/">In the ATRIUM workflow</a>
     </div>
 
     <div class="pipeline">
-      <h2>Where this sits in the pipeline</h2>
+      <h2>Where this sits in the AMČR pilot</h2>
       <ul class="stages">
-      <li><a href="https://ufal.github.io/atrium-page-classification/">page-classification</a></li>
+      <li><span class="here">digital-convert</span></li>
+      <li class="arrow">&rarr;</li>
+      <li><span class="ext" title="ARÚP&#39;s ATR (aiscr-atr), on the pages that need it">ATR</span><span class="par">&#8214;</span><a href="https://ufal.github.io/atrium-page-classification/">page-classification</a></li>
       <li class="arrow">&rarr;</li>
       <li><a href="https://ufal.github.io/atrium-ocr-postprocess/">ocr-postprocess</a></li>
-      <li class="arrow">&rarr;</li>
-      <li><a href="https://ufal.github.io/atrium-translator/">translator</a></li>
       <li class="arrow">&rarr;</li>
       <li><a href="https://ufal.github.io/atrium-nlp-enrich/">nlp-enrich</a></li>
       <li class="arrow">&rarr;</li>
       <li><a href="https://ufal.github.io/atrium-keyword-extract/">keyword-extract</a></li>
-      <li class="arrow">&rarr;</li>
-      <li><span class="here">digital-convert</span></li>
       </ul>
+      <p class="apart">Apart from the chain, when AMČR archives a record: <a href="https://ufal.github.io/atrium-translator/">translator</a></p>
     </div>
   </main>
 
   <footer>
-    <p>This page is a published stub. The documentation itself lives in the
-       <a href="https://ufal.github.io/atrium-project/workflows/digital-convert/">ATRIUM hub site</a>; the code lives on the
-       <a href="https://github.com/ufal/atrium-digital-convert/tree/main"><code>main</code></a> branch.</p>
+    <p>This page is a published stub. The documentation lives in the repository,
+       <a href="https://github.com/ufal/atrium-digital-convert/blob/main/README.md#documentation"><code>README.md</code> and <code>docs/</code></a>, on the
+       <a href="https://github.com/ufal/atrium-digital-convert/tree/main"><code>main</code></a> branch; the
+       <a href="https://ufal.github.io/atrium-project/">ATRIUM hub site</a> shows how the tools work together.</p>
     <p>Developed by <a href="https://ufal.mff.cuni.cz">UFAL</a>, Charles University &middot;
        funded by <a href="https://atrium-research.eu/">ATRIUM</a> &middot;
-       MIT licensed &middot; generated 2026-10-25</p>
+       MIT licensed &middot; generated 2026-11-29</p>
   </footer>
 
 </div>
