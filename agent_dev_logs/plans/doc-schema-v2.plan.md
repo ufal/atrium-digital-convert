@@ -1,5 +1,7 @@
 # Strategy — [atrium-project#84](https://github.com/ufal/atrium-project/issues/84) (doc-schema-v2): digital-convert's part
 
+> _**Refreshed 2026-11-30** (Status — 11-30: the paradata file names, for v2.0.1-beta)._
+>
 > _**Refreshed 2026-11-29**: Status — 11-29 (the command line aligned with the service once more, #19; the skill branch, #20; in review)._
 > _**Refreshed 2026-11-28**: Status — 11-28 (merged and released as `v2.0.0-beta`; the hub's lanes, the chain sample at the tags and `doc-schema-v2` next)._
 > _**Refreshed 2026-11-27 (evening)**: Status — 11-27 (evening) (ARÚP's answers on atrium-project#84, comment 7; the PR adjusted)._
@@ -18,6 +20,8 @@
 > This file is the repository's slice only; its 11-11 version (written before the
 > issue existed), in which digital-convert wrote the born-digital record, read images and CSV, and kept the
 > `ocr_text_layer` refusal — all superseded below._
+
+**Status (2026-11-30)**: 🟡 **Prepared for v2.0.1-beta (not pushed): the hub's `atrium_paradata.py` with paradata file names that cannot collide (`<run_id>-<8 hex>_<program>.json`). See "Status — 11-30".**
 
 **Status (2026-11-29)**: 🟡 **After the release, the command line aligned with the service once more on record 2.0 and
 paradata 3.0 (atrium-project#84, atrium-project#10): the README's office rule (a page holding only a picture goes to
@@ -249,6 +253,12 @@ atrium-project#84 round 8 (comment 3's update): `forms` gone, decode verdicts ap
 - **aiscr-docs-pipeline#5** (this step) still describes ALTO, `needs_ocr` and `/convert`, before #12's route: a
   question for the meeting, not posted.
 - **The tag:** AMČR's storage contract (11-19) releases record 2.0 after the pilot run on the cluster (2/2027).
+
+## Status — 11-30: paradata file names (v2.0.1-beta)
+
+- `atrium_paradata.py`: byte-identical to the hub's canonical module with `ParadataLogger.file_stem`; two runs of
+  the converter in one second wrote one paradata file before. `docs/reference/paradata.md` names the pattern. The
+  hub-ref pin moves after the hub's PR merges.
 
 ## Depends on
 

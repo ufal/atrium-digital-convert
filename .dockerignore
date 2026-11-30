@@ -25,6 +25,11 @@ scripts/detail_budget.py
 bench_compare.py
 eval_metrics.py
 sample_stratify.py
+# The decision models (atrium-project#83, parked during the pilot): the rule client and its
+# question sets, run from a checkout by tools/decide_documents.py (tools/ is excluded below), never
+# from an image; no published target's entrypoint reaches them (tools/ci/image_closure.py).
+decision_client.py
+decisions/
 # The stand-in for page-classification and ocr-postprocess (tests and local demos; compose's
 # `stub` profile mounts it). Never in an image.
 tools/

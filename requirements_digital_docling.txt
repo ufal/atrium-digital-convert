@@ -19,12 +19,11 @@
 # DOCLING_ARTIFACTS_PATH=DIR (the Dockerfile's `digital-docling` stage does both at build
 # time). Without either, the converter exits 2 with that advice.
 #
-# LICENCES (para_config.txt [components], accretion rule 5): docling / docling-parse MIT,
+# LICENCES (para_config.txt [components]): docling / docling-parse MIT,
 # docling-layout-heron weights Apache-2.0, TableFormer weights (docling-project/
-# docling-models) CDLA-Permissive-2.0. para_licenses.py — vendored from the hub, byte-identity
-# enforced — ranks CDLA-Permissive-2.0 with MIT since 2026-09-25 (no terms on Results), so a
-# docling run's record resolves to MIT, the same as the light engine's. Verified 2026-09-25
-# against PyPI and the Hub model cards.
+# docling-models) CDLA-Permissive-2.0 (no terms on Results). A docling run's paradata list
+# each with its own terms; no licence of an output is computed (atrium-project#6, record
+# 2.0). Verified 2026-09-25 against PyPI and the Hub model cards.
 
 -r requirements_digital.txt
 
@@ -36,5 +35,5 @@ docling-slim[format-pdf,models-local,convert-core,cli]==2.130.0   # MIT
 # loaded — "ModuleNotFoundError: No module named 'cv2'", exit 2 on all 15 AMČR samples
 # (atrium-digital-convert#5, 2026-10-09). Headless: no GUI libraries in an image. Apache-2.0
 # (OpenCV ≥ 4.5; the wheel's packaging is MIT); a library under TableFormer, not a component of
-# its own, so the record's licence stays MIT.
+# its own.
 docling-ibm-models[opencv-python-headless]>=4.0.2,<5
