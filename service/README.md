@@ -209,7 +209,9 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 - A PDF page whose fonts do not map to Unicode for some letters keeps its text layer, the lost letters shown as
   U+FFFD: that is left to ocr-postprocess's scoring, not a reason for the ATR. A layer that does not decode at all
   is `garbled` and goes to the ATR (`needsAtr`).
-- Unruled tables are read by column, and letter-spaced captions and map labels split into pieces.
+- An unruled table of two columns is read by column, footnotes are not marked, and Docling's own table cells keep
+  doubled letters; unruled tables of three or more columns, letter-spaced captions and doubled letters are repaired
+  ([the AMČR samples](../docs/evaluation/amcr-samples.md)).
 - The upload is held in memory: the default 250 MB accepts most reports, and larger originals need
   `MAX_UPLOAD_MB` raised per deployment; above 250 MB that is not yet tested (see Large documents).
 

@@ -1338,8 +1338,11 @@ def record_run(
     `parameters` and LibreOffice with its version to `components`; the rendered PDF itself is in
     `result` by SHA-512, `stored: false`, for every office document (atrium-project#84 decision 5:
     the docproc's pages and boxes are its), whether or not this run hands it over. A drawing that
-    could not be boxed on the rendering is counted in `parameters.figures_without_box`. A text-only
-    input's wrapped lines are `split` notes in `limits` (D13)."""
+    could not be boxed on the rendering is counted in `parameters.figures_without_box`. A visual
+    input names the rule by which a glyph painted more than once is read once
+    (`parameters.overprint`, #5), and counts the copies the PDF engine left out when there are any
+    (`parameters.overprinted_glyphs`). A text-only input's wrapped lines are `split` notes in
+    `limits` (D13)."""
     from api_util import docproc_writer  # noqa: PLC0415
 
     logger.add_input(ORIGINAL_DISTRIBUTION, **original)
@@ -1375,6 +1378,19 @@ def record_run(
         unboxed = docproc_writer.figures_without_box(docproc)
         if unboxed:
             logger.set_parameter("figures_without_box", unboxed)
+        # #5: a glyph painted twice or more (a text shadow, fake bold) is read once, from its last
+        # copy; the rule, and how many copies it left out when there were any.
+        from api_util import digital_pdf  # noqa: PLC0415
+
+        logger.set_parameter(
+            "overprint",
+            {
+                "min_overlap": digital_pdf.OVERPRINT_MIN_OVERLAP,
+                "size_ratio": digital_pdf.OVERPRINT_SIZE_RATIO,
+            },
+        )
+        if document.overprinted_glyphs:
+            logger.set_parameter("overprinted_glyphs", document.overprinted_glyphs)
     versions: Dict[str, str] = {}
     if document.rendering is not None:
         from api_util.office_render import CONVERT_TO  # noqa: PLC0415

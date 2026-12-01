@@ -7,12 +7,11 @@ PyMuPDF output and so could not answer the question that actually matters.
 
 WHY THIS EXISTS
 ---------------
-Accretion rule 5 merges component licences as a most-restrictive union into
-`provenance.license` on every document record, a calculated label rather than the output's
-licence (atrium-project#6). Declaring PyMuPDF (AGPL-3.0) as a component of a `digital-convert`
-run therefore sets `provenance.license = AGPL-3.0` for EVERY digital-born document. Docling already owns
-structural grouping, so PyMuPDF's only unique contribution is precise span geometry — and
-pdfplumber (MIT, already vendored) appears to supply the same numbers.
+PyMuPDF is AGPL-3.0 (or commercial), and the image would carry it to every deployment. (Until
+record 2.0 a component's licence also became a calculated licence of every record; that label
+is gone, atrium-project#6.) Docling already owns structural grouping, so PyMuPDF's only unique
+contribution is precise span geometry — and pdfplumber (MIT, already vendored) appears to
+supply the same numbers.
 
 "Appears to" is the whole point. `digital_born/README.md` documented this comparison, with
 this filename and these flags, before either existed; the protocol was unrunnable. Now it
@@ -210,8 +209,8 @@ def compare(a: dict, b: dict) -> dict:
         "and leave pymupdf out of requirements_digital.txt and para_config.txt."
         if worst < 0.5
         else "DELTAS MATTER — take the AGPL-3.0 question to the maintainers WITH THESE "
-        "NUMBERS, and note that accepting it sets provenance.license = AGPL-3.0 for every "
-        "digital-born document."
+        "NUMBERS: accepting it puts an AGPL-3.0 component into every image and every run's "
+        "paradata."
     )
     # Keyed by position, not by engine name: comparing two dumps from the same engine (a
     # useful sanity check — it must report 0.0) would otherwise collapse both counts into

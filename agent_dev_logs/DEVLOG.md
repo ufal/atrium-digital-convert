@@ -1801,3 +1801,50 @@ Documentation only; no code, test or configuration change.
   `doc_id`; the tables gain a `doc_id` column and join the gold on the original's stem; the CSV is a paradata input
   and `parameters.doc_id` says how the ids were given. 69 DM tests (10 new); the suite here 999 passed, 24 skipped
   (optional dependencies absent), coverage 69.7 % (floor 61); ruff 0.15.18 clean; `--check` clean. Not pushed.
+
+## 2026-11-30 — #5 three text repairs; atrium-project#6, #16, #22, #67, #83, #84, #14
+
+* **#5:** the light engine reads a glyph painted twice or more once (text shadows, fake bold: "HHoossttiivviiccee",
+  "Národní Národní"), joins letter-spaced captions and labels ("F 1 2 - ř ez R 0 3"), and reads unruled tables of
+  three or more columns row by row (`api_util/digital_pdf.py`); `DigitalDocument.overprinted_glyphs`; the paradata
+  `parameters.overprint` and `overprinted_glyphs`; `tests/test_digital_text_repairs.py` (22);
+  `docs/evaluation/amcr-samples.md`.
+* **atrium-project#6:** `LICENSE` holder UFAL; the comments in `requirements_digital*.txt`, the `Dockerfile` and
+  `digital_born/probe_pdf_geometry.py` no longer describe the calculated licence record 2.0 removed.
+* **atrium-project#16:** `.gitattributes` keeps `agent_dev_logs/` out of the release archives.
+* **atrium-project#22:** `docs/evaluation/benchmark.md` links the hub's DU note.
+* **atrium-project#67 R7 / #83:** `.dockerignore` leaves `decision_client.py` and `decisions/` out of the image.
+* **atrium-project#84:** `atrium_paradata.py` (file names `<run_id>-<8 hex>_<program>.json`), `docs/reference/paradata.md`.
+* **atrium-project#14:** `.coveragerc` floor 70 (the test lane measured 74.46 % on 11-29).
+* **Tests:** the suite (`-m "not slow" --cov`, Python 3.13 with the service's packages) 1105 passed, 7 skipped,
+  coverage 75.09 % (floor 70); ruff check and format clean; `tools/docs_check.py` OK; `image_closure.py` clean.
+* **Not pushed;** no release. Per-PR archives with their descriptions delivered.
+
+## 2026-12-01 — #22 (`v2-beta-fix`): the limits follow the repairs
+
+* `README.md` and `service/README.md` list only what #5's repairs leave: two-column unruled tables, footnotes, and
+  Docling's own table cells.
+* `docs/reference/markdown.md`: the two real hub scans the profile table measured are named no more (they left the
+  hub with atrium-project#16); a synthetic scan's row is added.
+* **Not pushed.**
+
+## 2026-12-01 (later) — #22: a flaky parity check made deterministic
+
+* `build / test` failed on #22's docs-only head in `test_the_paradata_name_the_same_run_on_both_sides[rich.docx]`
+  (CI only: it needs LibreOffice). The test compared the `rendered-pdf` SHA-512 of two separate LibreOffice
+  renderings, whose bytes differ from run to run (atrium-project#84, 11-15); the docproc SHA-512 matched.
+  `tests/test_cli_service_parity.py`: `_distributions()` compares a re-rendered PDF by name and `stored`, after
+  checking each run names it by a SHA-512; a new deterministic test covers the comparison.
+* **Not pushed;** delivered with the v2.0.1-beta archive (A2).
+
+## 2026-12-01 (A2) — #22: v2.0.1-beta
+
+* Built on `1340da6`, the re-pin commit that points the hub's reusables at `v1` = `8d0742d`
+  (atrium-project#98).
+* `CITATION.cff` 2.0.1-beta, `date-released` 2026-12-02 (the planned tag day); `para_config.txt` `v2.0.1-beta`;
+  `service/openapi.json` re-exported (`info.version` only).
+* `CONTRIBUTING.md`: the Unreleased row is now v2.0.1-beta, with #5's repairs and this PR's smaller changes
+  added; its parity sentence follows the fix above.
+* **Checks:** the suite (`-m "not slow" --cov`) 1106 passed, 7 skipped, coverage 75.09 % (floor 70); `check_version.py
+  --tag v2.0.1-beta --require-tag` OK; the hub's `workflow_lint.py` OK.
+* **Not pushed.**

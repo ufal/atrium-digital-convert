@@ -30,7 +30,7 @@ Where it is:
 
 * **The service.** Every `/reformat` response carries `paradata`: the run's RO-Crate `CreateAction`
   (`atrium_rocrate.action_from_paradata`), program `digital-convert`, and so does the parked `/describe`.
-* **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss_digital-convert.json`
+* **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss-<8 hex digits of the run_uuid>_digital-convert.json`
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
 
 Neither the docproc nor the paradata carry a run's history inside the output: no time stamp, no producer id, no

@@ -720,6 +720,10 @@ class DigitalDocument:
     #: Splits the reading made and records (D13): `(limit, value, count, detail)`; the run's
     #: paradata note each one with the effect `split`.
     splits: List[Tuple[str, Any, int, str]] = field(default_factory=list)
+    #: Glyphs the PDF light engine left out as copies a later copy paints over (a text shadow,
+    #: fake bold; `digital_pdf._overprints`, #5). The run's paradata count them
+    #: (`overprinted_glyphs`).
+    overprinted_glyphs: int = 0
 
     def all_lines(self) -> List[DigitalLine]:
         return [line for page in self.pages for line in page.lines]

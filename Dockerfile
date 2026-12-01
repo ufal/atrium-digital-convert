@@ -145,8 +145,8 @@ CMD ["--help"]
 #
 # The model weights are downloaded HERE, at build time — the build needs the Hugging
 # Face Hub, the running container does not — into /opt/docling-models, which
-# DOCLING_ARTIFACTS_PATH names. TableFormer's weights are CDLA-Permissive-2.0: see
-# requirements_digital_docling.txt for what that does to provenance.license.
+# DOCLING_ARTIFACTS_PATH names. TableFormer's weights are CDLA-Permissive-2.0
+# (requirements_digital_docling.txt); a run's paradata list them with those terms.
 #
 # Declared before `api` so that an untargeted `docker build` still builds the last
 # stage, `api`.
