@@ -1827,3 +1827,24 @@ Documentation only; no code, test or configuration change.
 * `docs/reference/markdown.md`: the two real hub scans the profile table measured are named no more (they left the
   hub with atrium-project#16); a synthetic scan's row is added.
 * **Not pushed.**
+
+## 2026-12-01 (later) — #22: a flaky parity check made deterministic
+
+* `build / test` failed on #22's docs-only head in `test_the_paradata_name_the_same_run_on_both_sides[rich.docx]`
+  (CI only: it needs LibreOffice). The test compared the `rendered-pdf` SHA-512 of two separate LibreOffice
+  renderings, whose bytes differ from run to run (atrium-project#84, 11-15); the docproc SHA-512 matched.
+  `tests/test_cli_service_parity.py`: `_distributions()` compares a re-rendered PDF by name and `stored`, after
+  checking each run names it by a SHA-512; a new deterministic test covers the comparison.
+* **Not pushed;** delivered with the v2.0.1-beta archive (A2).
+
+## 2026-12-01 (A2) — #22: v2.0.1-beta
+
+* Built on `1340da6`, the re-pin commit that points the hub's reusables at `v1` = `8d0742d`
+  (atrium-project#98).
+* `CITATION.cff` 2.0.1-beta, `date-released` 2026-12-02 (the planned tag day); `para_config.txt` `v2.0.1-beta`;
+  `service/openapi.json` re-exported (`info.version` only).
+* `CONTRIBUTING.md`: the Unreleased row is now v2.0.1-beta, with #5's repairs and this PR's smaller changes
+  added; its parity sentence follows the fix above.
+* **Checks:** the suite (`-m "not slow" --cov`) 1106 passed, 7 skipped, coverage 75.09 % (floor 70); `check_version.py
+  --tag v2.0.1-beta --require-tag` OK; the hub's `workflow_lint.py` OK.
+* **Not pushed.**

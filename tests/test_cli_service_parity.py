@@ -205,6 +205,39 @@ def _named(entries) -> list:
     return sorted((e["name"], e.get("sha512"), e.get("stored", True)) for e in entries)
 
 
+#: An office document's rendered PDF is made afresh by LibreOffice in each run, and its bytes differ from one run to
+#: the next (atrium-project#84 noted on 2026-11-15 that the PDF's bytes do not survive a rerun, while the layout, and
+#: so the docproc, does). Two runs are compared on its name and `stored`; each must still name it by a SHA-512.
+_RERENDERED = ("rendered-pdf",)
+
+
+def _distributions(entries) -> list:
+    """The distributions a run names (`original`, `rendered-pdf` and the `type/subtype` names) as (name, SHA-512,
+    stored), the SHA-512 of a re-rendered one left out of the comparison once it is checked to be there."""
+    rows = [e for e in _named(entries) if "/" in e[0] or e[0] in ("original", *_RERENDERED)]
+    for name, sha, _stored in rows:
+        assert isinstance(sha, str) and len(sha) == 128, (
+            f"{name} is named without a SHA-512: {sha!r}"
+        )
+    return [(name, None if name in _RERENDERED else sha, stored) for name, sha, stored in rows]
+
+
+def test_a_rendered_pdf_is_compared_by_name_and_stored_not_by_its_bytes():
+    """Two renderings of one office document differ in bytes, not in name or `stored`; the docproc must match."""
+    docproc = {"name": "atr/docproc-json", "sha512": "a" * 128, "stored": True}
+    first = [docproc, {"name": "rendered-pdf", "sha512": "b" * 128, "stored": False}]
+    second = [docproc, {"name": "rendered-pdf", "sha512": "c" * 128, "stored": False}]
+    assert _distributions(first) == _distributions(second)
+    assert _distributions(first) != _distributions(
+        [docproc, {"name": "rendered-pdf", "sha512": "c" * 128, "stored": True}]
+    )
+    assert _distributions(first) != _distributions(
+        [{"name": "atr/docproc-json", "sha512": "d" * 128, "stored": True}, first[1]]
+    )
+    with pytest.raises(AssertionError, match="without a SHA-512"):
+        _distributions([{"name": "rendered-pdf", "stored": False}])
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -217,7 +250,7 @@ def _named(entries) -> list:
 def test_the_paradata_name_the_same_run_on_both_sides(tmp_path, name):
     """atrium-project#84: one conversion, two entry points -- the same parameters, the same inputs and
     outputs by distribution name, SHA-512 and `stored` (an office document's `rendered-pdf` named,
-    not stored, on both), the same components and the same limits."""
+    not stored, on both, its SHA-512 per run: `_distributions`), the same components and the same limits."""
     para = tmp_path / "paradata"
     _cli(tmp_path, name, "--paradata-dir", str(para))
     (written,) = list(para.glob("*_digital-convert.json"))
@@ -225,11 +258,8 @@ def test_the_paradata_name_the_same_run_on_both_sides(tmp_path, name):
     served = _service("/reformat", name)["paradata"]["paradataRecord"]
     assert cli["parameters"] == served["parameters"]
 
-    def distributions(entries):
-        return [e for e in _named(entries) if "/" in e[0] or e[0] in ("original", "rendered-pdf")]
-
-    assert distributions(cli["inputs"]) == distributions(served["inputs"])
-    assert distributions(cli["outputs"]) == distributions(served["outputs"])
+    assert _distributions(cli["inputs"]) == _distributions(served["inputs"])
+    assert _distributions(cli["outputs"]) == _distributions(served["outputs"])
     assert sorted(c["name"] for c in cli["components"]) == sorted(
         c["name"] for c in served["components"]
     )
