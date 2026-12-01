@@ -1819,3 +1819,11 @@ Documentation only; no code, test or configuration change.
 * **Tests:** the suite (`-m "not slow" --cov`, Python 3.13 with the service's packages) 1105 passed, 7 skipped,
   coverage 75.09 % (floor 70); ruff check and format clean; `tools/docs_check.py` OK; `image_closure.py` clean.
 * **Not pushed;** no release. Per-PR archives with their descriptions delivered.
+
+## 2026-12-01 — #22 (`v2-beta-fix`): the limits follow the repairs
+
+* `README.md` and `service/README.md` list only what #5's repairs leave: two-column unruled tables, footnotes, and
+  Docling's own table cells.
+* `docs/reference/markdown.md`: the two real hub scans the profile table measured are named no more (they left the
+  hub with atrium-project#16); a synthetic scan's row is added.
+* **Not pushed.**

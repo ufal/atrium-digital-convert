@@ -151,8 +151,10 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   the Markdown, so a failure in those leaves it on disk, with paradata that say the run failed.
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
-- **Known, not handled.** Unruled tables are read by column, and letter-spaced captions and map labels split
-  into pieces ([the AMČR samples](docs/evaluation/amcr-samples.md)).
+- **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
+  columns of short lines), footnotes are not marked, and Docling's own table cells keep doubled letters. Unruled
+  tables of three or more columns, letter-spaced captions and doubled letters are repaired
+  ([the AMČR samples](docs/evaluation/amcr-samples.md)).
 - **Office documents, XLSX and XLS need LibreOffice.** The images carry it. Without it a DOCX, DOC, ODT, RTF, XLSX or
   XLS fails with `dependency_missing`, so use the image ([errors](service/README.md#errors)).
 - **A sheet displays in cs-CZ.** An XLSX does not say how its numbers and default dates read, so LibreOffice shows

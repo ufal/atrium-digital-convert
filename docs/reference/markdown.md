@@ -61,14 +61,15 @@ Three cue profiles:
 
 What each profile costs, from `python3 scripts/detail_budget.py` (characters; ≈tokens = chars / 4):
 
-| Input                                                      | full            | standard       | minimal        |
-|------------------------------------------------------------|-----------------|----------------|----------------|
-| hub E2E scan `CTX192100040.alto.xml` (xml_to_md layout)    | 32 234 (≈8 058) | 21 102 (−35 %) | 15 535 (−52 %) |
-| hub E2E scan `CTX192601143.alto.xml` (xml_to_md layout)    | 26 614 (≈6 653) | 12 555 (−53 %) | 9 536 (−64 %)  |
-| `CTX000000002.teitok.xml` writer sample (xml_to_md layout) | 785             | 529 (−33 %)    | 385 (−51 %)    |
-| `two_column.pdf` fixture (JSON route)                      | 1 293           | 907 (−30 %)    | 625 (−52 %)    |
-| `enrichable.pdf` fixture (JSON route)                      | 596             | 354 (−41 %)    | 282 (−53 %)    |
-| `rich.docx` fixture (JSON route; DOCX has no boxes)        | 632             | 632 (0 %)      | 628 (−1 %)     |
+| Input                                                                                             | full            | standard       | minimal        |
+|---------------------------------------------------------------------------------------------------|-----------------|----------------|----------------|
+| a real AMČR scan, since removed from the hub's E2E fixtures (atrium-project#16; xml_to_md layout) | 32 234 (≈8 058) | 21 102 (−35 %) | 15 535 (−52 %) |
+| a second real AMČR scan, likewise removed (xml_to_md layout)                                      | 26 614 (≈6 653) | 12 555 (−53 %) | 9 536 (−64 %)  |
+| hub E2E scan `CTX000000002.alto.xml`, synthetic (xml_to_md layout)                                | 859 (≈214)      | 529 (−38 %)    | 385 (−55 %)    |
+| `CTX000000002.teitok.xml` writer sample (xml_to_md layout)                                        | 785             | 529 (−33 %)    | 385 (−51 %)    |
+| `two_column.pdf` fixture (JSON route)                                                             | 1 293           | 907 (−30 %)    | 625 (−52 %)    |
+| `enrichable.pdf` fixture (JSON route)                                                             | 596             | 354 (−41 %)    | 282 (−53 %)    |
+| `rich.docx` fixture (JSON route; DOCX has no boxes)                                               | 632             | 632 (0 %)      | 628 (−1 %)     |
 
 * **No recipe.** The record holds no recipe for regenerating the Markdown: that would be run data. The converter
   id `json_to_md@1.1` stays the renderer's version.
