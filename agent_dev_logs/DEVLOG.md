@@ -1848,3 +1848,27 @@ Documentation only; no code, test or configuration change.
 * **Checks:** the suite (`-m "not slow" --cov`) 1106 passed, 7 skipped, coverage 75.09 % (floor 70); `check_version.py
   --tag v2.0.1-beta --require-tag` OK; the hub's `workflow_lint.py` OK.
 * **Not pushed.**
+
+## 2026-12-02 — v2.0.1-beta, round 5: DOCX tables and the furniture check fail closed; samples made again
+
+* **The 2.1.0 work folded into v2.0.1-beta** (decided 12-01): the D13 sweep's digital-convert findings (27, 35).
+  Implemented by a delegated agent, reviewed here.
+* **27:** a body table whose rows (or, without `w:tblGrid`, cells) python-docx cannot read raises
+  `DigitalInputError("corrupt")`. Not as briefed for header, footer and note tables: `Table.rows` raises for every
+  one of them (those parts are parsed with plain lxml), so they are read cell by cell as header, footer or note
+  lines; their text was dropped before. Kept here.
+* **35:** a page whose only text is its running header or footer, and whose image coverage cannot be measured, is
+  `none` (`DigitalPage.image_coverage_error`, the reason names the failed check). The OCR-layer census still fails
+  open without pypdfium2: open, for a decision (it would route every page with text).
+* **Samples:** `CTX000000004`'s light docproc and three Markdown files made again with this version (the
+  letter-spaced caption on page 4 is joined); the six service reports (`/reformat`, `/describe`) made again through
+  the app, so their paradata say v2.0.1-beta. The Docling docproc stays v2.0.0-beta's (no Docling here);
+  `data_samples/README.md` says so.
+* **Docs (here, earlier today):** `docs/reference/licences.md`; README fixture command and counts, Docling on a CPU,
+  PDF coordinates moved to `docs/reference/formats.md`, the benchmark marked as after the pilot. **CI:** `max-skips:
+  23` in `docker.yml` and `release.yml`; the release's test job installs LibreOffice; `security.yml` lost its dead
+  `release:` trigger.
+* **Checks:** the suite 1111 passed, 7 skipped, coverage 75.18 % (floor 70); ruff clean.
+* **Not pushed.**
+
+* `date-released` is 2026-12-03, the planned tag day (was 2026-12-02).

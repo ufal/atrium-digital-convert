@@ -333,6 +333,9 @@ class DigitalPage:
     #: Share of the page under its images, measured only for a page whose only text is its
     #: running header or footer (`digital_pdf._mark_furniture_only`); None when not measured.
     image_coverage: Optional[float] = None
+    #: Why that share could not be measured, which makes the page `none`: a scan under a page
+    #: number goes to the ATR rather than be lost (D13). None when it was measured or not needed.
+    image_coverage_error: Optional[str] = None
     #: A rendered office page only (`render_place`, atrium-digital-convert#9): its body words and
     #: how many of them the document's own text was placed on. None when not measured.
     render_words: Optional[int] = None

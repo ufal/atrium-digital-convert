@@ -62,6 +62,9 @@ jobs:
       #             the hub's e2e-digital-smoke.yml runs it.
       #   api     — THE production image (atrium-project#72): POST /reformat, POST /describe.
       build-targets: '["digital", "api"]'
+      # The test job fails when more than 23 tests skip: the pull-request run's count on 2026-12-01
+      # (the reasons are in its summary). Lower it when a skip goes; never raise it to pass a run.
+      max-skips: 23
       # issue #55: the api image is container-smoked: docker run -> wait for HEALTHCHECK
       # healthy -> GET /health and /ready -> docker stop with a clean-exit assertion.
       probe-targets: '["api"]'

@@ -1103,6 +1103,88 @@ def test_docx_table_without_a_grid_and_a_bad_outline_level_survive(tmp_path):
     assert doc.all_lines()[-1].heading_level is None
 
 
+def _docx_with_a_table(tmp_path, grid=True):
+    """A DOCX whose body holds a 1x2 table ("A", "B") and a paragraph; `grid=False` drops its
+    `w:tblGrid`, so python-docx counts the columns from the rows' cells."""
+    docx = pytest.importorskip("docx")
+    import io
+    import re
+    import zipfile
+
+    document = docx.Document()
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text, table.cell(0, 1).text = "A", "B"
+    document.add_paragraph("x")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    path = tmp_path / "table.docx"
+    with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as src, zipfile.ZipFile(path, "w") as dst:
+        for info in src.infolist():
+            data = src.read(info)
+            if info.filename == "word/document.xml" and not grid:
+                data = re.sub(rb"<w:tblGrid>.*?</w:tblGrid>", b"", data)
+            dst.writestr(info, data)
+    return path
+
+
+@pytest.mark.parametrize("unreadable", ["rows", "cells"])
+def test_a_docx_table_python_docx_cannot_read_fails_the_conversion(
+    tmp_path, monkeypatch, unreadable
+):
+    """D13: a table whose rows (or, without `w:tblGrid`, whose cells) python-docx could not read
+    was skipped as having "no text to lose", and its cells' text was left out without a word.
+    The conversion fails instead, `corrupt` (the readers' cause), and writes nothing."""
+    pytest.importorskip("docx")
+    import docx.table
+
+    path = _docx_with_a_table(tmp_path, grid=unreadable == "rows")
+
+    def broken(self):
+        raise ValueError("the table XML is damaged")
+
+    monkeypatch.setattr(
+        docx.table.Table if unreadable == "rows" else docx.table._Row, unreadable, property(broken)
+    )
+    with pytest.raises(d2j.DigitalInputError) as info:
+        d2j.extract_docx(str(path))
+    assert info.value.reason == "corrupt" and info.value.exit_code == 4
+    assert (
+        f"a table's {unreadable} could not be read (ValueError: the table XML is damaged)"
+        in str(info.value)
+    )
+    out = tmp_path / "out"
+    with pytest.raises(d2j.DigitalInputError):
+        d2j.convert(str(path), out_dir=str(out), paradata_dir=str(tmp_path / "para"))
+    assert not out.exists() or not any(out.iterdir())
+    [paradata] = list((tmp_path / "para").glob("*_digital-convert.json"))
+    assert json.loads(paradata.read_text(encoding="utf-8"))["action_status"] == "failed"
+
+
+def test_a_table_in_a_header_or_footer_is_read(tmp_path):
+    """Headers, footers and notes are parsed with lxml alone, and python-docx reads tables of its
+    own element classes only: their tables were skipped without a word (`Table.rows` raised), and
+    a `corrupt` for them would refuse good files. Their cells are read as paragraphs, in their region."""
+    docx = pytest.importorskip("docx")
+
+    document = docx.Document()
+    header = document.sections[0].header.add_table(rows=1, cols=2, width=docx.shared.Inches(4))
+    header.cell(0, 0).text, header.cell(0, 1).text = "Archeologický ústav", "Zpráva 12/2026"
+    footer = document.sections[0].footer.add_table(rows=1, cols=1, width=docx.shared.Inches(4))
+    footer.cell(0, 0).text = "Strana 1"
+    document.add_paragraph("Text zprávy.")
+    path = tmp_path / "furniture_tables.docx"
+    document.save(str(path))
+
+    doc = d2j.extract_docx(str(path))
+    assert [(ln.text, ln.region) for ln in doc.all_lines()] == [
+        ("Archeologický ústav", "page_header"),
+        ("Zpráva 12/2026", "page_header"),
+        ("Text zprávy.", None),
+        ("Strana 1", "page_footer"),
+    ]
+    assert doc.pages[0].tables == []
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # The AMČR sample run (atrium-digital-convert#5, 2026-10-14)
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1452,6 +1534,39 @@ def test_the_coverage_threshold_is_the_setting(digital_fixtures, monkeypatch):
     record = d2j.build_development(str(digital_fixtures / "stamped_scan.pdf"))
     assert [p["text_layer"] for p in record["pages"]] == ["none", "digital", "none"]
     assert "images cover 50% of the page" in record["pages"][2]["needs_ocr_reason"]
+
+
+@pytest.mark.parametrize("unreadable", ["page", "pdf"])
+def test_a_furniture_only_page_that_cannot_be_measured_goes_to_the_atr(
+    digital_fixtures, monkeypatch, unreadable
+):
+    """D13: when the furniture-only check could not run (pypdfium2 could not read the page, or
+    the PDF), the page kept `digital`, and the scan under its page number never reached the ATR.
+    It is `none` now, needing the ATR, with a reason that names the check that could not run."""
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    import pypdfium2
+
+    from api_util import digital_pdf
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("damaged object")
+
+    if unreadable == "page":
+        monkeypatch.setattr(digital_pdf, "image_coverage", broken)
+    else:
+        monkeypatch.setattr(pypdfium2, "PdfDocument", broken)
+    record = d2j.build_development(str(digital_fixtures / "stamped_scan.pdf"))
+    pages = record["pages"]
+    assert [p["text_layer"] for p in pages] == ["none", "digital", "none"]
+    for page in (pages[0], pages[2]):
+        assert page["needs_ocr"] is True and "decode_score" not in page
+        assert page["needs_ocr_reason"].startswith(
+            "the furniture-only check could not run (RuntimeError: damaged object)"
+        )
+    assert not pages[1].get("needs_ocr")
+    routes, _ = _routes(digital_fixtures / "stamped_scan.pdf")
+    assert routes[1] == routes[3] == "atr"
 
 
 def test_a_none_page_with_furniture_lines_is_flagged_by_layer_b():

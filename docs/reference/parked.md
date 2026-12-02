@@ -78,8 +78,8 @@ The response is `/reformat`'s plus `document` (the converter's development dict)
   * `text_layer`: `digital` (decodes), `garbled` (a layer that does not decode: mojibake, or lines over 15 % glyphs
     without a Unicode mapping), `ocr` (a prior OCR run), `none` (no text layer: a scan, text drawn as curves, a page
     that draws nothing, or a page whose only text is its running header or footer over images covering at least
-    `FURNITURE_ONLY_IMAGE_COVERAGE` of it), `blank` (an empty page: nothing on a page of a format without page
-    images, or nothing rendered on a PDF page);
+    `FURNITURE_ONLY_IMAGE_COVERAGE` of it, or over images that cannot be measured), `blank` (an empty page: nothing
+    on a page of a format without page images, or nothing rendered on a PDF page);
   * `needs_atr`, `needs_atr_reason` (docproc's `needsAtr`, `needsAtrReason`);
   * `decode`: the converter's decode check: `decode_score` (how the characters decode, not how the text reads),
     `lines_by_flag` (`decode:garbled`, `decode:inverted`), `lines_decoded`;

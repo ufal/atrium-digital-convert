@@ -578,6 +578,12 @@ def _reason_furniture_only(page: DigitalPage) -> str:
     furniture = " / ".join(line.text for line in page.lines)
     if len(furniture) > 60:
         furniture = furniture[:59] + "…"
+    if page.image_coverage_error:
+        return (
+            f"the furniture-only check could not run ({page.image_coverage_error}): the page's "
+            f"only text is its running header or footer ({furniture!r}) and the share of it "
+            f"under images is unknown, so it goes to the ATR in case it is a scanned page"
+        )
     coverage = f"{page.image_coverage:.0%}" if page.image_coverage is not None else "most"
     return (
         f"no text layer under the page furniture: images cover {coverage} of the page and its "
@@ -633,8 +639,9 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     flagged whether or not any of its text became a line (a page whose words are all table
     cells has none), so the flag is exactly the `garbled`, `ocr` and `none` pages of
     `pages[].text_layer` (`digital_ir.text_layer_of`). That includes a `none` page that HAS lines:
-    its only text is its running header or footer, over images that cover the page
-    (`digital_pdf._mark_furniture_only`, #5); its lines are scored like any other.
+    its only text is its running header or footer, over images that cover the page, or over images
+    that could not be measured (`digital_pdf._mark_furniture_only`, #5); its lines are scored like
+    any other.
 
     A page whose words lose letters to glyphs without a Unicode mapping (U+FFFD) but which decodes
     otherwise is not flagged: since atrium-digital-convert#9 (point 3, agreed 11-13) that is a

@@ -1220,7 +1220,10 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
     reason that says so (`digital_to_json._reason_furniture_only`). Its furniture lines stay.
 
     Coverage is measured only for such pages (`api_util/pdf_coverage.py`, the measurement
-    `tools/samples_report.py` reports for every page). Without pypdfium2 nothing changes.
+    `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
+    pypdfium2, a PDF or a page pypdfium2 cannot read) is `none` too, the failure in
+    `image_coverage_error` for its reason (D13): it used to keep `digital`, and a scan under its
+    page number never reached the ATR.
     """
     candidates = [
         page
@@ -1235,18 +1238,22 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
         import pypdfium2 as pdfium  # noqa: PLC0415  (optional dependency, imported on use)
 
         pdf = pdfium.PdfDocument(path)
-    except Exception:
+    except Exception as exc:
+        for page in candidates:
+            _coverage_unmeasured(page, f"{type(exc).__name__}: {exc}")
         return
     threshold = furniture_only_image_coverage()
     try:
         for page in candidates:
             if not 1 <= page.page_index <= len(pdf):
+                _coverage_unmeasured(page, f"pypdfium2 reads {len(pdf)} page(s)")
                 continue
             handle = None
             try:
                 handle = pdf[page.page_index - 1]
                 _, coverage = image_coverage(handle)
-            except Exception:  # one unreadable page keeps its verdict, not a failed PDF
+            except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
+                _coverage_unmeasured(page, f"{type(exc).__name__}: {exc}")
                 continue
             finally:
                 if handle is not None:
@@ -1256,6 +1263,13 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
                 page.text_layer = TEXT_LAYER_NONE
     finally:
         pdf.close()
+
+
+def _coverage_unmeasured(page: DigitalPage, error: str) -> None:
+    """A page whose only text is furniture and whose image coverage could not be measured: `none`
+    (D13), and why (`digital_to_json._reason_furniture_only` names the failed check)."""
+    page.text_layer = TEXT_LAYER_NONE
+    page.image_coverage_error = error
 
 
 def _band(unit: _Unit, height: float) -> Optional[str]:

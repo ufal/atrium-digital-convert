@@ -8,6 +8,9 @@ gives every page a verdict on its text layer, and marks a page whose text cannot
 ocr-postprocess builds the ATRIUM document record from the docproc. digital-convert needs no OCR, no model and no
 network.
 
+Use it when a document was made on a computer rather than scanned, and you need its text in reading order with
+headings, tables and positions, or need to know which of its pages still need text recognition.
+
 [Releases](https://github.com/ufal/atrium-digital-convert/releases) · [MIT licence](LICENSE) ·
 [ATRIUM documentation](https://ufal.github.io/atrium-project/workflows/digital-convert/)
 
@@ -64,8 +67,8 @@ Convert a small PDF generated from this repository's test fixtures:
 git clone https://github.com/ufal/atrium-digital-convert.git && cd atrium-digital-convert
 python3.11 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -r requirements_digital.txt
-python3 tests/fixtures/digital/make_fixtures.py --outdir fixtures    # 25 small samples: 15 PDFs, 5 DOCX, CSV, TSV, …
-python3 api_util/digital_to_json.py fixtures/minimal.pdf --out-dir out --markdown --paradata-dir out/paradata
+python3 tests/fixtures/digital/make_fixtures.py --outdir out/fixtures --manifest out/fixtures/MANIFEST.json
+python3 api_util/digital_to_json.py out/fixtures/minimal.pdf --out-dir out --markdown --paradata-dir out/paradata
 ```
 
 The same as a service, from the published image. Start it in the background, wait until it is ready, call it, and
@@ -74,7 +77,7 @@ stop it:
 ```bash
 docker run -d --name atrium-digital-convert -p 8000:8000 ghcr.io/ufal/atrium-digital-convert-api:<version>   # 2.0.0-beta or later, without its v
 until curl -fsS localhost:8000/ready >/dev/null; do sleep 2; done
-curl --fail-with-body -sS -X POST localhost:8000/reformat -F "file=@fixtures/minimal.pdf" --create-dirs -o out/minimal.json
+curl --fail-with-body -sS -X POST localhost:8000/reformat -F "file=@out/fixtures/minimal.pdf" --create-dirs -o out/minimal.json
 docker rm -f atrium-digital-convert
 ```
 
@@ -135,12 +138,8 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **Uploads up to 250 MB by default.** AMČR's originals reach about 1.5 GB, so a deployment must raise
   `MAX_UPLOAD_MB` for them. Above 250 MB, memory, concurrency and timeouts are not yet tested, and the upload
   is held in memory ([Limits](service/README.md#limits)).
-- **The textual workflow has no geometry.** PDFs and office documents have boxes; spreadsheets and text files give
-  pages and lines without positions ([formats](docs/reference/formats.md)). Boxes are on the displayed page:
-  origin top-left of the CropBox, after /Rotate, in 1/72 inch × UserUnit, with `userUnit` written when it is not 1,
-  checked against pdfium's rendering of rotated, cropped and offset pages. The opt-in Docling engine lays its
-  structure over the same lines; text it reads that no line holds keeps Docling's own box, which is not checked on a
-  page whose CropBox or MediaBox is offset.
+- **The textual workflow has no geometry.** PDFs and office documents have boxes, in points on the displayed page;
+  spreadsheets and text files give pages and lines without positions ([formats](docs/reference/formats.md)).
 - **An office document's pages are LibreOffice's.** They follow LibreOffice's layout with metric-compatible fonts,
   which can break pages differently from Word. The docproc and the rendered PDF use the same pages. Tracked
   changes are accepted in a DOCX, DOC and ODT before rendering, but not in an RTF. Text inside a picture on a page
@@ -160,27 +159,29 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **A sheet displays in cs-CZ.** An XLSX does not say how its numbers and default dates read, so LibreOffice shows
   it as a Czech sheet does (decimal comma, `15.3.2021`, `PRAVDA`), and the paradata name the locale
   (`spreadsheet_locale`).
-- **The Docling engine is opt-in.** It reads PDF only and needs a GPU and its models (`--engine docling`); the
-  default light engine needs neither ([usage](docs/usage.md#convert-a-file-on-the-command-line)).
+- **The Docling engine is opt-in.** It reads PDF only and needs torch and its models (`--engine docling`, the
+  locally built `digital-docling` image); a GPU is optional. Text it reads that no line holds keeps Docling's own
+  box. The default light engine needs none of this ([usage](docs/usage.md#convert-a-file-on-the-command-line)).
 
 ## Documentation
 
-| For                 | To                                                      | Read                                                                           |
-|---------------------|---------------------------------------------------------|--------------------------------------------------------------------------------|
-| using it            | set it up, run the command line, the service, Docker    | [docs/usage.md](docs/usage.md)                                                 |
-|                     | read the document as annotated Markdown                 | [docs/reference/markdown.md](docs/reference/markdown.md)                       |
-|                     | look up the formats and the docproc fields              | [docs/reference/formats.md](docs/reference/formats.md)                         |
-|                     | see the docproc schemas                                 | [schemas/docproc/README.md](schemas/docproc/README.md)                         |
-|                     | see the paradata and the components' licences           | [docs/reference/paradata.md](docs/reference/paradata.md)                       |
-| running the service | deploy and operate it, read its errors and limits       | [service/README.md](service/README.md)                                         |
-|                     | see the API contract                                    | [service/openapi.json](service/openapi.json)                                   |
-|                     | set every option                                        | [docs/configuration.md](docs/configuration.md)                                 |
-| judging the results | see what the AMČR samples showed                        | [docs/evaluation/amcr-samples.md](docs/evaluation/amcr-samples.md)             |
-|                     | run the document-understanding benchmark                | [docs/evaluation/benchmark.md](docs/evaluation/benchmark.md)                   |
-| changing the code   | understand the text layers, `needsAtr` and the routes   | [docs/how-it-works.md](docs/how-it-works.md)                                   |
-|                     | see what is parked during the pilot                     | [docs/reference/parked.md](docs/reference/parked.md)                           |
-|                     | set up, test, release; find the history                 | [docs/development.md](docs/development.md)                                     |
-|                     | follow the conventions                                  | [CONTRIBUTING.md](CONTRIBUTING.md)                                             |
+| For                 | To                                                         | Read                                                               |
+|---------------------|------------------------------------------------------------|--------------------------------------------------------------------|
+| using it            | set it up, run the command line, the service, Docker       | [docs/usage.md](docs/usage.md)                                     |
+|                     | read the document as annotated Markdown                    | [docs/reference/markdown.md](docs/reference/markdown.md)           |
+|                     | look up the formats and the docproc fields                 | [docs/reference/formats.md](docs/reference/formats.md)             |
+|                     | see the docproc schemas                                    | [schemas/docproc/README.md](schemas/docproc/README.md)             |
+|                     | see the paradata                                           | [docs/reference/paradata.md](docs/reference/paradata.md)           |
+|                     | see the components' licences                               | [docs/reference/licences.md](docs/reference/licences.md)           |
+| running the service | deploy and operate it, read its errors and limits          | [service/README.md](service/README.md)                             |
+|                     | see the API contract                                       | [service/openapi.json](service/openapi.json)                       |
+|                     | set every option                                           | [docs/configuration.md](docs/configuration.md)                     |
+| judging the results | see what the AMČR samples showed                           | [docs/evaluation/amcr-samples.md](docs/evaluation/amcr-samples.md) |
+|                     | see the document-understanding benchmark (after the pilot) | [docs/evaluation/benchmark.md](docs/evaluation/benchmark.md)       |
+| changing the code   | understand the text layers, `needsAtr` and the routes      | [docs/how-it-works.md](docs/how-it-works.md)                       |
+|                     | see what is parked during the pilot                        | [docs/reference/parked.md](docs/reference/parked.md)               |
+|                     | set up, test, release; find the history                    | [docs/development.md](docs/development.md)                         |
+|                     | follow the conventions                                     | [CONTRIBUTING.md](CONTRIBUTING.md)                                 |
 
 Terms used across the tools are explained in the
 [ATRIUM glossary](https://ufal.github.io/atrium-project/glossary/). The documentation follows the ATRIUM
