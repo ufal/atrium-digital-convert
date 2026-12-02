@@ -32,17 +32,17 @@ light engine.
 
 Page 2 of `CTX000000006` stays `digital` because a few damaged words are a question of text
 quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 of
-`CTX000000004` reads with a space between letters: letter-spaced text is not yet joined.
+`CTX000000004` is letter-spaced in the PDF, and the converter joins it into words.
 
 ## The outputs
 
-| Folder                                    | File per document     | What it is                                                                                                                         |
-|-------------------------------------------|-----------------------|------------------------------------------------------------------------------------------------------------------------------------|
-| `docproc/light/`                          | `<doc>.docproc.json`  | The CLI's docproc (`atr/docproc-json`), light engine: lines with their positions, tables, every page's verdict and its routing.    |
-| `docproc/docling/`                        | `<doc>.docproc.json`  | The same with `--engine docling` (Docling's layout and table models), for comparison.                                              |
-| `markdown/full/`, `standard/`, `minimal/` | `<doc>.<detail>.md`   | The document as Markdown at three levels of detail. A page without usable text carries a `<!-- NEEDS_OCR: … -->` cue.              |
-| `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                               |
-| `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).              |
+| Folder                                    | File per document     | What it is                                                                                                                                                                      |
+|-------------------------------------------|-----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `docproc/light/`                          | `<doc>.docproc.json`  | The CLI's docproc (`atr/docproc-json`), light engine: lines with their positions, tables, every page's verdict and its routing.                                                 |
+| `docproc/docling/`                        | `<doc>.docproc.json`  | The same with `--engine docling` (Docling's layout and table models), for comparison; made with v2.0.0-beta, so its caption on page 4 of `CTX000000004` is still letter-spaced. |
+| `markdown/full/`, `standard/`, `minimal/` | `<doc>.<detail>.md`   | The document as Markdown at three levels of detail. A page without usable text carries a `<!-- NEEDS_OCR: … -->` cue.                                                           |
+| `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                                                                            |
+| `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).                                                           |
 
 The `reports/describe/` answers come from the per-page assessment, parked during the AMČR pilot
 ([parked features](../docs/reference/parked.md)). Until v2.0.0-beta `/describe` could also call page-classification

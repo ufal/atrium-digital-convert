@@ -109,11 +109,16 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       image-name: ufal/atrium-digital-convert
-      apt-packages: ""
+      # The same packages as docker.yml's pull-request run, so the release's test job runs the office
+      # tests too (they skip without LibreOffice) and both runs share one skip ceiling.
+      apt-packages: "libreoffice-writer libreoffice-calc fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core"
       pre-install-torch: ""
       requirements: "requirements.txt requirements_digital.txt requirements-test.txt"
       hf-model-cache: false
       build-targets: '["digital", "api"]'
+      # The test job fails when more than 23 tests skip: the pull-request run's count on 2026-12-01
+      # (the reasons are in its summary). Lower it when a skip goes; never raise it to pass a run.
+      max-skips: 23
       probe-targets: '["api"]'
       release-gate: true
       simulate-probe-failure: ${{ github.event_name == 'workflow_dispatch' && inputs.simulate-probe-failure }}
