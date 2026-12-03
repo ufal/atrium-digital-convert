@@ -847,8 +847,10 @@ def test_a_text_less_page_with_any_mark_is_not_blank(tmp_path):
     assert page.text_layer == "none" and page.needs_ocr
 
 
-def test_without_pypdfium2_a_text_less_page_stays_none(digital_fixtures, monkeypatch):
-    """No renderer, no proof that the page is blank: it goes to the ATR as before."""
+def test_without_pypdfium2_a_pdf_is_not_converted(digital_fixtures, monkeypatch):
+    """D13: without pypdfium2 the OCR-layer census used to find "no invisible text", so a page under
+    an earlier OCR layer passed as born-digital. pypdfium2 is part of the converter stack: without it
+    the conversion stops with the install hint (exit 2), as without pdfplumber."""
     pytest.importorskip("pdfplumber")
     import builtins
 
@@ -860,8 +862,65 @@ def test_without_pypdfium2_a_text_less_page_stays_none(digital_fixtures, monkeyp
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", no_pdfium)
-    doc = d2j.normalize(d2j.extract_pdf(str(digital_fixtures / "image_only.pdf")))
-    assert doc.pages[2].text_layer == "none" and doc.pages[2].needs_ocr
+    with pytest.raises(RuntimeError, match="pypdfium2 is required"):
+        d2j.extract_pdf(str(digital_fixtures / "image_only.pdf"))
+    assert d2j.main([str(digital_fixtures / "image_only.pdf")]) == 2
+
+
+def test_a_pdf_pypdfium2_cannot_open_is_refused(digital_fixtures, monkeypatch):
+    """The census opens the PDF with pypdfium2; one it cannot open is `corrupt` (exit 4), where its
+    pages used to pass with "no invisible text"."""
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    import pypdfium2
+
+    from api_util.digital_ir import DigitalInputError
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("damaged xref")
+
+    monkeypatch.setattr(pypdfium2, "PdfDocument", broken)
+    with pytest.raises(DigitalInputError, match="damaged xref") as info:
+        d2j.extract_pdf(str(digital_fixtures / "ocr_layer.pdf"))
+    assert info.value.reason == "corrupt"
+    assert d2j.main([str(digital_fixtures / "ocr_layer.pdf")]) == 4
+
+
+def test_a_pdf_whose_page_counts_disagree_is_refused(digital_fixtures, monkeypatch):
+    """pypdfium2 and pdfplumber must read the same pages; a census that covers fewer pages padded
+    the rest with "no invisible text"."""
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    import pypdfium2
+
+    from api_util.digital_ir import DigitalInputError
+
+    monkeypatch.setattr(pypdfium2.PdfDocument, "__len__", lambda self: 99)
+    with pytest.raises(DigitalInputError, match="pypdfium2 reads 99 page") as info:
+        d2j.extract_pdf(str(digital_fixtures / "ocr_layer.pdf"))
+    assert info.value.reason == "corrupt"
+
+
+def test_a_page_whose_census_fails_goes_to_the_atr(digital_fixtures, monkeypatch):
+    """D13: one page whose census cannot be taken used to count as "no invisible text", so its text
+    layer passed as born-digital even when it was a prior OCR run. It keeps its words and goes to
+    the ATR (`none`), with a reason naming the census."""
+    pytest.importorskip("pypdfium2")
+    pytest.importorskip("pdfplumber")
+    import pypdfium2.raw
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("bad text object")
+
+    monkeypatch.setattr(pypdfium2.raw, "FPDFTextObj_GetTextRenderMode", broken)
+    doc = d2j.normalize(d2j.extract_pdf(str(digital_fixtures / "ocr_layer.pdf")))
+    assert doc.pages
+    for page in doc.pages:
+        assert page.text_layer == "none" and page.needs_ocr and page.lines
+        assert page.needs_ocr_reason.startswith(
+            "the OCR-layer census could not be taken on this page (RuntimeError: bad text object)"
+        )
+        assert page.decode_score is None
 
 
 def test_layout_frames_are_not_tables(digital_fixtures):
@@ -1555,7 +1614,21 @@ def test_a_furniture_only_page_that_cannot_be_measured_goes_to_the_atr(
     if unreadable == "page":
         monkeypatch.setattr(digital_pdf, "image_coverage", broken)
     else:
-        monkeypatch.setattr(pypdfium2, "PdfDocument", broken)
+        # The census opens the PDF too, and a PDF it cannot open is refused (`corrupt`): only the
+        # furniture-only check's own open fails here.
+        import sys
+
+        real = pypdfium2.PdfDocument
+
+        def broken_in_the_check(*args, **kwargs):
+            frame = sys._getframe(1)
+            while frame is not None:
+                if frame.f_code.co_name == "_mark_furniture_only":
+                    return broken()
+                frame = frame.f_back
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(pypdfium2, "PdfDocument", broken_in_the_check)
     record = d2j.build_development(str(digital_fixtures / "stamped_scan.pdf"))
     pages = record["pages"]
     assert [p["text_layer"] for p in pages] == ["none", "digital", "none"]

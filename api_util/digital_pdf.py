@@ -998,34 +998,56 @@ def _table_unit(block: List[List[_Unit]], label: str, counter: List[int]) -> _Un
 # ── the page census (pypdfium2) ───────────────────────────────────────────────
 
 
-def _census(path: str, n_pages: int) -> Tuple[List[str], List[Tuple[int, int]]]:
-    """Page labels and (text objects, invisible text objects) per page.
+def _census(
+    path: str, n_pages: int
+) -> Tuple[List[str], List[Tuple[int, int]], List[Optional[str]]]:
+    """Page labels, (text objects, invisible text objects) per page, and per page why its census
+    could not be taken (None when it was).
 
     pypdfium2 because pdfplumber (pdfminer) exposes neither the /PageLabels tree nor the
     text render mode. Ported from atrium-alto-postprocess `text_formats.read_pdf` (#31) so
-    the two tools classify a page the same way. Degrades to physical numbers and "no
-    invisible text" rather than failing: the census refines the record, the text does not
-    depend on it.
+    the two tools classify a page the same way.
+
+    The census decides whether a page's text layer is a prior OCR run, so it fails closed (D13,
+    atrium-project#84). It used to degrade to "no invisible text", which made every page with words
+    `digital`: a page under an earlier OCR layer then passed as born-digital text and never reached
+    the ATR. Now:
+
+    * without pypdfium2 the conversion stops (`missing_dependency`: exit 2, 501), as without
+      pdfplumber; it is part of the converter stack (`requirements_digital.txt`);
+    * a PDF pypdfium2 cannot open, or whose page count differs from pdfplumber's, is refused
+      (`corrupt` or `encrypted`: exit 4, 422);
+    * a page whose census cannot be taken keeps its text and goes to the ATR (`extract_pdf` makes
+      it `none`, and `digital_to_json` names the census in its reason), as a page the
+      furniture-only check cannot measure does.
+
+    A page label that cannot be read keeps the page's physical number: a label is not content.
     """
     labels = [str(i + 1) for i in range(n_pages)]
-    counts = [(0, 0)] * n_pages
     try:
-        import pypdfium2 as pdfium  # noqa: PLC0415  (optional dependency, imported on use)
+        import pypdfium2 as pdfium  # noqa: PLC0415  (imported on use, as pdfplumber is)
         import pypdfium2.raw as pdfium_c  # noqa: PLC0415
-    except ImportError:
-        return labels, counts
+    except ImportError as exc:
+        raise missing_dependency("pypdfium2", "pypdfium2") from exc
     try:
         pdf = pdfium.PdfDocument(path)
-    except Exception:
-        return labels, counts
+    except Exception as exc:
+        raise _open_error(exc) from exc
+    counts: List[Tuple[int, int]] = []
+    errors: List[Optional[str]] = []
     try:
-        counts = []
-        for i in range(min(n_pages, len(pdf))):
+        if len(pdf) != n_pages:
+            raise DigitalInputError(
+                "corrupt",
+                f"PDF could not be read: pypdfium2 reads {len(pdf)} page(s) and pdfplumber {n_pages}",
+            )
+        for i in range(n_pages):
             try:
                 labels[i] = pdf.get_page_label(i) or labels[i]
             except Exception:
                 pass
             n_text = n_invisible = 0
+            error = None
             page = None
             try:
                 page = pdf[i]
@@ -1034,16 +1056,17 @@ def _census(path: str, n_pages: int) -> Tuple[List[str], List[Tuple[int, int]]]:
                     mode = pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw)
                     if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
                         n_invisible += 1
-            except Exception:  # one unreadable page degrades to "no census", not a failed PDF
+            except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
                 n_text = n_invisible = 0
+                error = f"{type(exc).__name__}: {exc}"
             finally:
                 if page is not None:
                     page.close()
             counts.append((n_text, n_invisible))
-        counts += [(0, 0)] * (n_pages - len(counts))
+            errors.append(error)
     finally:
         pdf.close()
-    return labels, counts
+    return labels, counts, errors
 
 
 # ── document-level passes ────────────────────────────────────────────────────
@@ -1418,7 +1441,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             n_pages = len(pdf.pages)
         except Exception as exc:
             raise _open_error(exc) from exc
-        labels, counts = _census(path, n_pages)
+        labels, counts, census_errors = _census(path, n_pages)
         if any(n for n, _ in counts):
             document.use("pypdfium2")
         for index, page in enumerate(pdf.pages):
@@ -1464,7 +1487,12 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 page.close()
                 continue
             n_text, n_invisible = counts[index]
-            if n_text and n_invisible / n_text >= OCR_LAYER_MIN_RATIO:
+            if census_errors[index]:
+                # Whether this text layer is a prior OCR run is unknown: the page goes to the ATR
+                # with its words kept (D13), its reason naming the census (`digital_to_json`).
+                current.text_layer = TEXT_LAYER_NONE
+                current.census_error = census_errors[index]
+            elif n_text and n_invisible / n_text >= OCR_LAYER_MIN_RATIO:
                 current.text_layer = TEXT_LAYER_OCR
             else:
                 current.text_layer = TEXT_LAYER_DIGITAL
