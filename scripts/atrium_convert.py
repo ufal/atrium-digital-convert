@@ -3,7 +3,7 @@
 
 Sends born-digital documents (PDF, DOCX, ODT, RTF, DOC; ODS, XLSX, XLS, TXT, CSV, TSV, JSON) to a
 running digital-convert service, POST /reformat, and prints one row per page of the docproc layout
-(atr/docproc-json, release 2.0.0-beta): its route (`text-layer`, `atr` or `empty`), its text-layer
+(atr/docproc-json, release 2.0.1-beta): its route (`text-layer`, `atr` or `empty`), its text-layer
 verdict, its lines, and why it needs the ATR when it does. A document with any page routed `atr`
 goes to text recognition as a whole. The ATRIUM record is built from the docproc by ocr-postprocess.
 
@@ -156,7 +156,7 @@ def refusal_hint(status: int, body: str) -> str:
     if status == 429:
         return "all conversion slots are busy: retry after the Retry-After seconds"
     if status == 501:
-        return "this server has no LibreOffice for an office document: use the image"
+        return "this server lacks LibreOffice (an office document) or pypdfium2 (a PDF): use the image"
     hint = HINTS.get(error.get("reason"), "")
     suffixes = [item for item in error.get("accepted") or [] if str(item).startswith(".")]
     if suffixes:

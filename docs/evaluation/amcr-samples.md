@@ -57,8 +57,23 @@ the following about the collection, and the converter handles each point as stat
   conditions are 2–100 characters, no trailing comma, semicolon or hyphen, not a list item, at most two bold
   lines in a row, and not the same bold line on three or more pages. The rule stands aside in a document whose
   bold body-size text is over `BOLD_HEADING_MAX_SHARE` (25 %) of its body text, and 0 switches it off.
-* **Known, not handled:** doubled glyphs on cover pages ("ARC CHEOLO GICKÝ"), letter-spaced captions and map
-  labels, unruled tables read column by column.
+* **Three more repairs (2026-11-30, synthetic cases; the 15 PDFs to be re-run):**
+  * a glyph painted twice or more at one place (a text shadow, fake bold, a glyph painted again where two pieces
+    of text meet) was read every time: "HHoossttiivviiccee", "Národní Národní", "ARC CHEOLO GICKÝ". Two characters
+    of one text whose boxes overlap by half or more are now one glyph, read from the copy painted last; font and
+    colour do not count, distinct places stay distinct ("Rozměry" in three columns). A word painted over itself
+    reads as bold. The paradata name the rule (`parameters.overprint`) and count the copies left out
+    (`parameters.overprinted_glyphs`);
+  * letter-spaced captions and map labels fell apart into one word per letter ("F 1 2 - ř ez R 0 3"). A run of at
+    least four one- or two-character words on one baseline, mostly single characters, at least two letters, with
+    even gaps, is now joined into its words; a gap 1.5 times the run's median stays a space. Rows of digits,
+    initials and the one-letter words of prose stay apart;
+  * unruled tables were read column by column. At least three lines with the same three or more segments, aligned
+    within half a font size, with short cells (three words on average, or a third of them numbers), are now a
+    table, read row by row with its grid like a ruled one.
+* **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
+  lines), footnotes (the light engine finds none in the 15; Docling 0–12 per document), and Docling's own cell
+  text, which keeps doubled glyphs.
 * **Resources** (2026-10-14, an A40 node; times differ between nodes, memory does not):
   * the light engine takes 3–50 s per document. Its peak is at most 0.7 GB on the command line and 0.8 GB in the
     service (783 MB for a 282-page report; 560 MB for the 156 MB one);

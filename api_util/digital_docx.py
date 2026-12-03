@@ -934,12 +934,22 @@ class _Walker:
         still gets a `cells[]` entry, pointing at the first occurrence's group, and the text
         is walked once. Paragraphs inside a cell (nested tables included) carry the cell's
         group, which is the join key `tables[].cells[].group_id` names.
+
+        A table in a header, footer or note (`make_table` gives None) is read cell by cell as
+        paragraphs: python-docx reads the body's tables only, and those stories keep no grid.
+        A table whose rows or cells python-docx cannot read fails the conversion (`corrupt`)
+        rather than lose its text (D13).
         """
         table = self.make_table(el)
+        if table is None:
+            self.walk_children(el)
+            return
         try:
             rows = list(table.rows)
-        except Exception:
-            rows = []
+        except Exception as exc:
+            raise DigitalInputError(
+                "corrupt", f"a table's rows could not be read ({type(exc).__name__}: {exc})"
+            ) from exc
         try:
             n_cols = len(table.columns)
         except Exception:  # no w:tblGrid: python-docx cannot count columns, the rows can
@@ -947,8 +957,10 @@ class _Walker:
         if rows and not n_cols:
             try:
                 n_cols = max(len(row.cells) for row in rows)
-            except Exception:
-                n_cols = 0
+            except Exception as exc:
+                raise DigitalInputError(
+                    "corrupt", f"a table's cells could not be read ({type(exc).__name__}: {exc})"
+                ) from exc
         if not rows or not n_cols:
             # `n_rows`/`n_cols` carry `minimum: 1`: a degenerate grid emitted verbatim would
             # make Layer D raise on our own output. It has no shape and no text to lose.
@@ -1076,6 +1088,7 @@ def extract_docx(path: str, doc_id: str, origin: str, page_breaks: str = "auto")
         raise ValueError(f"page_breaks must be one of {PAGE_BREAK_MODES}, got {page_breaks!r}")
     source, _repaired = open_package(path)
 
+    from docx.oxml.table import CT_Tbl  # noqa: PLC0415
     from docx.table import Table  # noqa: PLC0415
 
     document = DigitalDocument(
@@ -1092,7 +1105,9 @@ def extract_docx(path: str, doc_id: str, origin: str, page_breaks: str = "auto")
     styles = _Styles.load(by_type)
 
     def make_table(el: Any) -> Any:
-        return Table(el, source)
+        # None for a header's, footer's or note's table: those parts are parsed with lxml alone
+        # (`_parse_xml`), and python-docx reads a table of its own element classes only.
+        return Table(el, source) if isinstance(el, CT_Tbl) else None
 
     references: List[Tuple[str, str, int]] = []
     flow = _Flow()

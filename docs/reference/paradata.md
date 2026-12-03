@@ -30,7 +30,7 @@ Where it is:
 
 * **The service.** Every `/reformat` response carries `paradata`: the run's RO-Crate `CreateAction`
   (`atrium_rocrate.action_from_paradata`), program `digital-convert`, and so does the parked `/describe`.
-* **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss_digital-convert.json`
+* **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss-<8 hex digits of the run_uuid>_digital-convert.json`
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
 
 Neither the docproc nor the paradata carry a run's history inside the output: no time stamp, no producer id, no
@@ -39,14 +39,9 @@ path in the docproc.
 **The components a run lists.** Each run lists the components it used, each with its own licence or terms, as
 declared in [`para_config.txt`](../../para_config.txt). No licence of an output is computed: the rights in an output
 follow the source document, and whoever holds them states them; for the AMČR pilot, AMČR
-([Licences and paradata](https://ufal.github.io/atrium-project/ecosystem/licences/)). For this tool:
-* **The light engine and the shared reader** are MIT, BSD-3-Clause or Apache-2.0.
-* **The Docling engine** adds Docling and docling-parse (MIT), the layout model (Apache-2.0) and TableFormer's
-  model weights (CDLA-Permissive-2.0, which places no terms on the results of a computation).
-* **LibreOffice** (MPL-2.0) converts a DOC/XLS and renders an office document for its pages; the text stays the
-  native readers'. It is listed with its version whenever a run uses it, as a fact. The conversion and the
-  rendering are also reported beside the output (`reader.conversion`, `reader.rendering`).
-* **PyMuPDF** (AGPL-3.0) is deliberately not used; see `requirements_digital.txt`.
+([Licences and paradata](https://ufal.github.io/atrium-project/ecosystem/licences/)). The components and their
+licences are in [licences.md](licences.md). The LibreOffice conversion and rendering are also reported beside the
+output (`reader.conversion`, `reader.rendering`).
 
 ## The output schema
 

@@ -333,6 +333,13 @@ class DigitalPage:
     #: Share of the page under its images, measured only for a page whose only text is its
     #: running header or footer (`digital_pdf._mark_furniture_only`); None when not measured.
     image_coverage: Optional[float] = None
+    #: Why that share could not be measured, which makes the page `none`: a scan under a page
+    #: number goes to the ATR rather than be lost (D13). None when it was measured or not needed.
+    image_coverage_error: Optional[str] = None
+    #: Why the page's OCR-layer census could not be taken (`digital_pdf._census`), which makes a page
+    #: with words `none`: whether its text layer is a prior OCR run is unknown, so it goes to the ATR
+    #: (D13). None when the census was taken.
+    census_error: Optional[str] = None
     #: A rendered office page only (`render_place`, atrium-digital-convert#9): its body words and
     #: how many of them the document's own text was placed on. None when not measured.
     render_words: Optional[int] = None
@@ -720,6 +727,10 @@ class DigitalDocument:
     #: Splits the reading made and records (D13): `(limit, value, count, detail)`; the run's
     #: paradata note each one with the effect `split`.
     splits: List[Tuple[str, Any, int, str]] = field(default_factory=list)
+    #: Glyphs the PDF light engine left out as copies a later copy paints over (a text shadow,
+    #: fake bold; `digital_pdf._overprints`, #5). The run's paradata count them
+    #: (`overprinted_glyphs`).
+    overprinted_glyphs: int = 0
 
     def all_lines(self) -> List[DigitalLine]:
         return [line for page in self.pages for line in page.lines]

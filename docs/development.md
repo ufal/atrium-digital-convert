@@ -42,12 +42,13 @@ The converter is built in layers. Each module's docstring carries the detail.
 5. **The renderer.** `api_util/json_to_md.py`, `layout_md.py` and `xml_to_md.py` turn a record or the
    development dict, or TEITOK or ALTO, into annotated Markdown. atrium-keyword-extract vendors them.
 6. **The document types, offline** (parked during the AMČR pilot). `tools/build_document_types.py` generates
-   `decisions/document_type.v3.json`, AMČR's document types with one question set per level (page, document),
-   from atrium-keyword-extract's vocabulary build. A type is the document's form, so it is asked from page images
-   only, never from text (atrium-project#83). `tools/decide_documents.py` asks a decision model about PDF pages and
-   documents through `decision_client.py`, vendored from atrium-page-classification and pinned by
-   `tests/test_vendored_decision_parity.py`. Neither tool is in an image or the service
-   ([parked features](reference/parked.md#document-types-for-decision-models-offline)).
+   `decisions/document_type.v4.json`, AMČR's document types with one view per request shape (page, figure,
+   document), from atrium-keyword-extract's vocabulary build; `decisions/question_set.schema.json` and
+   `decisions/answers.schema.json` fix the formats, with examples. A type is the document's form, so it is asked
+   from images only, never from text (atrium-project#83). `tools/decide_documents.py` asks a decision model about
+   documents, their pages and the figures of their docproc through `decision_client.py`, vendored from
+   atrium-page-classification and pinned by `tests/test_vendored_decision_parity.py`. Neither tool is in an image
+   or the service ([parked features](reference/parked.md#document-types-for-decision-models-offline)).
 
 ## History of the repository
 

@@ -578,11 +578,24 @@ def _reason_furniture_only(page: DigitalPage) -> str:
     furniture = " / ".join(line.text for line in page.lines)
     if len(furniture) > 60:
         furniture = furniture[:59] + "…"
+    if page.image_coverage_error:
+        return (
+            f"the furniture-only check could not run ({page.image_coverage_error}): the page's "
+            f"only text is its running header or footer ({furniture!r}) and the share of it "
+            f"under images is unknown, so it goes to the ATR in case it is a scanned page"
+        )
     coverage = f"{page.image_coverage:.0%}" if page.image_coverage is not None else "most"
     return (
         f"no text layer under the page furniture: images cover {coverage} of the page and its "
         f"only text is its running header or footer ({furniture!r}) — a scanned page that the "
         f"PDF's producer numbered or stamped"
+    )
+
+
+def _reason_census(page: DigitalPage) -> str:
+    return (
+        f"the OCR-layer census could not be taken on this page ({page.census_error}): whether its "
+        f"text layer is a prior OCR run is unknown, so it goes to the ATR"
     )
 
 
@@ -633,8 +646,9 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     flagged whether or not any of its text became a line (a page whose words are all table
     cells has none), so the flag is exactly the `garbled`, `ocr` and `none` pages of
     `pages[].text_layer` (`digital_ir.text_layer_of`). That includes a `none` page that HAS lines:
-    its only text is its running header or footer, over images that cover the page
-    (`digital_pdf._mark_furniture_only`, #5); its lines are scored like any other.
+    its only text is its running header or footer, over images that cover the page, or over images
+    that could not be measured (`digital_pdf._mark_furniture_only`, #5); its lines are scored like
+    any other.
 
     A page whose words lose letters to glyphs without a Unicode mapping (U+FFFD) but which decodes
     otherwise is not flagged: since atrium-digital-convert#9 (point 3, agreed 11-13) that is a
@@ -668,9 +682,12 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
                 f"not decode."
             )
         if page.text_layer == TEXT_LAYER_NONE:
-            # The page's content has no text layer; its lines are a page number or a running
-            # header. A decode score of them would vouch for a scan, so the page carries none.
-            reasons.append(_reason_furniture_only(page))
+            # The page's content has no text layer that can be trusted: its lines are a page number
+            # or a running header, or its census could not be taken. A decode score of them would
+            # vouch for a scan, so the page carries none.
+            reasons.append(
+                _reason_census(page) if page.census_error else _reason_furniture_only(page)
+            )
             page.decode_score = None
     if page.text_layer == TEXT_LAYER_OCR:
         reasons.append(
@@ -1338,8 +1355,11 @@ def record_run(
     `parameters` and LibreOffice with its version to `components`; the rendered PDF itself is in
     `result` by SHA-512, `stored: false`, for every office document (atrium-project#84 decision 5:
     the docproc's pages and boxes are its), whether or not this run hands it over. A drawing that
-    could not be boxed on the rendering is counted in `parameters.figures_without_box`. A text-only
-    input's wrapped lines are `split` notes in `limits` (D13)."""
+    could not be boxed on the rendering is counted in `parameters.figures_without_box`. A visual
+    input names the rule by which a glyph painted more than once is read once
+    (`parameters.overprint`, #5), and counts the copies the PDF engine left out when there are any
+    (`parameters.overprinted_glyphs`). A text-only input's wrapped lines are `split` notes in
+    `limits` (D13)."""
     from api_util import docproc_writer  # noqa: PLC0415
 
     logger.add_input(ORIGINAL_DISTRIBUTION, **original)
@@ -1375,6 +1395,19 @@ def record_run(
         unboxed = docproc_writer.figures_without_box(docproc)
         if unboxed:
             logger.set_parameter("figures_without_box", unboxed)
+        # #5: a glyph painted twice or more (a text shadow, fake bold) is read once, from its last
+        # copy; the rule, and how many copies it left out when there were any.
+        from api_util import digital_pdf  # noqa: PLC0415
+
+        logger.set_parameter(
+            "overprint",
+            {
+                "min_overlap": digital_pdf.OVERPRINT_MIN_OVERLAP,
+                "size_ratio": digital_pdf.OVERPRINT_SIZE_RATIO,
+            },
+        )
+        if document.overprinted_glyphs:
+            logger.set_parameter("overprinted_glyphs", document.overprinted_glyphs)
     versions: Dict[str, str] = {}
     if document.rendering is not None:
         from api_util.office_render import CONVERT_TO  # noqa: PLC0415
