@@ -592,6 +592,13 @@ def _reason_furniture_only(page: DigitalPage) -> str:
     )
 
 
+def _reason_census(page: DigitalPage) -> str:
+    return (
+        f"the OCR-layer census could not be taken on this page ({page.census_error}): whether its "
+        f"text layer is a prior OCR run is unknown, so it goes to the ATR"
+    )
+
+
 def _reason_picture_only(page: DigitalPage, pictures: int) -> str:
     """Why a rendered office page goes to the ATR (atrium-project#84 decision 3), or "" when it
     keeps its own text.
@@ -675,9 +682,12 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
                 f"not decode."
             )
         if page.text_layer == TEXT_LAYER_NONE:
-            # The page's content has no text layer; its lines are a page number or a running
-            # header. A decode score of them would vouch for a scan, so the page carries none.
-            reasons.append(_reason_furniture_only(page))
+            # The page's content has no text layer that can be trusted: its lines are a page number
+            # or a running header, or its census could not be taken. A decode score of them would
+            # vouch for a scan, so the page carries none.
+            reasons.append(
+                _reason_census(page) if page.census_error else _reason_furniture_only(page)
+            )
             page.decode_score = None
     if page.text_layer == TEXT_LAYER_OCR:
         reasons.append(

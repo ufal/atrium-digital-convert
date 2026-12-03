@@ -43,7 +43,8 @@ Each type takes one of two workflows:
     type: `unsupported`, HTTP 415, which lists the accepted types;
   * an encrypted file: `encrypted`;
   * a broken one: `corrupt`. This includes a CSV with a quoting error, a JSON that is not one document, a DOCX
-    table whose rows or cells cannot be read, and a reading the shared reader would only make by skipping content;
+    table whose rows or cells cannot be read, a PDF that pypdfium2 cannot open or whose pages pypdfium2 and
+    pdfplumber count differently, and a reading the shared reader would only make by skipping content;
   * a ZIP bomb: `zip_limits_exceeded`.
 * **Office documents: native text on rendered pages** (`office_render.py`, `render_place.py`).
   * The text is the native reader's. It reads the document as written: headings, notes, tables, tracked changes
@@ -127,6 +128,10 @@ Each type takes one of two workflows:
   * A spreadsheet's conversion sets the profile's locale (cs-CZ, above); a rendering sets none.
   * Without LibreOffice an office document, an XLSX or an XLS fails with `dependency_missing` (HTTP 501, CLI exit
     2). PDF, ODS and the text-only inputs still work.
+* **The OCR-layer census of a PDF** (pypdfium2) decides whether a page's text layer is a prior OCR run. It fails
+  closed: without pypdfium2 a PDF fails with `dependency_missing` (HTTP 501, CLI exit 2), and a page whose census
+  cannot be taken keeps its words and goes to the ATR (`none`, `needsAtr`, its reason naming the census). Until
+  v2.0.2-beta such a page passed as born-digital text.
 
 ## What the docproc holds
 

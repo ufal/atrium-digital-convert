@@ -336,6 +336,10 @@ class DigitalPage:
     #: Why that share could not be measured, which makes the page `none`: a scan under a page
     #: number goes to the ATR rather than be lost (D13). None when it was measured or not needed.
     image_coverage_error: Optional[str] = None
+    #: Why the page's OCR-layer census could not be taken (`digital_pdf._census`), which makes a page
+    #: with words `none`: whether its text layer is a prior OCR run is unknown, so it goes to the ATR
+    #: (D13). None when the census was taken.
+    census_error: Optional[str] = None
     #: A rendered office page only (`render_place`, atrium-digital-convert#9): its body words and
     #: how many of them the document's own text was placed on. None when not measured.
     render_words: Optional[int] = None

@@ -1872,3 +1872,16 @@ Documentation only; no code, test or configuration change.
 * **Not pushed.**
 
 * `date-released` is 2026-12-03, the planned tag day (was 2026-12-02).
+
+## 2026-12-03 — atrium-project#84: the OCR-layer census fails closed (`v2-beta-d13`)
+
+* **The open item of round 5:** `digital_pdf._census()` returned "no invisible text" without pypdfium2, for a PDF
+  it could not open and for a page it could not read, so every such page with words became `digital`. Now:
+  `missing_dependency("pypdfium2")` (exit 2, 501); `_open_error()` for a PDF pypdfium2 cannot open (exit 4, 422);
+  `corrupt` when pypdfium2 and pdfplumber count different pages; a page whose census fails is `none` with
+  `DigitalPage.census_error`, and `digital_to_json._reason_census()` names it in `needs_ocr_reason`.
+* **Tests:** `tests/test_digital_to_json.py`: no pypdfium2 (exit 2), an unopenable PDF (exit 4), a page-count
+  mismatch, a page whose census fails; the furniture-only test's unreadable-PDF case now fails only that check's
+  own open. The four new tests fail on v2.0.1-beta.
+* **Docs:** `docs/reference/formats.md`, `service/README.md` (501); the CONTRIBUTING row for the next release.
+* **Not pushed.**
