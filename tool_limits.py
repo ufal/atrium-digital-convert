@@ -57,7 +57,8 @@ LIBREOFFICE_TIMEOUT_S = limit(
 #: POLICY. A PDF page whose only text is its running header or footer (a page number, a stamp)
 #: is ``none`` — no text layer under the furniture, ``needs_ocr`` — when its images cover at
 #: least this share of the page: a scan the PDF's producer numbered (atrium-digital-convert#5).
-#: Below it the page stays ``digital``. Measured only on such pages (``api_util/pdf_coverage.py``).
+#: Below it the page stays ``digital``. Measured only on such pages (``api_util/pdf_coverage.py``);
+#: a page that cannot be measured is ``none`` too, so a scan is not kept from the ATR.
 FURNITURE_ONLY_IMAGE_COVERAGE = limit(
     "FURNITURE_ONLY_IMAGE_COVERAGE", 0.85, unit="share", kind=float, minimum=0, maximum=1
 )

@@ -10,7 +10,9 @@ The research harness that compares VLM/OCR models with the ABBYY/ALTO pipeline.
 It is the evaluation harness of hub issue [#22](https://github.com/ufal/atrium-project/issues/22) (see
 [#3](https://github.com/ufal/atrium-digital-convert/issues/3)). It compares out-of-the-box VLM/OCR models (VLM:
 vision-language model) with the legacy ABBYY/ALTO pipeline. Scores are given per quality tier on an in-domain
-gold set.
+gold set. Which benchmarks and models it is meant to run, and what four closed issues left (olmOCR,
+archivatorium, CPU offload, multi-GPU serving), are in the hub's
+[document-understanding note](https://github.com/ufal/atrium-project/blob/test/docs/evaluation/du-benchmarks-and-models.md).
 
 * **Scripts.** `sample_stratify.py`, `bench_compare.py` and `eval_metrics.py` are torch-free.
 * **Where they run.** They are research tools, run from a checkout and left out of every image (`.dockerignore`).

@@ -7,7 +7,7 @@ description: Reads born-digital documents (PDF, DOCX, DOC, ODT, RTF; ODS, XLSX, 
 
 This skill gives agents access to the **ATRIUM digital-convert** service: the first step of the ATRIUM route for
 born-digital files. It reads a document's own text instead of running text recognition on it, and says, page by
-page, whether that text can be used. It writes the **docproc layout** (`atr/docproc-json`, release 2.0.0-beta); the
+page, whether that text can be used. It writes the **docproc layout** (`atr/docproc-json`, release 2.0.1-beta); the
 ATRIUM document record is built from it by ocr-postprocess. It follows a **server-client** design: a FastAPI
 server (in `service/`) does the conversion, and a zero-dependency client script (`scripts/atrium_convert.py`) is
 the only thing the agent calls directly.
@@ -18,8 +18,8 @@ the only thing the agent calls directly.
   `ATRIUM_DC_URL` environment variable. The service calls no other service.
 - **Client dependencies**: none - Python 3 standard library only.
 - **Server dependencies**: Docker (recommended, compose `api` profile; the image includes LibreOffice) or a
-  Python venv with `service/requirements.txt`. Office documents and XLSX/XLS need LibreOffice (`soffice`); without
-  it a local server answers 501 for them.
+  Python venv with `service/requirements.txt`. Office documents and XLSX/XLS need LibreOffice (`soffice`), and a PDF
+  needs pypdfium2; without them a local server answers 501.
 - **First launch**: no model and no download; the first Docker start pulls or builds the image.
 - **Limits**: 250 MB per file (`MAX_UPLOAD_MB`), 2,000 pages (`MAX_PAGES`), 2 conversions at once
   (`MAX_CONCURRENT_JOBS`; HTTP 429 with `Retry-After` when busy).
@@ -93,8 +93,9 @@ python3 scripts/atrium_convert.py --info
    printed under the error, check `GET /health?deep=true` and the server log, and do not loop.
 5. **Refusals name their fix.** 415: not a type this service reads (an image goes to the ATR). 422
    `source_digest_mismatch`: the seed was made for another file. 422 `limit_exceeded`: a reading would leave
-   content out, which fails the call rather than returning part of it. 501: no LibreOffice on this server. 429:
-   wait for `Retry-After`.
+   content out, which fails the call rather than returning part of it. 422 with `cause` `corrupt` or `encrypted`:
+   a file that cannot be read whole, such as a DOCX table whose rows cannot be read or a PDF pypdfium2 cannot open.
+   501: no LibreOffice (an office document) or no pypdfium2 (a PDF) on this server. 429: wait for `Retry-After`.
 6. **Size:** files over 250 MB are refused by default. Ask the operator to raise `MAX_UPLOAD_MB`, or split the
    document, and tell the user which you did.
 7. Do not bypass the API by importing the converter directly. Every call returns its provenance as `paradata`, a

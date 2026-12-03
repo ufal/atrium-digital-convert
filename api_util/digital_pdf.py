@@ -27,8 +27,9 @@ And the layout cues the #18 mapping table promises: running headers and footers
 the legacy `pdf_to_md` had them), PDF page labels (`iv`, `A-1`) as `pages[].page`.
 
 The AMČR samples (atrium-digital-convert#5) added what born-digital reports from Word and
-Acrobat do to words: a font switch inside a word, small capitals set in two sizes, and text on
-a 90° baseline are joined back into words (`_merge_split_words`), and headings are judged
+Acrobat do to words: a glyph painted twice or more at one place (a text shadow, fake bold) is
+read once (`_overprints`); a font switch inside a word, small capitals set in two sizes, and text
+on a 90° baseline are joined back into words (`_merge_split_words`); and headings are judged
 against the body text of `digital` pages only (`_assign_headings`).
 
 Coordinates stay pdfplumber's `top`/`bottom` pair — top-left origin, points — exactly what
@@ -41,7 +42,7 @@ import os
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import AbstractSet, Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from api_util.digital_ir import (
     REGION_FOOTER,
@@ -97,6 +98,50 @@ SMALL_CAPS_MAX_RATIO = 0.9
 #: How far the bottoms of the two seam characters may differ, as a share of the larger size: a
 #: smaller size of one font differs by its descent (0.4 pt at 10 pt); a `Ts` rise by far more.
 SMALL_CAPS_RISE_RATIO = 0.15
+
+#: A glyph painted more than once at almost one place is one glyph (`_overprints`, #5): a text
+#: shadow (a grey copy 1-2 pt off, painted first), fake bold (2-4 copies 0.3 pt apart), a glyph
+#: painted again where two pieces of text meet. pdfplumber reads every copy ("HHoossttiivviiccee",
+#: "Národní Národní"). Two characters are copies when their text and direction are the same, their
+#: boxes overlap by at least this share of the narrower width and of the smaller height, and their
+#: sizes are within `OVERPRINT_SIZE_RATIO` of each other; font and colour do not count. A header
+#: repeated in three columns sits at three places and stays.
+OVERPRINT_MIN_OVERLAP = 0.5
+OVERPRINT_SIZE_RATIO = 1.15
+
+#: Letter-spaced text (#5): a caption or a map label set with wide tracking ("F 1 2 - ř ez R 0 3")
+#: falls apart into one word per letter, because every gap is wider than the word-gap tolerance.
+#: A run of at least `LETTER_SPACING_MIN_RUN` words of one or two characters on one baseline, at
+#: least `LETTER_SPACING_SINGLE_SHARE` of them single characters and at least two of their
+#: characters letters, with every gap under `LETTER_SPACING_MAX_SPACE` font sizes, is one
+#: letter-spaced phrase when its letter gaps are even (the widest at most
+#: `LETTER_SPACING_GAP_SPREAD` times the narrowest). Its letters are joined into words; a gap of at
+#: least `LETTER_SPACING_WORD_GAP` times the run's median gap stays a word space. A row of single
+#: digits in a table (no letters), initials and abbreviations ("J. A.", "s. r. o.": two characters
+#: each) and the one-letter words of Czech prose ("a", "v", "k", never four in a row with even gaps)
+#: stay as they are.
+LETTER_SPACING_MIN_RUN = 4
+LETTER_SPACING_SINGLE_SHARE = 0.75
+LETTER_SPACING_MAX_SPACE = 1.2
+LETTER_SPACING_GAP_SPREAD = 1.5
+LETTER_SPACING_WORD_GAP = 1.5
+
+#: Unruled tables (#5): a table without rules is a run of lines whose segments (`_segments`) line up
+#: in columns, and the reading-order pass took its columns for page columns, so it was read column by
+#: column. At least `UNRULED_MIN_ROWS` consecutive lines with the same number of segments, at least
+#: `UNRULED_MIN_COLS`, each segment starting or ending within `UNRULED_ALIGN_EM` font sizes of the one
+#: above, no two lines further apart than `UNRULED_MAX_ROW_GAP` line heights, and no cell longer than
+#: `UNRULED_MAX_CELL` characters is a table, read row by row as a ruled one is, when its cells read
+#: as table cells: at most `UNRULED_MAX_WORDS` words a cell on average, or at least
+#: `UNRULED_NUMERIC_SHARE` of them numbers. Page columns of prose hold longer lines; two columns are
+#: never taken for a table, since two columns of short prose lines look like a two-column table.
+UNRULED_MIN_ROWS = 3
+UNRULED_MIN_COLS = 3
+UNRULED_ALIGN_EM = 0.5
+UNRULED_MAX_ROW_GAP = 1.5
+UNRULED_MAX_CELL = 60
+UNRULED_MAX_WORDS = 3.0
+UNRULED_NUMERIC_SHARE = 0.3
 
 #: A gap wider than this many font sizes splits a line into segments — a column gutter, a
 #: tab stop. Word gaps, even in loosely justified text, stay well under one em.
@@ -173,8 +218,109 @@ class _Unit:
 # ── words, lines, segments ────────────────────────────────────────────────────
 
 
-def _extract_words(page: Any) -> List[Dict[str, Any]]:
-    """The page's words, a word set in two fonts joined, each word's characters dropped.
+class _Glyph(NamedTuple):
+    """A character's text, direction and box, in the order `_overprints` sorts them by."""
+
+    text: str
+    upright: bool
+    top: float
+    x0: float
+    x1: float
+    bottom: float
+    size: float
+    index: int
+
+
+def _one_glyph(a: _Glyph, b: _Glyph) -> bool:
+    """Whether two characters of one text and direction are copies of one glyph: sizes within
+    `OVERPRINT_SIZE_RATIO`, boxes overlapping by `OVERPRINT_MIN_OVERLAP` of the narrower width
+    and of the smaller height."""
+    small, large = min(a.size, b.size), max(a.size, b.size)
+    if small <= 0 or large > OVERPRINT_SIZE_RATIO * small:
+        return False
+    across = min(a.x1, b.x1) - max(a.x0, b.x0)
+    down = min(a.bottom, b.bottom) - max(a.top, b.top)
+    return across >= OVERPRINT_MIN_OVERLAP * min(a.x1 - a.x0, b.x1 - b.x0) and (
+        down >= OVERPRINT_MIN_OVERLAP * min(a.bottom - a.top, b.bottom - b.top)
+    )
+
+
+def _overprints(chars: Sequence[Dict[str, Any]]) -> Tuple[Set[int], Set[int]]:
+    """The characters a later copy of the same glyph paints over: `(drop, kept)`, by `id()`.
+
+    Born-digital headings are drawn with a text shadow or as fake bold, and some producers paint a
+    glyph again where two pieces of text meet: one glyph painted two or more times at almost the
+    same place (#5: "HHoossttiivviiccee –– SSaaddoovváá", "Národní Národní" in table cells,
+    "AKADEM MIE"). pdfplumber reads every copy. Two characters are copies when their text (not
+    blank) and direction are the same and `_one_glyph` holds; font and colour do not count, since a
+    shadow is grey and a copy may come from another subset of the font. Characters come in
+    content-stream order, and the copy painted last is the one seen, so it stays and every earlier
+    copy goes: of three or more, only the last. `drop` holds the copies to leave out, `kept` the
+    characters that stay and had a copy. Distinct places stay distinct: a header repeated in three
+    columns, "ll", "__", an accent over its letter (another text).
+
+    Sorted by text, direction, top and x0, a character is compared only with the later ones of
+    its text that start above its bottom, and on its own line only until one starts right of it.
+    That keeps the pass near linear in the page's characters: comparing every pair, or every pair
+    on a line, grows with their square (a table of contents' dot leaders).
+    """
+    glyphs: List[_Glyph] = []
+    for index, char in enumerate(chars):
+        text = str(char.get("text") or "")
+        if text.strip():
+            glyphs.append(
+                _Glyph(
+                    text,
+                    bool(char.get("upright", True)),
+                    float(char["top"]),
+                    float(char["x0"]),
+                    float(char["x1"]),
+                    float(char["bottom"]),
+                    float(char.get("size") or 0.0),
+                    index,
+                )
+            )
+    glyphs.sort()
+    # Where each glyph's line ends: the run of glyphs of one text, direction and top, by x0.
+    line_end = list(range(1, len(glyphs) + 1))
+    for k in range(len(glyphs) - 2, -1, -1):
+        here, after = glyphs[k], glyphs[k + 1]
+        if (here.text, here.upright, here.top) == (after.text, after.upright, after.top):
+            line_end[k] = line_end[k + 1]
+    painted_over: Set[int] = set()
+    painted_last: Set[int] = set()
+    for at, glyph in enumerate(glyphs):
+        k = at + 1
+        while k < len(glyphs):
+            other = glyphs[k]
+            if (
+                other.text != glyph.text
+                or other.upright != glyph.upright
+                or other.top >= glyph.bottom
+            ):
+                break
+            if other.top == glyph.top and other.x0 > glyph.x1:
+                k = line_end[k]  # the rest of this line lies further right
+                continue
+            if _one_glyph(glyph, other):
+                painted_over.add(min(glyph.index, other.index))
+                painted_last.add(max(glyph.index, other.index))
+            k += 1
+    return (
+        {id(chars[i]) for i in painted_over},
+        {id(chars[i]) for i in painted_last - painted_over},
+    )
+
+
+def _extract_words(page: Any, dropped: Optional[List[int]] = None) -> List[Dict[str, Any]]:
+    """The page's words, overprinted copies left out, a word set in two fonts joined, each word's
+    characters dropped.
+
+    A glyph painted twice or more at one place (a text shadow, fake bold: `_overprints`) is read
+    once, from its last copy; the copies left out are added to `dropped[0]` when it is given. A
+    word most of whose characters had such a copy is `overprinted`, which reads as bold
+    (`_line_from_words`). The page's tables take their cell text from these words, so they read
+    each glyph once as well.
 
     pdfplumber groups a page's characters by `extra_attrs` before it looks at their spacing, so
     a font switch ends a word. PDF producers switch font INSIDE words: Acrobat Distiller sets the
@@ -191,12 +337,22 @@ def _extract_words(page: Any) -> List[Dict[str, Any]]:
     dicts, and closing each page after use (`extract_pdf`), keeps the memory of a long document
     from growing with its character count.
     """
-    words = page.extract_words(
+    from pdfplumber.utils import extract_words  # noqa: PLC0415  (optional dependency)
+
+    chars = page.chars
+    drop, doubled = _overprints(chars)
+    if drop:
+        chars = [char for char in chars if id(char) not in drop]
+        if dropped is not None:
+            dropped[0] += len(drop)
+    # pdfplumber's `Page.extract_words` is this call on all of the page's characters.
+    words = extract_words(
+        chars,
         x_tolerance_ratio=WORD_GAP_RATIO,
         extra_attrs=["fontname", "size"],
         return_chars=True,
     )
-    return [_finish_word(word) for word in _merge_split_words(words)]
+    return [_finish_word(word, doubled) for word in _merge_split_words(words)]
 
 
 def _baseline(word: Dict[str, Any]) -> float:
@@ -214,7 +370,8 @@ def _split_by_font(left: Dict[str, Any], right: Dict[str, Any]) -> bool:
     Same size (to float noise) at the seam, next to each other within the word-gap tolerance,
     and the characters at the seam differ in font or in raw size — the only reason pdfplumber
     split them. A superscript (another size, another baseline), a word after a space (a gap of
-    a quarter em or more) and an overprinted duplicate in the same font all stay apart. The
+    a quarter em or more) and an overprinted duplicate in the same font (one `_overprints` did
+    not take) all stay apart. The
     seam's characters decide, not the words' first ones: a word already joined across small
     caps ("S" + "OU") goes on across a font switch ("Ř" from a second subset).
     """
@@ -288,15 +445,76 @@ def _merge_split_words(words: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             rotated.append(word)
     for row in rows.values():
         row.sort(key=lambda w: float(w["x0"]))
+        joined: List[Dict[str, Any]] = []
         current = row[0]
         for word in row[1:]:
             if _split_by_font(current, word) or _small_caps(current, word):
                 current = _join(current, word)
             else:
-                merged.append(current)
+                joined.append(current)
                 current = word
-        merged.append(current)
+        joined.append(current)
+        merged.extend(_letter_spaced(joined))
     return merged + _vertical_runs(rotated)
+
+
+def _gap(left: Dict[str, Any], right: Dict[str, Any]) -> float:
+    return float(right["x0"]) - float(left["x1"])
+
+
+def _letter_spaced(row: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Join the letters of letter-spaced phrases on one baseline (`LETTER_SPACING_*`, #5); every other
+    word stays as it is. `row` is sorted by x0."""
+    out: List[Dict[str, Any]] = []
+    i = 0
+    while i < len(row):
+        j = i
+        while j + 1 < len(row) and _letter_token(row[j]) and _letter_token(row[j + 1]):
+            size = (
+                max(float(row[j].get("size") or 0.0), float(row[j + 1].get("size") or 0.0)) or 10.0
+            )
+            if not 0 <= _gap(row[j], row[j + 1]) <= LETTER_SPACING_MAX_SPACE * size:
+                break
+            j += 1
+        run = row[i : j + 1]
+        if j > i and _is_letter_spaced(run):
+            out.extend(_join_letter_spaced(run))
+            i = j + 1
+        else:
+            out.append(row[i])
+            i += 1
+    return out
+
+
+def _letter_token(word: Dict[str, Any]) -> bool:
+    return 0 < len(str(word.get("text", "")).strip()) <= 2
+
+
+def _is_letter_spaced(run: List[Dict[str, Any]]) -> bool:
+    if len(run) < LETTER_SPACING_MIN_RUN:
+        return False
+    texts = [str(w.get("text", "")).strip() for w in run]
+    if sum(len(t) == 1 for t in texts) < LETTER_SPACING_SINGLE_SHARE * len(run):
+        return False
+    if sum(ch.isalpha() for t in texts for ch in t) < 2:
+        return False
+    gaps = sorted(_gap(a, b) for a, b in zip(run, run[1:], strict=False))
+    median = gaps[len(gaps) // 2]
+    letter_gaps = [g for g in gaps if g < LETTER_SPACING_WORD_GAP * median] or gaps
+    even = max(letter_gaps) <= LETTER_SPACING_GAP_SPREAD * max(min(letter_gaps), 0.01)
+    return even and len(letter_gaps) >= LETTER_SPACING_MIN_RUN - 1
+
+
+def _join_letter_spaced(run: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    gaps = sorted(_gap(a, b) for a, b in zip(run, run[1:], strict=False))
+    median = gaps[len(gaps) // 2]
+    words = [run[0]]
+    for prev, word in zip(run, run[1:], strict=False):
+        if _gap(prev, word) >= LETTER_SPACING_WORD_GAP * median and _gap(prev, word) > median:
+            words.append(word)
+        else:
+            words[-1] = _join(words[-1], word)
+    return words
 
 
 def _run_direction(char: Dict[str, Any]) -> Optional[str]:
@@ -386,18 +604,22 @@ def _vertical_word(
     }
 
 
-def _finish_word(word: Dict[str, Any]) -> Dict[str, Any]:
-    """Keep what the engine reads of a word, in place: majority font, `inverted`, the text.
+def _finish_word(word: Dict[str, Any], doubled: AbstractSet[int] = frozenset()) -> Dict[str, Any]:
+    """Keep what the engine reads of a word, in place: majority font, `inverted`,
+    `overprinted`, the text.
 
     A word set in two fonts takes the font most of its characters carry ("Jičín" with its `č`
     in a second subset is in the first font, and bold only if most of it is). Its size stays
-    pdfplumber's, the first character's. The characters themselves are dropped.
+    pdfplumber's, the first character's. It is `overprinted` when more than half of its
+    characters are in `doubled` (`_overprints`' kept copies): fake bold or a shadow, read as
+    bold. The characters themselves are dropped.
     """
     chars = word.pop("chars", None) or []
     fonts = Counter(str(char.get("fontname") or "") for char in chars)
     if fonts:
         word["fontname"] = fonts.most_common(1)[0][0]
     word["inverted"] = any(is_inverted(char.get("matrix")) for char in chars)
+    word["overprinted"] = 2 * sum(1 for char in chars if id(char) in doubled) > len(chars)
     word["text"] = unmapped_to_replacement(str(word.get("text", "")))
     return word
 
@@ -500,12 +722,18 @@ def _reading_order(units: List[_Unit], gutters: List[Tuple[float, float]]) -> Li
     return ordered
 
 
+def _bold_word(word: Dict[str, Any]) -> bool:
+    """A word set in a bold face, or painted over itself as fake bold (`overprinted`, #5)."""
+    return bool(word.get("overprinted")) or font_flags(str(word.get("fontname", "")))[0]
+
+
 def _line_from_words(words: List[Dict[str, Any]], page_label: str) -> DigitalLine:
     sizes = Counter(round(float(w.get("size") or 0.0), 1) for w in words)
     fontname = str(words[0].get("fontname", ""))
-    bold, italic = font_flags(fontname)
+    italic = font_flags(fontname)[1]
+    bold = _bold_word(words[0])
     chars = sum(len(w["text"]) for w in words)
-    bold_chars = sum(len(w["text"]) for w in words if font_flags(str(w.get("fontname", "")))[0])
+    bold_chars = sum(len(w["text"]) for w in words if _bold_word(w))
     return DigitalLine(
         page=page_label,
         line=0,
@@ -664,37 +892,162 @@ def _extract_tables(
     return units, remaining
 
 
+def _unruled_tables(
+    segments: List[_Unit], label: str, counter: List[int]
+) -> Tuple[List[_Unit], List[_Unit]]:
+    """Unruled tables among a page's text segments (`UNRULED_*`, #5), as table units of the shape
+    `_extract_tables` gives a ruled one: a `DigitalTable` grid and one line per cell, grouped
+    `tbl{n}-r{r}c{c}`, each cell's box the segment's. Returns the table units and the segments left."""
+    if not segments:
+        return [], segments
+    rows: List[List[_Unit]] = []
+    for seg in sorted(segments, key=lambda u: (u.top, u.x0)):
+        if rows:
+            first = rows[-1][0]
+            height = max(first.bottom - first.top, 1.0)
+            if abs((seg.top + seg.bottom) / 2 - (first.top + first.bottom) / 2) <= 0.5 * height:
+                rows[-1].append(seg)
+                continue
+        rows.append([seg])
+    for row in rows:
+        row.sort(key=lambda u: u.x0)
+
+    units: List[_Unit] = []
+    taken: set = set()
+    i = 0
+    while i < len(rows):
+        j = i
+        while j + 1 < len(rows) and _row_continues(rows[j], rows[j + 1]):
+            j += 1
+        block = rows[i : j + 1]
+        if _is_unruled_table(block):
+            units.append(_table_unit(block, label, counter))
+            taken.update(id(seg) for row in block for seg in row)
+            i = j + 1
+        else:
+            i += 1
+    return units, [seg for seg in segments if id(seg) not in taken]
+
+
+def _em(segs: Sequence[_Unit]) -> float:
+    sizes = sorted(float(w.get("size") or 0.0) for seg in segs for w in seg.words) or [10.0]
+    return sizes[len(sizes) // 2] or 10.0
+
+
+def _row_continues(above: List[_Unit], below: List[_Unit]) -> bool:
+    """Whether `below` is the next row of a table whose last row is `above`."""
+    if len(above) < 2 or len(above) != len(below):
+        return False
+    tol = UNRULED_ALIGN_EM * _em(above + below)
+    height = max(max(u.bottom - u.top for u in above), 1.0)
+    if min(u.top for u in below) - max(u.bottom for u in above) > UNRULED_MAX_ROW_GAP * height:
+        return False
+    return all(
+        abs(a.x0 - b.x0) <= tol or abs(a.x1 - b.x1) <= tol
+        for a, b in zip(above, below, strict=True)
+    )
+
+
+_NUMERIC_CELL = re.compile(r"^[\d\s.,:;/%+\-–×x()]+$")
+
+
+def _is_unruled_table(block: List[List[_Unit]]) -> bool:
+    if len(block) < UNRULED_MIN_ROWS or len(block[0]) < UNRULED_MIN_COLS:
+        return False
+    cells = [seg.text.strip() for row in block for seg in row]
+    if any(len(cell) > UNRULED_MAX_CELL for cell in cells):
+        return False
+    words = sum(len(cell.split()) for cell in cells) / len(cells)
+    numeric = sum(1 for cell in cells if _NUMERIC_CELL.match(cell)) / len(cells)
+    return words <= UNRULED_MAX_WORDS or numeric >= UNRULED_NUMERIC_SHARE
+
+
+def _table_unit(block: List[List[_Unit]], label: str, counter: List[int]) -> _Unit:
+    number = counter[0]
+    counter[0] += 1
+    group = f"{TABLE_GROUP_PREFIX}{number}"
+    grid = DigitalTable(
+        table_id=f"t{number}", page=label, n_rows=len(block), n_cols=len(block[0]), group_id=group
+    )
+    lines: List[DigitalLine] = []
+    for r, row in enumerate(block):
+        for c, seg in enumerate(row):
+            gid = f"{group}-r{r}c{c}"
+            grid.cells.append(
+                {
+                    "row": r,
+                    "col": c,
+                    "is_header": r == 0,
+                    "group_id": gid,
+                    "bbox": [round(v, 3) for v in (seg.x0, seg.top, seg.x1, seg.bottom)],
+                }
+            )
+            line = _line_from_words(seg.words, label)
+            line.group_id = gid
+            lines.append(line)
+    segs = [seg for row in block for seg in row]
+    return _Unit(
+        x0=min(u.x0 for u in segs),
+        top=min(u.top for u in segs),
+        x1=max(u.x1 for u in segs),
+        bottom=max(u.bottom for u in segs),
+        table=(grid, lines),
+    )
+
+
 # ── the page census (pypdfium2) ───────────────────────────────────────────────
 
 
-def _census(path: str, n_pages: int) -> Tuple[List[str], List[Tuple[int, int]]]:
-    """Page labels and (text objects, invisible text objects) per page.
+def _census(
+    path: str, n_pages: int
+) -> Tuple[List[str], List[Tuple[int, int]], List[Optional[str]]]:
+    """Page labels, (text objects, invisible text objects) per page, and per page why its census
+    could not be taken (None when it was).
 
     pypdfium2 because pdfplumber (pdfminer) exposes neither the /PageLabels tree nor the
     text render mode. Ported from atrium-alto-postprocess `text_formats.read_pdf` (#31) so
-    the two tools classify a page the same way. Degrades to physical numbers and "no
-    invisible text" rather than failing: the census refines the record, the text does not
-    depend on it.
+    the two tools classify a page the same way.
+
+    The census decides whether a page's text layer is a prior OCR run, so it fails closed (D13,
+    atrium-project#84). It used to degrade to "no invisible text", which made every page with words
+    `digital`: a page under an earlier OCR layer then passed as born-digital text and never reached
+    the ATR. Now:
+
+    * without pypdfium2 the conversion stops (`missing_dependency`: exit 2, 501), as without
+      pdfplumber; it is part of the converter stack (`requirements_digital.txt`);
+    * a PDF pypdfium2 cannot open, or whose page count differs from pdfplumber's, is refused
+      (`corrupt` or `encrypted`: exit 4, 422);
+    * a page whose census cannot be taken keeps its text and goes to the ATR (`extract_pdf` makes
+      it `none`, and `digital_to_json` names the census in its reason), as a page the
+      furniture-only check cannot measure does.
+
+    A page label that cannot be read keeps the page's physical number: a label is not content.
     """
     labels = [str(i + 1) for i in range(n_pages)]
-    counts = [(0, 0)] * n_pages
     try:
-        import pypdfium2 as pdfium  # noqa: PLC0415  (optional dependency, imported on use)
+        import pypdfium2 as pdfium  # noqa: PLC0415  (imported on use, as pdfplumber is)
         import pypdfium2.raw as pdfium_c  # noqa: PLC0415
-    except ImportError:
-        return labels, counts
+    except ImportError as exc:
+        raise missing_dependency("pypdfium2", "pypdfium2") from exc
     try:
         pdf = pdfium.PdfDocument(path)
-    except Exception:
-        return labels, counts
+    except Exception as exc:
+        raise _open_error(exc) from exc
+    counts: List[Tuple[int, int]] = []
+    errors: List[Optional[str]] = []
     try:
-        counts = []
-        for i in range(min(n_pages, len(pdf))):
+        if len(pdf) != n_pages:
+            raise DigitalInputError(
+                "corrupt",
+                f"PDF could not be read: pypdfium2 reads {len(pdf)} page(s) and pdfplumber {n_pages}",
+            )
+        for i in range(n_pages):
             try:
                 labels[i] = pdf.get_page_label(i) or labels[i]
             except Exception:
                 pass
             n_text = n_invisible = 0
+            error = None
             page = None
             try:
                 page = pdf[i]
@@ -703,16 +1056,17 @@ def _census(path: str, n_pages: int) -> Tuple[List[str], List[Tuple[int, int]]]:
                     mode = pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw)
                     if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
                         n_invisible += 1
-            except Exception:  # one unreadable page degrades to "no census", not a failed PDF
+            except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
                 n_text = n_invisible = 0
+                error = f"{type(exc).__name__}: {exc}"
             finally:
                 if page is not None:
                     page.close()
             counts.append((n_text, n_invisible))
-        counts += [(0, 0)] * (n_pages - len(counts))
+            errors.append(error)
     finally:
         pdf.close()
-    return labels, counts
+    return labels, counts, errors
 
 
 # ── document-level passes ────────────────────────────────────────────────────
@@ -889,7 +1243,10 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
     reason that says so (`digital_to_json._reason_furniture_only`). Its furniture lines stay.
 
     Coverage is measured only for such pages (`api_util/pdf_coverage.py`, the measurement
-    `tools/samples_report.py` reports for every page). Without pypdfium2 nothing changes.
+    `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
+    pypdfium2, a PDF or a page pypdfium2 cannot read) is `none` too, the failure in
+    `image_coverage_error` for its reason (D13): it used to keep `digital`, and a scan under its
+    page number never reached the ATR.
     """
     candidates = [
         page
@@ -904,18 +1261,22 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
         import pypdfium2 as pdfium  # noqa: PLC0415  (optional dependency, imported on use)
 
         pdf = pdfium.PdfDocument(path)
-    except Exception:
+    except Exception as exc:
+        for page in candidates:
+            _coverage_unmeasured(page, f"{type(exc).__name__}: {exc}")
         return
     threshold = furniture_only_image_coverage()
     try:
         for page in candidates:
             if not 1 <= page.page_index <= len(pdf):
+                _coverage_unmeasured(page, f"pypdfium2 reads {len(pdf)} page(s)")
                 continue
             handle = None
             try:
                 handle = pdf[page.page_index - 1]
                 _, coverage = image_coverage(handle)
-            except Exception:  # one unreadable page keeps its verdict, not a failed PDF
+            except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
+                _coverage_unmeasured(page, f"{type(exc).__name__}: {exc}")
                 continue
             finally:
                 if handle is not None:
@@ -925,6 +1286,13 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
                 page.text_layer = TEXT_LAYER_NONE
     finally:
         pdf.close()
+
+
+def _coverage_unmeasured(page: DigitalPage, error: str) -> None:
+    """A page whose only text is furniture and whose image coverage could not be measured: `none`
+    (D13), and why (`digital_to_json._reason_furniture_only` names the failed check)."""
+    page.text_layer = TEXT_LAYER_NONE
+    page.image_coverage_error = error
 
 
 def _band(unit: _Unit, height: float) -> Optional[str]:
@@ -1067,12 +1435,13 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
 
     staged: List[Tuple[DigitalPage, List[_Unit]]] = []
     table_counter = [0]
+    overprinted = [0]
     with pdf:
         try:
             n_pages = len(pdf.pages)
         except Exception as exc:
             raise _open_error(exc) from exc
-        labels, counts = _census(path, n_pages)
+        labels, counts, census_errors = _census(path, n_pages)
         if any(n for n, _ in counts):
             document.use("pypdfium2")
         for index, page in enumerate(pdf.pages):
@@ -1090,7 +1459,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             current.user_unit = _user_unit(page)
             current.text_objects, current.invisible_text_objects = counts[index]
             try:
-                words = _extract_words(page)
+                words = _extract_words(page, overprinted)
                 current.images = len(page.images)
                 current.image_boxes = [
                     [round(float(im[k]), 2) for k in ("x0", "top", "x1", "bottom")]
@@ -1118,14 +1487,21 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 page.close()
                 continue
             n_text, n_invisible = counts[index]
-            if n_text and n_invisible / n_text >= OCR_LAYER_MIN_RATIO:
+            if census_errors[index]:
+                # Whether this text layer is a prior OCR run is unknown: the page goes to the ATR
+                # with its words kept (D13), its reason naming the census (`digital_to_json`).
+                current.text_layer = TEXT_LAYER_NONE
+                current.census_error = census_errors[index]
+            elif n_text and n_invisible / n_text >= OCR_LAYER_MIN_RATIO:
                 current.text_layer = TEXT_LAYER_OCR
             else:
                 current.text_layer = TEXT_LAYER_DIGITAL
 
             table_units, words = _extract_tables(page, words, label, table_counter)
             flat = [w for w in words if not w.get("vertical")]
-            units = table_units + [seg for line in _cluster_lines(flat) for seg in _segments(line)]
+            segments = [seg for line in _cluster_lines(flat) for seg in _segments(line)]
+            unruled, segments = _unruled_tables(segments, label, table_counter)
+            units = table_units + unruled + segments
             # A vertical run is a line of its own: clustered by `top` it would join whatever
             # horizontal line its first character happens to sit beside.
             units += [
@@ -1143,6 +1519,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             # pdfplumber keeps a page's layout and character dicts until the page is closed, and
             # the words no longer point at them: a 500-page report no longer holds every page.
             page.close()
+    document.overprinted_glyphs = overprinted[0]
 
     _mark_furniture(staged)
     _mark_furniture_only(path, staged)

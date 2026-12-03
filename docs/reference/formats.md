@@ -42,8 +42,9 @@ Each type takes one of two workflows:
   * PPTX, ODP, EPUB, Markdown, JSON Lines, HTML, XML (ALTO, PAGE, hOCR among them), compressed files and any other
     type: `unsupported`, HTTP 415, which lists the accepted types;
   * an encrypted file: `encrypted`;
-  * a broken one: `corrupt`. This includes a CSV with a quoting error, a JSON that is not one document, and a
-    reading the shared reader would only make by skipping content;
+  * a broken one: `corrupt`. This includes a CSV with a quoting error, a JSON that is not one document, a DOCX
+    table whose rows or cells cannot be read, a PDF that pypdfium2 cannot open or whose pages pypdfium2 and
+    pdfplumber count differently, and a reading the shared reader would only make by skipping content;
   * a ZIP bomb: `zip_limits_exceeded`.
 * **Office documents: native text on rendered pages** (`office_render.py`, `render_place.py`).
   * The text is the native reader's. It reads the document as written: headings, notes, tables, tracked changes
@@ -52,7 +53,8 @@ Each type takes one of two workflows:
     paragraph as linear text (`x^2`, `a/b`, `√x`); a SmartArt diagram's node text and a chart's titles, axis
     titles, series names and text categories follow their anchor paragraph, as a text box does. A chart's numbers
     are not read: the rendering draws them. Comments stay out, as in the rendering. An embedded OLE object (an
-    Equation 3.0 formula, a pasted workbook) has no text in the XML; it counts among the page's graphics.
+    Equation 3.0 formula, a pasted workbook) has no text in the XML; it counts among the page's graphics. A table
+    in a header, footer or note gives its cells' text as lines of that region, without a table block.
   * The pages are LibreOffice's rendering of the document, read by the light PDF engine. The rendering is made from
     a copy with the tracked changes accepted (DOCX and ODT; a DOC from its converted DOCX), because LibreOffice
     draws deletions.
@@ -126,6 +128,10 @@ Each type takes one of two workflows:
   * A spreadsheet's conversion sets the profile's locale (cs-CZ, above); a rendering sets none.
   * Without LibreOffice an office document, an XLSX or an XLS fails with `dependency_missing` (HTTP 501, CLI exit
     2). PDF, ODS and the text-only inputs still work.
+* **The OCR-layer census of a PDF** (pypdfium2) decides whether a page's text layer is a prior OCR run. It fails
+  closed: without pypdfium2 a PDF fails with `dependency_missing` (HTTP 501, CLI exit 2), and a page whose census
+  cannot be taken keeps its words and goes to the ATR (`none`, `needsAtr`, its reason naming the census). Until
+  v2.0.2-beta such a page passed as born-digital text.
 
 ## What the docproc holds
 
@@ -151,9 +157,15 @@ Each type takes one of two workflows:
   * `--engine docling` is opt-in and PDF only (`requirements_digital_docling.txt`). Docling's layout
     and table models decide reading order, headings, furniture, footnotes and tables on complex
     pages, and the light engine's lines keep their exact geometry.
-  * Docling needs its model weights: `docling-tools models download layout tableformer -o DIR` and
+  * Docling needs torch and its model weights: `docling-tools models download layout tableformer -o DIR` and
     `DOCLING_ARTIFACTS_PATH=DIR`. The Docker target `digital-docling` does this at build time; it is
-    built locally, never published. OCR stays off in both engines.
+    built locally, never published. It runs on a CPU (install torch's CPU wheels first, as
+    `requirements_digital_docling.txt` says) and a GPU is optional. OCR stays off in both engines.
+* **Coordinates.** A PDF's boxes are on the displayed page: the origin is the top-left corner of the CropBox, after
+  /Rotate, in 1/72 inch × UserUnit, and `userUnit` is written when it is not 1. They are checked against pdfium's
+  rendering of rotated, cropped and offset pages. The Docling engine lays its structure over the same lines; text
+  it reads that no line holds keeps Docling's own box, which is not checked on a page whose CropBox or MediaBox
+  is offset.
 * **Output gate.** A docproc is never written if it fails any of these:
   * the proposal schema (`schemas/docproc/document.atrium-proposal.schema.json`);
   * the seed digest check.
