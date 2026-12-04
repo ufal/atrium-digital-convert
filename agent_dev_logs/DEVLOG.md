@@ -1895,3 +1895,15 @@ Documentation only; no code, test or configuration change.
   `docker.yml` and `docker-compose.yaml`; the vendored `atrium_limits.py`; the CONTRIBUTING `v2.0.2-beta` row.
 * **Tests:** `test_an_xlsx_runs_paradata_name_the_locale_it_was_read_in` (#9; runs LibreOffice). 1115 passed.
 * **Not pushed.**
+
+## 2026-12-04 — v2.0.2-beta prepared
+
+* **Asked (the user, 12-04):** release notes for the tools ready to tag, and the version bump.
+* **Merged before it:** #24 and #26 (the `v2-beta-d13` round and the audit round).
+* **Changed:** `CITATION.cff` (`2.0.2-beta`, 2026-12-04), `para_config.txt`, `service/openapi.json`
+  re-exported (the version only). The CONTRIBUTING `v2.0.2-beta` row: the audit round's text had gone into the
+  Status column; it now follows the d13 text in Highlights, and Status is empty, as for a released row.
+* **Samples:** `data_samples/reports/` made again (`/reformat`, `/describe`); only their run data differ. The light
+  docprocs made again are byte-identical, so they stay.
+* **Checks:** `check_version.py --tag v2.0.2-beta --require-tag` passes; the fast suite passes.
+* **Not pushed.**
