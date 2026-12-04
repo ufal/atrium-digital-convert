@@ -1,7 +1,7 @@
 # docker-compose.yaml — atrium-digital-convert, the born-digital stage.
 #
 # Profiles:
-#   api              the production service (POST /reformat, POST /describe), image -api
+#   api              the production service (POST /reformat; POST /describe is parked), image -api
 #   digital          the converter CLI, image -digital:
 #                      docker compose --profile digital run --rm digital-convert-digital \
 #                        /data/report.pdf --docproc-out /data/report.docproc.json

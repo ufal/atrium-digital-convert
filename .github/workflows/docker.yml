@@ -30,7 +30,7 @@ jobs:
       contents: read
       packages: write
       security-events: write
-    uses: ufal/atrium-project/.github/workflows/docker-tool.reusable.yml@8d0742d757ac89c21305bf1e401f19afff7134b3  # v1
+    uses: ufal/atrium-project/.github/workflows/docker-tool.reusable.yml@0931188b5f526e12132b51af048a150194f47ad3  # v1
     secrets:
       # Explicit instead of `secrets: inherit` — the reusable declares and
       # needs only this one (#18). inherit handed it every repo secret.
@@ -60,7 +60,8 @@ jobs:
       # standalone. `digital-docling` is a local, opt-in build (a torch image of several GB).
       #   digital — the converter CLI (api_util/digital_to_json.py): published, never pinned;
       #             the hub's e2e-digital-smoke.yml runs it.
-      #   api     — THE production image (atrium-project#72): POST /reformat, POST /describe.
+      #   api     — THE production image (atrium-project#72): POST /reformat (POST /describe is
+      #             parked during the pilot; the pipeline routes by its own step).
       build-targets: '["digital", "api"]'
       # The test job fails when more than 23 tests skip: the pull-request run's count on 2026-12-01
       # (the reasons are in its summary). Lower it when a skip goes; never raise it to pass a run.

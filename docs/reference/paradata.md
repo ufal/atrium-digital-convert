@@ -22,6 +22,10 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   smallest picture counted (`graphic_min_side_pt`: 24) and, when a DOCX drawing could not be boxed on the
   rendering, how many (`figures_without_box`); for an office document, the pinned LibreOffice export options
   (`render`); for an XLSX or XLS, the locale LibreOffice displayed its cells in (`spreadsheet_locale`: `cs-CZ`).
+  For the visual workflow, the rule that reads a glyph painted twice or more once (`overprint`:
+  `min_overlap` 0.5 of the narrower box, `size_ratio` 1.15) and, when it left copies out, how many
+  (`overprinted_glyphs`; issue #5). When a page without text was found blank (routed `empty`), the render that
+  decided it (`blank_page`: `render_dpi`, `ink_level`; D29).
 * **Limits**: the splits the output rests on: `max_line_chars` when lines of a textual input were wrapped.
 * **A failed conversion** writes no docproc, and its paradata say `action_status: failed` with the error. On the
   command line a failure after the docproc is written (the rendered PDF, the Markdown) leaves the docproc on disk.
