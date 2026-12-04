@@ -154,8 +154,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   columns of short lines), footnotes are not marked, and Docling's own table cells keep doubled letters. Unruled
   tables of three or more columns, letter-spaced captions and doubled letters are repaired
   ([the AMČR samples](docs/evaluation/amcr-samples.md)).
-- **Office documents, XLSX and XLS need LibreOffice.** The images carry it. Without it a DOCX, DOC, ODT, RTF, XLSX or
-  XLS fails with `dependency_missing`, so use the image ([errors](service/README.md#errors)).
+- **Office documents, XLSX and XLS need LibreOffice; a PDF needs pypdfium2.** The images carry both. Without them a
+  DOCX, DOC, ODT, RTF, XLSX or XLS, or a PDF, fails with `dependency_missing`, so use the image
+  ([errors](service/README.md#errors)).
 - **A sheet displays in cs-CZ.** An XLSX does not say how its numbers and default dates read, so LibreOffice shows
   it as a Czech sheet does (decimal comma, `15.3.2021`, `PRAVDA`), and the paradata name the locale
   (`spreadsheet_locale`).

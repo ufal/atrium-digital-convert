@@ -68,7 +68,8 @@ python3 api_util/digital_to_json.py report.pdf  --out-dir out/ --markdown
 
 * `0`: the docproc was written (and the views asked for).
 * `2` (from argparse): an unknown option or option value.
-* `2`: a dependency is missing (a reader, Docling's models, LibreOffice for an office document or an XLS), with advice.
+* `2`: a dependency is missing (a reader, Docling's models, LibreOffice for an office document or an XLS, pypdfium2 for
+  a PDF), with advice.
 * `3`: an input this converter does not take. That means an unsupported type (an image among them), an old
   binary Office type it cannot convert, or a seed whose `source.sha512` does not match. It also means a
   `--document-json` seed that cannot be opened (`invalid_record`: not UTF-8 JSON, not an object, a newer

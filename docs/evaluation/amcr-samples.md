@@ -36,22 +36,26 @@ the following about the collection, and the converter handles each point as stat
     pages counts.
 * **Glyphs without a Unicode mapping.** A font without /ToUnicode gives pdfminer no character. Each such glyph
   is now U+FFFD (it was the text `(cid:N)`). A line over 15 % of them is `Garbage` and its page `garbled` (18
-  pages). One report loses every ř, ě, č and ů this way on the rest of its pages. `/describe` sends a page to
-  OCR when at least `ROUTE_DAMAGED_WORD_SHARE` (5 %) of the words of its body text are damaged (29 pages, a
-  median of 19 % of their words). Docling recovers none of them. The record flags these pages itself
-  (`needs_ocr`, `garbled`, the damaged words in the reason), so a step that reads only the record hands them to
-  OCR. `/describe` routes them to `ocr`.
+  pages). One report loses every ř, ě, č and ů this way on the rest of its pages. In the 1.x runs `/describe`
+  sent a page to OCR when at least `ROUTE_DAMAGED_WORD_SHARE` (5 %) of the words of its body text were damaged
+  (29 pages, a median of 19 % of their words), and the record flagged such pages itself. Docling recovers none
+  of them. Since v2 (#9, point 3) a page whose words only lose letters is not sent to the ATR: its lines carry
+  the decode flag `decode:garbled` in docproc, and ocr-postprocess scores them like any other line. The setting
+  is gone; a `garbled` page that does not decode at all still goes to the ATR.
 * **A page number over a scan.** A scanned page that Acrobat numbered has a text layer: the number. The page is
   `none` when its only text is furniture and its images cover at least `FURNITURE_ONLY_IMAGE_COVERAGE` of it (2
   pages: a drawing and a photograph). 36 pages of another report carry a running header over figures covering
   58–64 % of them, and stay `digital`. page-classification calls 30 of them photographs or drawings, and 6
   excavation plans with a legend (`DRAW_L`). The labels of those plans ("Objekt 22") and their title block are
-  part of the image. `/describe` asks about such pages and sends a type that carries text to OCR, so these 6
-  are re-acquired.
+  part of the image. In the 1.x runs `/describe` asked about such pages and sent a type that carries text to OCR,
+  so these 6 were re-acquired. `/describe` is parked in v2; page-classification reads the forced pages and the
+  pages with `figure` blocks instead (atrium-project#84 decision 4).
 * **The quality model and born-digital text.** ocr-postprocess's line-quality model judges running text. On
   born-digital pages its `Trash` lines are table cells, codes, coordinates, photo IDs and table-of-contents
   leaders, whose text is exact. Counted over every line, `ROUTE_TRASH_SHARE` sent 612 of the 1,981 `digital`
-  pages to OCR. The converter now counts prose lines only, and that moves none of them.
+  pages to OCR in the 1.x runs; counting prose lines only moved none of them. Since v2.0.0-beta no quality
+  verdict routes a page, and the setting is gone: the line categories are ocr-postprocess's (atrium-project#84,
+  D18).
 * **Section titles in bold at the body size** were body text (one report had 19 headings where Docling finds
   192). A bold body-size line that reads as a title is now a heading, one level below the size-based ones. The
   conditions are 2–100 characters, no trailing comma, semicolon or hyphen, not a list item, at most two bold

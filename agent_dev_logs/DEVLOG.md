@@ -1885,3 +1885,13 @@ Documentation only; no code, test or configuration change.
   own open. The four new tests fail on v2.0.1-beta.
 * **Docs:** `docs/reference/formats.md`, `service/README.md` (501); the CONTRIBUTING row for the next release.
 * **Not pushed.**
+
+## 2026-12-04 — #5, #9; atrium-project#84: docs follow v2; the locale tested
+
+* **Asked (the user, 12-03):** close what the audit of the open issues found (atrium-project#67 as the umbrella).
+* **Changed:** `docs/evaluation/amcr-samples.md` (the 1.x runs' `/describe`, `ROUTE_DAMAGED_WORD_SHARE` and
+  `ROUTE_TRASH_SHARE` as past, and what v2 does); `docs/reference/paradata.md` (`overprint`, `overprinted_glyphs`,
+  `blank_page`); `docs/usage.md` and README (pypdfium2 beside LibreOffice); `/describe` marked parked in
+  `docker.yml` and `docker-compose.yaml`; the vendored `atrium_limits.py`; the CONTRIBUTING `v2.0.2-beta` row.
+* **Tests:** `test_an_xlsx_runs_paradata_name_the_locale_it_was_read_in` (#9; runs LibreOffice). 1115 passed.
+* **Not pushed.**

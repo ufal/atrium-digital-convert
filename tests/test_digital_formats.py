@@ -295,6 +295,19 @@ def test_a_real_xlsx_keeps_every_cell_as_cs_cz_displays_it(tmp_path):
     assert document.conversion["locale"] == "cs-CZ" and document.kind == "xlsx"
 
 
+@needs_libreoffice
+def test_an_xlsx_runs_paradata_name_the_locale_it_was_read_in(tmp_path):
+    """#9 (K4TEL, 2026-11-19): "the paradata name the locale" a sheet's numbers and dates were
+    displayed in, since the same XLSX reads differently under another locale."""
+    path = tmp_path / "sample.xlsx"
+    path.write_bytes(make_fixtures.sample_xlsx())
+    d2j.convert(str(path), out_dir=str(tmp_path / "out"), paradata_dir=str(tmp_path / "para"))
+    [paradata] = list((tmp_path / "para").glob("*_digital-convert.json"))
+    record = json.loads(paradata.read_text(encoding="utf-8"))
+    assert record["action_status"] == "completed"
+    assert record["parameters"]["spreadsheet_locale"] == "cs-CZ"
+
+
 # ── legacy DOC/XLS through LibreOffice ──────────────────────────────────────────────────────
 
 
