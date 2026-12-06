@@ -1,5 +1,6 @@
 # Strategy — [atrium-project#84](https://github.com/ufal/atrium-project/issues/84) (doc-schema-v2): digital-convert's part
 
+> _**Refreshed 2026-12-06 (evening)**: from 2.1.0-beta the engine is light only; Docling, named below, is on `research`._
 > _**Refreshed 2026-11-30** (Status — 11-30: the paradata file names, for v2.0.1-beta)._
 >
 > _**Refreshed 2026-11-29**: Status — 11-29 (the command line aligned with the service once more, #19; the skill branch, #20; in review)._

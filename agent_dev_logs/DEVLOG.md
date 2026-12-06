@@ -11,8 +11,10 @@
 > 11-03) · **Starting set of the pilot phase: v1.4.4-beta** (`fac54b1`, 2026-11-04; immutable, with `images.json`; atrium-project#77);
 > **v1.4.5-beta** (11-06, the Galaxy entry point) · **v1.4.7-beta** (11-08, atrium-project#10's fixes) · **v2.0.0-beta** (2026-11-28, `27f94a5`: record 2.0,
 > docproc, atrium-project#84's decisions; immutable, with `images.json`); v1.4.3-beta and v1.4.6-beta were
-> tagged, not released. `test` = `main` = the tag. Hub workflows pinned to `ff0a8ea` (`v1`). Latest entry:
-> 2026-11-29 (#8: the DM command line re-based on record 2.0, not pushed)._
+> tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
+> research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
+> experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
+> Latest entry: 2026-12-06 (before 2.1.0-beta: the resurrected test removed, the moved parts named; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -1938,4 +1940,22 @@ Documentation only; no code, test or configuration change.
 * **CI:** `max-skips` 23 → 18: the decision-model, document-type and Tesseract tests that skipped are gone.
 * **Branch:** `research` is cut from `test` before this pull request merges; afterwards it takes fixes from `test`
   file by file, never by merge or rebase.
+* **Not pushed.**
+
+## 2026-12-06 — before 2.1.0-beta: a resurrected test removed, the moved parts named with their links
+
+* **Asked (the user, 12-06):** review `test`, `main` and `research` and close the gaps before 2.1.0-beta; `research`
+  never tracks `test` and takes the files `test` updated by name at each tag release.
+* **Found:** `test` = `main` = `ed89a87`, a merge of an older, unrelated history (`7d3aa7b`, root `904923f`) into
+  `test` and `main`, pushed without a pull request. Its only change to the tree brings back
+  `test_a_strict_run_accepts_an_amcr_seed_and_stamps_the_run`, which #10 (record 2.0) removed and which fails:
+  `convert()` has no `strict`. `research` (`e2953a4`) is synced from `6dcca4c` and lost no file.
+* **Fixed:** the test is removed again; `tests/test_digital_to_json.py` equals `6dcca4c`'s. Merging this pull request
+  gives `test` a checked commit for the tag. The extra history stays: nothing is force-pushed.
+* **Docs:** the README's "On the `research` branch" section names every moved part with a link;
+  `data_samples/README.md` names the Docling docprocs; the `v2.1.0-beta` row links the branch; CONTRIBUTING's research
+  section says how it is synced.
+* **Logs:** Status lines in plans and digests 5, 8 and 9; a note in `doc-schema-v2.plan.md` (the engine is light only).
+* **The sync at each tag:** the pull request carries this repository's script, rehearsed with this branch standing in
+  for `v2.1.0-beta`.
 * **Not pushed.**
