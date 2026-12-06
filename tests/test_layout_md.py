@@ -2,9 +2,9 @@
 tests/test_layout_md.py
 =======================
 Tests for api_util/layout_md.py — the dependency-free visual-layout cue
-vocabulary shared by docx_to_md.py and pdf_to_md.py. These assert the *exact*
-string forms from issue #10's taxonomy so both converters stay in lock-step
-with the documented schema. No heavy deps, so this module always runs.
+vocabulary of the Markdown renderers. These assert the *exact* string forms from
+issue #10's taxonomy so every renderer stays in lock-step with the documented
+schema. No heavy deps, so this module always runs.
 """
 
 from api_util import layout_md as L

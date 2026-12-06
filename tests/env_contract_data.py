@@ -9,12 +9,7 @@ what another does. See the canonical test's module docstring for the full ration
 from __future__ import annotations
 
 # Read by shipped code but deliberately absent from .env.example, each with a reason.
-NOT_PUBLISHED: dict[str, str] = {
-    "DOCLING_ARTIFACTS_PATH": "read only by api_util/digital_docling.py (`--engine docling`), set by the Dockerfile's digital-docling stage; the api image carries no Docling",
-    "DECISION_*": "defaults of the offline decision-model CLI (decision_client.py, vendored from page-classification; "
-    "tools/decide_documents.py; #8): DECISION_MODEL_URL, DECISION_MODEL_NAME, DECISION_TIMEOUT_S. Not a service "
-    "setting; the server's address stays out of the repository",
-}
+NOT_PUBLISHED: dict[str, str] = {}
 
 # In .env.example but read by no Python in this repo — each with a reason.
 CONSUMED_ELSEWHERE: dict[str, str] = {

@@ -22,17 +22,11 @@ openapi-spec-validator
 # jsonschema above: without them the tests exist but never run, which is not a lighter
 # test suite — it is an untested module wearing a green tick.
 #
-# 17 tests were skipping in CI on their absence, and only three of them are new:
-#   tests/test_pdf_to_md.py       (4)  — pre-existing, skipped since it was written
-#   tests/test_docx_to_md.py     (10)  — likewise; the module sat at 15% coverage
-#   tests/test_digital_to_json.py (3)  — Layer A of the digital-convert converter
-# With these two installed all 17 run and pass, and the three modules go
-# 41% -> 77% (pdf_to_md), 15% -> 74% (docx_to_md), 77% -> 94% (digital_to_json).
-#
-# Deliberately NOT docling: no test needs it, and it is the heavy one. These two are
-# small, pure-Python-ish and already the documented docmd/geometry stack. This does not
-# contradict "requirements_digital.txt is outside the base install" — that is about the
-# RUNTIME install; this file defines the test lane, which is where tests must actually run.
+# 17 tests were skipping in CI on their absence (when they were added: three of them in
+# tests/test_digital_to_json.py, Layer A of the converter, and the tests of the older direct
+# converters, now on the `research` branch). This does not contradict "requirements_digital.txt
+# is outside the base install" — that is about the RUNTIME install; this file defines the test
+# lane, which is where tests must actually run.
 pdfplumber
 python-docx
 # The converter's PDF census and page counts, and the shared reader (text_formats.py).

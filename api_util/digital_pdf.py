@@ -798,8 +798,9 @@ def _plausible_table(
     """Whether a ruled grid pdfplumber found is a table and not a layout frame.
 
     The line strategy finds any grid of rules, and designed documents draw them around
-    whole pages and panels: `digital_born/sample.pdf` yields a 7x11 "table" covering 100% of
-    its first page with 19 of 77 cells filled, which would put the page's prose into cells.
+    whole pages and panels: a designed sample (`digital_born/sample.pdf`, on the `research`
+    branch) yields a 7x11 "table" covering 100% of its first page with 19 of 77 cells filled,
+    which would put the page's prose into cells.
     A grid that is (nearly) the page, holds no text, or is mostly empty is left to the
     reading-order pass; its words stay in the flow.
     """
@@ -1243,7 +1244,7 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
     reason that says so (`digital_to_json._reason_furniture_only`). Its furniture lines stay.
 
     Coverage is measured only for such pages (`api_util/pdf_coverage.py`, the measurement
-    `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
+    the `research` branch's `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
     pypdfium2, a PDF or a page pypdfium2 cannot read) is `none` too, the failure in
     `image_coverage_error` for its reason (D13): it used to keep `digital`, and a scan under its
     page number never reached the ATR.

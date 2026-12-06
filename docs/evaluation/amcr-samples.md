@@ -83,7 +83,8 @@ the following about the collection, and the converter handles each point as stat
     service (783 MB for a 282-page report; 560 MB for the 156 MB one);
   * memory follows the text a document holds, not its size. Budget about 1 GB plus the upload limit per
     `MAX_CONCURRENT_JOBS` slot. `MAX_UPLOAD_MB` is 250 by default;
-  * Docling (`--engine docling`, on the GPU) takes 25–341 s and 2.2–7.4 GB per document;
+  * Docling (the opt-in engine of the time, on the GPU; now on the `research` branch) takes 25–341 s and
+    2.2–7.4 GB per document;
   * `/describe` with both stages took up to 276 s: page-classification 135 s on 149 flagged pages, and 202 s on
     all 529 with `classify_pages=all` (since v2.0.0-beta `/describe` calls neither, and the pipeline runs them as
     its own steps).
@@ -93,6 +94,6 @@ the following about the collection, and the converter handles each point as stat
 * **For a model.** The Markdown runs up to about 290k tokens at `full` and 150k at `minimal` for a 400–530-page
   report, so a model stage downstream has to chunk it.
 
-`tools/samples_report.py` measures all of this on a run. It prints a "Text defects" table, the quality model's
+[`tools/samples_report.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/samples_report.py), on the `research` branch, measures all of this on a run. It prints a "Text defects" table, the quality model's
 moves and what it judged (by kind of line), the pages whose only text is furniture, and the limits the run
 suggests.

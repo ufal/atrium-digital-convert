@@ -7,8 +7,9 @@ ocr-postprocess builds the ATRIUM record from it. The version it reports is read
 * **`POST /reformat`** — the production endpoint the AMČR route calls. File (and optionally the
   AMČR seed) in, docproc out; Markdown on request; run `paradata`. **Calls no other service** —
   in the AMČR deployment the pipeline's orchestrator (Temporal) chains the steps.
-* **`POST /describe`** — parked during the AMČR pilot: a per-page assessment of what the converter read; calls
-  no other service either ([parked features](../docs/reference/parked.md)).
+* **`POST /describe`** — parked during the AMČR pilot, deprecated in 2.1.0-beta and removed at the next major
+  version: a per-page assessment of what the converter read; calls no other service either
+  ([parked features](../docs/reference/parked.md)).
 
 Inputs, by content (the extension only names the file), in two workflows: **visual**, PDF and the office
 documents DOCX, DOC, ODT and RTF (native text on the pages of a headless LibreOffice rendering); **textual**, ODS,
@@ -56,7 +57,6 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 | What                                                               | From where                                       | Revision                           | Into          | Without egress                                                                |
 |--------------------------------------------------------------------|--------------------------------------------------|------------------------------------|---------------|-------------------------------------------------------------------------------|
 | LibreOffice and its fonts (office documents, XLSX, XLS)            | in the image                                     | the image's package                | —             | nothing needed; a deployment without it answers 501 for DOCX/DOC/ODT/RTF/XLS  |
-| Docling (optional engine)                                          | a local build only, not the API image            | `requirements_digital_docling.txt` | its own cache | not part of the API image                                                     |
 
 ## Endpoints
 
@@ -66,7 +66,7 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 | GET    | `/health`   | liveness; `?deep=true` checks the readers and the record schema                                            |
 | GET    | `/ready`    | readiness: 503 before start-up checks pass and while draining                                              |
 | POST   | `/reformat` | born-digital file → docproc (+ Markdown on request)                                                        |
-| POST   | `/describe` | parked: born-digital file → docproc + per-page assessment ([parked features](../docs/reference/parked.md)) |
+| POST   | `/describe` | deprecated: born-digital file → docproc + per-page assessment ([parked](../docs/reference/parked.md))      |
 
 ### `POST /reformat` (multipart form)
 
@@ -125,11 +125,12 @@ SmartArt diagram, shape and embedded object, boxed on the rendering from its siz
 pages holding a figure block are the pages page-classification reads (decision 4). A chart drawn as vectors in a PDF
 is not a figure.
 
-### `POST /describe` (parked)
+### `POST /describe` (parked, deprecated)
 
-Parked during the AMČR pilot: not part of the pipeline. The service still answers it: the conversion of `/reformat`,
-then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta). Its fields and
-routes are in [parked features](../docs/reference/parked.md).
+Parked during the AMČR pilot: not part of the pipeline. Deprecated in 2.1.0-beta and removed at the next major
+version; the per-page assessment continues on the `research` branch. The service still answers it: the conversion
+of `/reformat`, then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta).
+Its fields and routes are in [parked features](../docs/reference/parked.md).
 
 ## Errors
 
@@ -209,8 +210,8 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 - A PDF page whose fonts do not map to Unicode for some letters keeps its text layer, the lost letters shown as
   U+FFFD: that is left to ocr-postprocess's scoring, not a reason for the ATR. A layer that does not decode at all
   is `garbled` and goes to the ATR (`needsAtr`).
-- An unruled table of two columns is read by column, footnotes are not marked, and Docling's own table cells keep
-  doubled letters; unruled tables of three or more columns, letter-spaced captions and doubled letters are repaired
+- An unruled table of two columns is read by column and footnotes are not marked; unruled tables of three or more
+  columns, letter-spaced captions and doubled letters are repaired
   ([the AMČR samples](../docs/evaluation/amcr-samples.md)).
 - The upload is held in memory: the default 250 MB accepts most reports, and larger originals need
   `MAX_UPLOAD_MB` raised per deployment; above 250 MB that is not yet tested (see Large documents).

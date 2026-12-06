@@ -1907,3 +1907,35 @@ Documentation only; no code, test or configuration change.
   docprocs made again are byte-identical, so they stay.
 * **Checks:** `check_version.py --tag v2.0.2-beta --require-tag` passes; the fast suite passes.
 * **Not pushed.**
+
+## 2026-12-06 — the research split: Docling, the direct converters and the decision-model tools leave `test`
+
+* **Asked (the user, 12-04):** the default branches carry the production tool only; experimental code and docs
+  live on a `research` branch in every tool repository (motyc on atrium-keyword-extract#2, `7411504181`; the user,
+  `7411736657`). Here: the calls of ATR and other tools, the decision models, the research tools and Docling.
+* **Moved to `research`:**
+  * the ATR/OCR tool calls: `api_util/pdf_to_md.py` (Tesseract, `--ocr`), `api_util/docx_to_md.py`,
+    `requirements_docmd.txt`, `doc_to_visual_md.py --legacy/--ocr`, the smoke lane's Tesseract install, their tests;
+  * the decision models (#8, atrium-project#83): `decision_client.py`, `decisions/`, `tools/decide_documents.py`,
+    `tools/build_document_types.py`, their tests and the parity pin, `DECISION_*`, the `decision_model` row,
+    `parked.md`'s section;
+  * the research tools: `tools/samples_report.py`, `bench_compare.py`, `eval_metrics.py`, `sample_stratify.py`,
+    `docs/evaluation/benchmark.md`, `digital_born/`, their tests;
+  * Docling: `api_util/digital_docling.py`, `requirements_digital_docling.txt`, the `digital-docling` target and
+    compose profile, `--engine` (both command lines), `DOCLING_ARTIFACTS_PATH`, its `para_config.txt` rows, the
+    dependabot entry, `data_samples/docproc/docling/`.
+* **Deprecated, stays:** `POST /describe` (`deprecated: true` in the spec), `--describe`/`--no-text`,
+  `digital_report.py`, `service/describe.py`, `data_samples/reports/describe/`; removed at the next major.
+* **Stays:** `/reformat`, the light engine, the Markdown renderers, `doc_to_visual_md.py` (JSON route only), the
+  flexiconv adapter, `scripts/detail_budget.py`, `tools/docproc_proposal.py`, `docs/evaluation/amcr-samples.md`. The
+  paradata keep `engine: light`.
+* **Shared:** the hub pin `0ba471d`; `atrium_document.schema.json`, `atrium_rocrate.py`, `tests/test_atrium_rocrate.py`
+  re-vendored (atrium-project#104); `service/openapi.json` re-exported (the deprecation; this service returns no
+  record, so the schema does not reach the spec).
+* **Docs:** README, usage, configuration, how-it-works, development, the references (formats, licences, markdown,
+  paradata, parked), the service README, `data_samples/README.md`, `docs/evaluation/amcr-samples.md`, CONTRIBUTING
+  (the `research` row and section; the `v2.1.0-beta` row); plan 8's status.
+* **CI:** `max-skips` 23 → 18: the decision-model, document-type and Tesseract tests that skipped are gone.
+* **Branch:** `research` is cut from `test` before this pull request merges; afterwards it takes fixes from `test`
+  file by file, never by merge or rebase.
+* **Not pushed.**
