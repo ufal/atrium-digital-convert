@@ -1,165 +1,103 @@
-"""tool_limits.py — every limit atrium-llm-enrich has (atrium-project#53, factor III).
+"""tool_limits.py — every limit and setting atrium-digital-convert has (atrium-project#53, factor III).
 
-One declaration, read by the service (``service/api.py``) and by the lightweight clients it
-drives (``openrouter_client.py``, ``ollama_client.py``, ``llm_client_shared.py``), and
-reported by ``GET /info`` (``limits`` and ``limits_meta``). Each limit is an environment
-setting; a malformed value stops the process at startup, naming the variable
-(``atrium_limits.LimitConfigError``). ``.env.example`` and ``service/README.md``'s
-``## Limits`` table list the same set; ``tests/test_limits_contract.py`` checks that they
-agree.
+One declaration, read by the service (``service/api.py``), the converter
+(``api_util/digital_to_json.py`` and its adapters) and the vendored reader
+(``text_formats.py``, which imports ``ODF_REPEAT_CAP`` from here exactly as it does in
+atrium-ocr-postprocess), and reported by ``GET /info`` (``limits`` and
+``limits_meta``). Each one is an environment setting; a malformed value stops the process at
+startup, naming the variable (``atrium_limits.LimitConfigError``). ``.env.example`` and
+``service/README.md``'s ``## Limits`` table list the same set; ``tests/test_limits_contract.py``
+checks that they agree.
 
-**The context window's default depends on the backend** (atrium-project#53, D3): 128000
-for ``openrouter``, 32000 for ``ollama`` — the same default each client's CLI uses
-(:data:`BACKEND_CONTEXT_WINDOW`). The environment wins, then ``CONTEXT_WINDOW`` in the
-config file ``LLM_CONFIG`` names (llm_config.txt), then that default. It is read when this
-module is imported, so a malformed value fails the start instead of being recorded as a
-warm-up failure the service keeps running with.
+What happens over each limit — refused (with the HTTP status), or a policy threshold — is said
+beside it. Two entries are POLICY thresholds rather than size caps
+(``FURNITURE_ONLY_IMAGE_COVERAGE``, ``BOLD_HEADING_MAX_SHARE``): they are declared here all the
+same, because a value a deployment may change and a client must be able to read back is exactly
+what ``/info`` ``limits`` is for. ``ROUTE_DAMAGED_WORD_SHARE`` (#5, 10-22) is gone: words that lose
+letters route nothing since atrium-digital-convert#9. ``STAGE_TIMEOUT_S`` and ``ROUTE_TRASH_SHARE``
+are gone since v2.0.0-beta: ``/describe`` calls no other tool, so it waits for no stage and has no
+quality verdict to route by. ``RENDER_TEXT_COVERAGE`` is gone since v2.0.0-beta too: an office
+page is not judged by how much of its rendering the text covers; it goes to the ATR when it has no
+text of its own and shows a picture (atrium-project#84 decision 3), which no threshold decides.
 
-What happens over each limit — refused (with the HTTP status), or processed in full with a
-``limits_applied`` note (with the effect) — is said beside it.
-
-Standard library only (``atrium_limits`` is the hub's canonical module at the repo root):
-the CLI clients import this too.
+Standard library only (``atrium_limits`` is the hub's canonical module at the repo root): the
+CLI converter imports this too.
 """
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-from typing import Any, Dict, Optional
+from atrium_limits import LimitSet, limit, upload_limit
 
-from atrium_limits import LimitConfigError, LimitSet, limit, upload_limit
+#: §4.5 upload limit, per uploaded part (the file, `document_json`). Over it → 413
+#: ``limit_exceeded``. Born-digital PDFs with embedded images run larger than OCR text: the AMČR
+#: samples of atrium-digital-convert#5 reach 156 MB (250 since 2026-10-22, AMČR's operational
+#: setting; 200 from the #5 run, 50 before). Larger originals (up to about 1.5 GB) are raised per
+#: deployment and are not yet tested for memory, concurrency and timeouts. The upload is held in memory, and a conversion's own peak follows the document's text, not its size: the
+#: server peaked at 783 MB on those 15 reports (a 282-page one; 560 MB for the 156 MB file) once
+#: the light engine stopped holding every page's parse (1.9 GB before). Budget about 1 GB plus
+#: the upload per ``MAX_CONCURRENT_JOBS`` slot.
+MAX_UPLOAD = upload_limit(250)
 
-_REPO_ROOT = Path(__file__).resolve().parent
+#: Pages one document may have. Counted before the text is read (a PDF's page tree; a DOCX,
+#: ODT or spreadsheet after reading). Over it → 422 ``limit_exceeded``: split the document.
+MAX_PAGES = limit("MAX_PAGES", 2000, unit="pages", minimum=1, status=422)
 
-#: The context window each backend's client assumes (its CLI's ``--context-window``
-#: default, and the service's default for ``LLM_CONTEXT_WINDOW``).
-BACKEND_CONTEXT_WINDOW: Dict[str, int] = {"openrouter": 128000, "ollama": 32000}
-#: Tokens reserved for formatting on top of the reply (``LLM_MAX_NEW_TOKENS``) when the
-#: prompt budget is computed. Not a setting: it is the prompt template's own overhead.
-PROMPT_OVERHEAD_TOKENS = 512
+#: Conversions the service runs at once. A request over it → 429 ``busy`` with ``Retry-After``
+#: (the conversion is CPU-bound and runs in a worker thread; queuing it would only move the wait).
+MAX_CONCURRENT_JOBS = limit("MAX_CONCURRENT_JOBS", 2, unit="jobs", minimum=1)
 
-
-def llm_backend() -> str:
-    """The backend ``LLM_BACKEND`` selects (``openrouter`` by default)."""
-    return (os.environ.get("LLM_BACKEND") or "openrouter").strip().lower()
-
-
-#: §4.5 upload limit, per uploaded part (the file, `document_json`) and for the whole
-#: `/extract_keywords_text` body. Over it → 413 ``limit_exceeded``.
-MAX_UPLOAD = upload_limit(10)
-#: The model's context window, in tokens. It sizes the vocabulary prompt (more terms than
-#: fit are left out → standing ``trimmed`` note) and, in document mode, the document: one
-#: that would not fit with the prompt and the reply → 413 ``limit_exceeded``. Sent to
-#: Ollama as ``num_ctx``.
-LLM_CONTEXT_WINDOW = limit(
-    "LLM_CONTEXT_WINDOW",
-    BACKEND_CONTEXT_WINDOW.get(llm_backend(), 32000),
-    unit="tokens",
-    minimum=1024,
+#: Seconds headless LibreOffice may take for one run: converting a legacy DOC or XLS file, or
+#: rendering an office document (DOCX, DOC, ODT, RTF) to PDF for its pages
+#: (atrium-digital-convert#9). Over it → 422 ``limit_exceeded`` (a per-input processing budget,
+#: not an upstream service).
+LIBREOFFICE_TIMEOUT_S = limit(
+    "LIBREOFFICE_TIMEOUT_S", 120, unit="s", kind=float, minimum=1, status=422
 )
-#: Most tokens one reply may have (OpenRouter ``max_tokens``, Ollama ``num_predict``). A
-#: reply cut at it is never used: document mode → 422 ``limit_exceeded``; line mode → the
-#: line gets no result → ``skipped`` note.
-LLM_MAX_NEW_TOKENS = limit("LLM_MAX_NEW_TOKENS", 2048, unit="tokens", minimum=16, status=422)
-#: Per-request timeout of one LLM call, in seconds; a timeout is retried.
-LLM_TIMEOUT = limit("LLM_TIMEOUT", 300, unit="s", minimum=1)
-#: Attempts of one LLM call; only a timeout, a connection error, HTTP 429 or 5xx is
-#: retried. Once they run out: document mode → 502; line mode → the line is an error.
-LLM_MAX_RETRIES = limit("LLM_MAX_RETRIES", 3, unit="attempts", minimum=1)
-#: Line mode: consecutive failed lines after which the document is given up → ``stopped``
-#: note (the lines before it keep their results).
-LLM_MAX_CONSECUTIVE_ERRORS = limit("LLM_MAX_CONSECUTIVE_ERRORS", 10, unit="errors", minimum=1)
 
+#: POLICY. A PDF page whose only text is its running header or footer (a page number, a stamp)
+#: is ``none`` — no text layer under the furniture, ``needs_ocr`` — when its images cover at
+#: least this share of the page: a scan the PDF's producer numbered (atrium-digital-convert#5).
+#: Below it the page stays ``digital``. Measured only on such pages (``api_util/pdf_coverage.py``);
+#: a page that cannot be measured is ``none`` too, so a scan is not kept from the ATR.
+FURNITURE_ONLY_IMAGE_COVERAGE = limit(
+    "FURNITURE_ONLY_IMAGE_COVERAGE", 0.85, unit="share", kind=float, minimum=0, maximum=1
+)
 
-def config_path() -> Path:
-    """The config file the service reads (``LLM_CONFIG``, default llm_config.txt)."""
-    path = Path(os.environ.get("LLM_CONFIG") or "llm_config.txt")
-    return path if path.is_absolute() or path.exists() else _REPO_ROOT / path
+#: POLICY. A PDF line set in bold at the body size is a heading (one level below the size-based
+#: ones) when it reads as a title: short, not ending in a comma, not a list item, at most two bold
+#: lines in a row, not repeated on three pages. AMČR reports set their section titles that way, so
+#: before this they reached `/reformat` as body text (atrium-digital-convert#5). The rule applies
+#: only while bold text at the body size is at most this share of a document's body text: a
+#: document that sets whole paragraphs in bold has no bold titles to find. 0 switches it off.
+BOLD_HEADING_MAX_SHARE = limit(
+    "BOLD_HEADING_MAX_SHARE", 0.25, unit="share", kind=float, minimum=0, maximum=1
+)
 
+#: Characters in one line of a text-only input (TXT, CSV, TSV, JSON) or a spreadsheet row, which
+#: have no visual lines. A longer line is wrapped at a word boundary into lines of at most this
+#: length, as atrium-ocr-postprocess's text path does (``text_formats.wrap_line``, the same
+#: default), and each wrap is recorded in the paradata ``limits`` as a ``split`` (D13). 0 never wraps.
+MAX_LINE_CHARS = limit("MAX_LINE_CHARS", 1000, unit="chars", minimum=0, status=422)
 
-def config_values() -> Dict[str, str]:
-    """``{LLM_CONTEXT_WINDOW: raw}`` when the config file sets ``CONTEXT_WINDOW``.
-
-    Same KEY=VALUE reading as ``llm_client_shared.load_config`` (blank lines and ``#``
-    comments skipped, one matched pair of quotes removed), without its dependencies.
-    """
-    try:
-        lines = config_path().read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    for raw in lines:
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        if key.strip() == "CONTEXT_WINDOW":
-            value = value.strip()
-            for quote in ('"', "'"):
-                if len(value) >= 2 and value[0] == value[-1] == quote:
-                    value = value[1:-1]
-            return {LLM_CONTEXT_WINDOW.env: value} if value else {}
-    return {}
-
-
-def context_window() -> int:
-    """The effective context window: environment, config file, backend default."""
-    return LIMITS.get(LLM_CONTEXT_WINDOW.key)
-
-
-def reserved_tokens() -> int:
-    """Tokens kept free for the reply and the prompt's formatting."""
-    return LLM_MAX_NEW_TOKENS.get() + PROMPT_OVERHEAD_TOKENS
-
-
-def vocab_prompt_budget_tokens() -> int:
-    """Tokens the vocabulary prompt may take (estimated at 4 characters per token)."""
-    return context_window() - reserved_tokens()
-
-
-#: What the service measured once its prompts were built (``set_prompt_facts``).
-_PROMPT_FACTS: Dict[str, Any] = {}
-
-
-def set_prompt_facts(**facts: Any) -> None:
-    _PROMPT_FACTS.clear()
-    _PROMPT_FACTS.update(facts)
-
-
-def document_input_budget_tokens() -> Optional[int]:
-    """Tokens a document may have in document mode: the window, less the reply and the
-    document prompt (the vocabulary). ``None`` until the service has built its prompts."""
-    prompt = _PROMPT_FACTS.get("document_prompt_tokens")
-    if prompt is None:
-        return None
-    return max(0, context_window() - LLM_MAX_NEW_TOKENS.get() - prompt)
-
+# ── the vendored reader's own caps (text_formats.py, from atrium-ocr-postprocess) ────────────
+#: Same variable name, unit and default as atrium-ocr-postprocess's tool_limits.py: the reader
+#: module is byte-identical there and here (tests/test_vendored_reader_parity.py), and imports
+#: this name from whichever ``tool_limits`` sits beside it.
+#: Most a repeated ODF cell/row (`table:number-columns-repeated`) is expanded; past it the
+#: conversion fails (D13, atrium-project#84: ``api_util/digital_text.py``), as no content is cut.
+ODF_REPEAT_CAP = limit(
+    "ATRIUM_TEXT_INGEST_ODF_REPEAT_CAP", 100, unit="repeats", key="odf_repeat_cap", minimum=1
+)
+#: (``ATRIUM_TEXT_INGEST_PDF_OBJECT_CAP`` is gone: a PDF page's text layer is judged on all its objects,
+#: never a sample of them, atrium-project#84 "never samples".)
 
 LIMITS = LimitSet(
     MAX_UPLOAD,
-    LLM_CONTEXT_WINDOW,
-    LLM_MAX_NEW_TOKENS,
-    LLM_TIMEOUT,
-    LLM_MAX_RETRIES,
-    LLM_MAX_CONSECUTIVE_ERRORS,
-    config=config_values,
+    MAX_PAGES,
+    MAX_CONCURRENT_JOBS,
+    LIBREOFFICE_TIMEOUT_S,
+    FURNITURE_ONLY_IMAGE_COVERAGE,
+    BOLD_HEADING_MAX_SHARE,
+    MAX_LINE_CHARS,
+    ODF_REPEAT_CAP,
 )
-LIMITS.derived(
-    "vocab_prompt_budget_tokens",
-    vocab_prompt_budget_tokens,
-    unit="tokens",
-    derived_from=["LLM_CONTEXT_WINDOW", "LLM_MAX_NEW_TOKENS"],
-)
-LIMITS.derived(
-    "document_input_budget_tokens",
-    document_input_budget_tokens,
-    unit="tokens",
-    derived_from=["LLM_CONTEXT_WINDOW", "LLM_MAX_NEW_TOKENS", "VOCAB_PATH"],
-)
-
-if vocab_prompt_budget_tokens() <= 0:
-    raise LimitConfigError(
-        f"LLM_CONTEXT_WINDOW is {context_window()} tokens, which leaves no room for the prompt "
-        f"after LLM_MAX_NEW_TOKENS ({LLM_MAX_NEW_TOKENS.get()}) and {PROMPT_OVERHEAD_TOKENS} tokens "
-        "of formatting; raise the first or lower the second."
-    )

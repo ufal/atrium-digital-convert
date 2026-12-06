@@ -73,6 +73,63 @@ the measurement found on the JSON route:
 
 The four fixtures above keep their bytes (and their hub-pinned sha256s): the new PDFs use
 `_build_pdf_ex`, and `_build_pdf` is unchanged except for sharing `_serialize_pdf`.
+
+Added 2026-10-14 for the AMČR sample run (atrium-digital-convert#5), one fixture per finding on
+the real files; every earlier fixture keeps its bytes:
+
+    font_switch.pdf   Czech letters drawn from a second font subset inside words — "Jičín",
+                      "Přílohy", not "Ji č ín"; a raised 7 pt superscript stays a word of its own.
+    unmapped.pdf      glyphs without a Unicode mapping (pdfminer's `(cid:N)`): a page of them is
+                      `garbled`; two in an ASCII line show as U+FFFD and leave it `digital`.
+    stamped_scan.pdf  a page number over a full-page image (`none`), a text page, and a page
+                      number over a half-page image (`digital`).
+
+Added later on 2026-10-14, for the re-run of the samples (job 7100515):
+
+    headings.pdf      a title, paragraphs and a table in smaller type, and a prior-OCR page:
+                      only the title is a heading, not the paragraphs, a cell or the OCR text.
+    small_caps.pdf    small capitals ("O" + "BRÁZEK", one with a second-subset "Ř") are whole
+                      words; real spaces and a raised capital stay apart.
+    rotated.pdf       table headers and a caption on a 90° baseline, each one line read in its
+                      direction ("K_číslo", "Datace", "Obr. 18 Turnov").
+
+Added 2026-10-18 (#5, G):
+
+    bold_titles.pdf   section titles in bold at the body size are headings; a bold line ending in
+                      a comma, a bulleted one, a bold paragraph, a line with one bold word and a
+                      bold line repeated on every page are not.
+
+Added 2026-11-14 for atrium-digital-convert#9 (visual and textual inputs); every earlier fixture
+keeps its bytes:
+
+    scan_page.docx    a text page, a page that is only a picture (a scan pasted into a report)
+                      and a text page: rendered; the picture page goes to the ATR, as a PDF
+                      page without text does (atrium-project#84 decision 3), its picture a
+                      `figure` block (decision 6).
+    photo_text.docx   a long paragraph, a photo and a short paragraph on one page: the paragraph
+                      becomes visual lines on the rendering, and a page with good text and a
+                      photo does not go to the ATR (motyc's point 5 on #9).
+    sample.txt        two paragraphs, a form feed, a third page: the textual workflow.
+    sample.csv        a header row and rows with a `text` column among others: every column kept.
+    sample.tsv        the same as tab-separated values.
+    sample.json       string values nested in objects and lists, with numbers and keys between.
+
+Added 2026-11-19 for atrium-digital-convert#9 (motyc, 11-18: a sheet keeps every cell, numbers and
+dates as it displays them); every earlier fixture keeps its bytes:
+
+    sample.xlsx       find records: counts, a depth in `0.00`, an area in `#,##0`, a share in `0%`,
+                      a date in the locale's short format (numFmt 14) and one in `d.m.yyyy`, a
+                      time, a boolean, a formula with its cached result, and a hidden sheet of
+                      S-JTSK coordinates. LibreOffice displays it in cs-CZ.
+
+Added 2026-11-25 for v2.0.0-beta (a DOCX's text read in full from its XML); every earlier
+fixture keeps its bytes:
+
+    objects.docx      an inline equation and a display one (Office Math), a SmartArt process of
+                      three nodes and a bar chart with titles, two series and three text
+                      categories, on one page. LibreOffice draws the equations as curves; the
+                      SmartArt and chart text are words of the rendering, which the native text
+                      now covers.
 """
 
 from __future__ import annotations
@@ -81,10 +138,12 @@ import argparse
 import hashlib
 import io
 import json
+import struct
 import sys
 import zipfile
+import zlib
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 #: Fixed zip timestamp. Any real clock value makes the DOCX non-reproducible.
 ZIP_EPOCH: Tuple[int, int, int, int, int, int] = (1980, 1, 1, 0, 0, 0)
@@ -254,7 +313,8 @@ def enrichable_pdf() -> bytes:
         "Zpráva o sondě číslo 3."  ->  'ZprÆva o sond(cid:236) Ł(cid:237)slo 3.'
 
     and decode-sanity does NOT flag it (needs_ocr stayed False), so such a fixture would
-    quietly break the happy-path contract instead of failing loudly. Diacritic-free Czech
+    quietly break the happy-path contract instead of failing loudly. (Since #5 the two
+    `(cid:N)` come out as U+FFFD, and the line is still under GARBLE_CHAR_SHARE: unflagged.) Diacritic-free Czech
     is what the corpus's own legacy digitisations look like anyway, it round-trips
     byte-exactly through StandardEncoding, and it keeps the vocabulary in the language the
     TEATER/AMCR terms are actually written in. Getting diacritics in here needs a
@@ -353,14 +413,20 @@ def _text_at(
     return b"\n".join(parts)
 
 
-def _build_pdf_ex(pages: List[bytes], page_labels: bytes = b"") -> bytes:
+def _build_pdf_ex(
+    pages: List[bytes], page_labels: bytes = b"", fonts: Dict[str, bytes] | None = None
+) -> bytes:
     """Like `_build_pdf`, with two fonts (/F1 Helvetica, /F2 Helvetica-Bold), one image
     (/Im1) available on every page, and an optional /PageLabels number tree.
 
-    Object layout: 1 catalog, 2 page tree, (page, contents) per page, then F1, F2, Im1.
+    `fonts` adds more, by resource name, after Im1 (#5's second font subset). Without it the
+    bytes are exactly what they were before the parameter existed.
+
+    Object layout: 1 catalog, 2 page tree, (page, contents) per page, then F1, F2, Im1, fonts.
     """
     n_pages = len(pages)
     f1, f2, im = 3 + 2 * n_pages, 4 + 2 * n_pages, 5 + 2 * n_pages
+    extra = {name: im + 1 + i for i, name in enumerate(fonts or {})}
     kids = b" ".join(f"{3 + 2 * i} 0 R".encode("ascii") for i in range(n_pages))
     catalog = b"<< /Type /Catalog /Pages 2 0 R" + (
         b" /PageLabels " + page_labels if page_labels else b""
@@ -372,8 +438,11 @@ def _build_pdf_ex(pages: List[bytes], page_labels: bytes = b"") -> bytes:
         f2: FONT_BOLD,
         im: IMAGE_XOBJECT,
     }
+    for name, number in extra.items():
+        objects[number] = (fonts or {})[name]
+    more = "".join(f" /{name} {number} 0 R" for name, number in extra.items())
     resources = (
-        f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R >> /XObject << /Im1 {im} 0 R >> >>"
+        f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R{more} >> /XObject << /Im1 {im} 0 R >> >>"
     )
     for i, stream in enumerate(pages):
         page_num = 3 + 2 * i
@@ -390,12 +459,32 @@ def image_only_pdf() -> bytes:
 
     The image-only page is the scanned-plate case — a born-digital report with a scanned
     figure page. It has no text layer, so it must come out `needs_ocr` with the reason "no
-    extractable text layer", not scored Clear/1.0 and dropped. The empty page is flagged too
-    (alto-postprocess #31 classifies any text-less page as `none`), with a reason that says it
-    draws nothing a parser can see — that is how the two are told apart.
+    extractable text layer", not scored Clear/1.0 and dropped. The empty page renders as nothing
+    at all: since atrium-project#84 (D29) it is `blank`, routed `empty`, not sent to the ATR.
     """
     text = _text_at(72, 720, [b"Zprava o vyzkumu, textova strana."])
     return _build_pdf_ex([text, FULL_PAGE_IMAGE, b""])
+
+
+def scan_page_pdf() -> bytes:
+    """The mixed PDF (atrium-project#84, H4, H6): a text page, a page that is one scanned picture,
+    and a text page. The picture page has no text layer, so it needs the ATR; the text pages keep
+    their text layer, and the merge keeps their lines. It is the mixed PDF of the hub's E2E lane;
+    `scan_page.docx` is its office twin (atrium-project#84 decision 3)."""
+    first = _text_at(
+        72, 720, [b"Nalezova zprava. Na nasledujici strane je naskenovany plan sondy."]
+    )
+    last = _text_at(72, 720, [b"Zaver: sonda byla zasypana."])
+    return _build_pdf_ex([first, FULL_PAGE_IMAGE, last])
+
+
+def blank_page_pdf() -> bytes:
+    """D29 (atrium-project#84): a text page, a blank verso, a text page. The blank page renders as
+    nothing, so it is `blank` and routed `empty`; nothing goes to the ATR (H4), and the record has a
+    row for it with `content_status: empty`."""
+    first = _text_at(72, 720, [b"Zprava o vyzkumu, prvni strana."])
+    last = _text_at(72, 720, [b"Zaver vyzkumu, treti strana."])
+    return _build_pdf_ex([first, b"", last])
 
 
 def two_column_pdf() -> bytes:
@@ -488,6 +577,279 @@ def table_pdf() -> bytes:
         ]
     )
     return _build_pdf_ex([page])
+
+
+# ── PDF: the AMČR sample run's findings (atrium-digital-convert#5, 2026-10-14) ─────────────
+
+
+#: #5's real construction, Czech letters in a second font. /F3 is WinAnsi Helvetica (the
+#: letters Latin-1 has: í, á, é); /F4 is a "second subset" that holds only the Czech letters
+#: WinAnsi lacks, mapped by glyph name, with its own widths and a deeper descent, so its
+#: characters sit a few points off the line pdfplumber clusters /F3's on.
+FONT_WINANSI = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+FONT_CZECH_SUBSET = (
+    b"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+CzechSubset /FirstChar 128 /LastChar 131 "
+    b"/Widths [500 556 333 556] "
+    b"/Encoding << /Type /Encoding /Differences [128 /ccaron /ecaron /rcaron /uring] >> "
+    b"/FontDescriptor << /Type /FontDescriptor /FontName /ABCDEF+CzechSubset /Flags 32 "
+    b"/FontBBox [0 -500 1000 1000] /ItalicAngle 0 /Ascent 718 /Descent -500 /CapHeight 718 "
+    b"/StemV 80 >> >>"
+)
+
+
+def font_switch_pdf() -> bytes:
+    """Words set in two fonts must stay words; a superscript must stay apart.
+
+    Acrobat Distiller puts the Czech letters outside WinAnsi (ě č ř ů ň ť ď) in a second subset
+    of the face, so the font changes INSIDE "Jičín", and pdfplumber, which groups characters by
+    font before it looks at spacing, split every such word ("Ji č ín": 12,029 letters in one
+    AMČR report). Line 1 is that construction at 11 pt: "Jičín, Přílohy", the `č` and `ř` from
+    /F4, whose deeper descent puts them 3.2 pt below the line pdfplumber clusters /F3's letters
+    on, so they are joined by baseline. Line 2 has a 7 pt superscript raised by `Ts`, which
+    stays its own word.
+    The title is all /F2 (Helvetica-Bold), so bold is still read from a word's font.
+    """
+    body = b"\n".join(
+        [
+            b"BT",
+            b"/F3 11 Tf",
+            b"1 0 0 1 72 650 Tm",
+            b"(Ji) Tj /F4 11 Tf <80> Tj /F3 11 Tf (\xedn, P) Tj /F4 11 Tf <82> Tj",
+            b"/F3 11 Tf (\xedlohy) Tj",
+            b"ET",
+            b"BT",
+            b"/F3 12 Tf",
+            b"72 600 Td",
+            b"(Nalezy viz slova) Tj /F3 7 Tf 4 Ts (1) Tj 0 Ts /F3 12 Tf ( a dalsi.) Tj",
+            b"ET",
+        ]
+    )
+    return _build_pdf_ex(
+        [_text_at(72, 730, [b"Nalezova zprava"], font="F2") + b"\n" + body],
+        fonts={"F3": FONT_WINANSI, "F4": FONT_CZECH_SUBSET},
+    )
+
+
+def unmapped_pdf() -> bytes:
+    """Glyphs without a Unicode mapping: pdfminer's `(cid:N)` text must not pass as text.
+
+    FONT_CLEAN is base-14 Helvetica with no /Encoding and no /ToUnicode, so a code
+    StandardEncoding leaves undefined has no character, and pdfminer writes `(cid:N)` for it
+    (see `enrichable_pdf`). Page 1 is one line of such codes (0x80-0x8F), the shape of an AMČR
+    report's pages that are 89-100 % unmapped: `garbled`, `needs_ocr`. Page 2 is ASCII with
+    two `ě` in cp1250 bytes (0xEC, undefined there), under GARBLE_CHAR_SHARE, the two glyphs shown
+    as U+FFFD: 2 of its 10 words lose a letter. #5 (2026-10-22) flagged such a page `garbled`; since
+    #9 (2026-11-13) it stays `digital`, its lines left to scoring.
+    """
+    return _build_pdf(
+        [
+            _text_block(72, 720, [bytes(range(0x80, 0x90))]),
+            _text_block(72, 720, [b"Zprava o sond\xec cislo 3, vrstva m\xecla mocnost 30 cm."]),
+        ],
+        FONT_CLEAN,
+    )
+
+
+def stamped_scan_pdf() -> bytes:
+    """A page number over a full-page image is a scan, not a text page.
+
+    Page 1 is the AMČR construction: a scanned page inserted into a report, and the page
+    number Acrobat added over it. Its only text is furniture and its image covers the page:
+    `none`, `needs_ocr`. Page 2 is a text page with a page number: `digital`. Page 3 has a
+    page number over an image covering half the page, under FURNITURE_ONLY_IMAGE_COVERAGE:
+    `digital`.
+    """
+    half_page_image = f"q {PAGE_W} 0 0 {PAGE_H // 2} 0 0 cm /Im1 Do Q".encode("ascii")
+    return _build_pdf_ex(
+        [
+            FULL_PAGE_IMAGE + b"\n" + _text_at(300, 30, [b"7"]),
+            _text_at(72, 720, [b"Zprava o vyzkumu, textova strana."])
+            + b"\n"
+            + _text_at(300, 30, [b"8"]),
+            half_page_image + b"\n" + _text_at(300, 30, [b"9"]),
+        ]
+    )
+
+
+# ── PDF: the AMČR re-run's findings (atrium-digital-convert#5, 2026-10-14, job 7100515) ─────
+
+
+def _ruled_grid(cols: List[int], rows: List[int]) -> List[bytes]:
+    """Stroked rules of a grid: `rows` are the y of its horizontal rules, top to bottom."""
+    rules = [b"0.5 w"]
+    for y in rows:
+        rules.append(f"{cols[0]} {y} m {cols[-1]} {y} l S".encode("ascii"))
+    for x in cols:
+        rules.append(f"{x} {rows[-1]} m {x} {rows[0]} l S".encode("ascii"))
+    return rules
+
+
+def headings_pdf() -> bytes:
+    """Headings by size against the body text, not against a table's type.
+
+    Page 1 has a 16 pt bold title, a 12 pt paragraph and a ruled table whose 10 pt cells hold
+    more characters than the paragraph, its first cell set at 14 pt. Page 2 is a scan under an
+    invisible text layer (`ocr`) with a 20 pt ",". Page 3 is another 12 pt paragraph. Taking
+    the body size over every line made the cells' 10 pt the body, so the paragraphs, the 14 pt
+    cell and the "," became headings, the "," the top level (#5: 1,927 of 30,938 lines of a
+    table-heavy AMČR report). Only the title is a heading.
+    """
+    cols = [72, 192, 312, 432]
+    rows = [640, 620, 600, 580, 560, 540]
+    cells = [
+        ["Sonda", "Vrstva", "Nalezy"],
+        ["S1 sever", "ornice hneda", "keramika a mazanice"],
+        ["S2 jih", "hlina zluta", "zlomky nadob"],
+        ["S3 zapad", "kulturni vrstva", "kosti a uhliky"],
+        ["S4 vychod", "podlozi spras", "bez nalezu"],
+    ]
+    text = []
+    for r, row in enumerate(cells):
+        for c, value in enumerate(row):
+            size = 14 if (r, c) == (0, 0) else 10
+            cell = value.encode("ascii")
+            text.append(_text_at(cols[c] + 4, rows[r + 1] + 5, [cell], size=size))
+    page1 = b"\n".join(
+        [
+            _text_at(72, 730, [b"Vyzkum hradiste"], font="F2", size=16),
+            _text_at(72, 700, [b"Prvni odstavec popisuje sondy.", b"Druhy radek odstavce."]),
+            *_ruled_grid(cols, rows),
+            *text,
+        ]
+    )
+    page2 = b"\n".join(
+        [
+            FULL_PAGE_IMAGE,
+            _text_at(72, 720, [b","], size=20, render=3),
+            _text_at(72, 690, [b"Naskenovana strana s textem."], render=3),
+        ]
+    )
+    page3 = _text_at(72, 720, [b"Treti strana, odstavec o nalezech."])
+    return _build_pdf_ex([page1, page2, page3])
+
+
+def bold_titles_pdf() -> bytes:
+    """Section titles set in bold at the body size, and the bold lines that are not titles (#5).
+
+    The body is 11 pt Helvetica; the report title is 16 pt bold (a heading by size, level 1).
+    "1 Uvod", "2 Metodika" and "3 Zaver" are 11 pt bold: level 2. Not titles, though bold at
+    11 pt: a line ending in a comma, a bulleted item, a paragraph of three bold lines, a line
+    whose first word only is bold, and "Archeologicky ustav Praha", set bold in the body area
+    of every page.
+    """
+
+    def paragraph(y: int, first: str, n: int) -> bytes:
+        lines = [
+            f"{first} radek {i} popisuje sondu, vrstvy a nalezy z vyzkumu.".encode("ascii")
+            for i in range(1, n + 1)
+        ]
+        return _text_at(72, y, lines, size=11)
+
+    running = _text_at(72, 700, [b"Archeologicky ustav Praha"], font="F2", size=11)
+    page1 = b"\n".join(
+        [
+            running,
+            _text_at(72, 670, [b"Zprava o vyzkumu"], font="F2", size=16),
+            _text_at(72, 640, [b"1 Uvod"], font="F2", size=11),
+            paragraph(620, "Uvodni", 8),
+            _text_at(72, 490, [b"Lokalita a okolni krajina,"], font="F2", size=11),
+            paragraph(470, "Popisny", 4),
+            b"\n".join(
+                [
+                    b"BT",
+                    b"/F2 11 Tf",
+                    b"72 400 Td",
+                    b"(Poznamka:) Tj /F1 11 Tf ( text pokracuje obycejnym pismem.) Tj",
+                    b"ET",
+                ]
+            ),
+        ]
+    )
+    bold_paragraph = [
+        b"Tento odstavec je cely tucne, aby byl zdurazneny,",
+        b"a pokracuje na druhem radku stejnym pismem",
+        b"az do tretiho radku, kde konci teckou.",
+    ]
+    page2 = b"\n".join(
+        [
+            running,
+            _text_at(72, 680, [b"2 Metodika"], font="F2", size=11),
+            paragraph(660, "Metodicky", 8),
+            _text_at(72, 530, bold_paragraph, font="F2", size=11),
+            paragraph(480, "Dalsi", 4),
+            _text_at(72, 410, [b"- Keramika a mazanice"], font="F2", size=11),
+        ]
+    )
+    page3 = b"\n".join(
+        [
+            running,
+            _text_at(72, 680, [b"3 Zaver"], font="F2", size=11),
+            paragraph(660, "Zaverecny", 8),
+        ]
+    )
+    return _build_pdf_ex([page1, page2, page3])
+
+
+#: Czech capitals outside WinAnsi in a second subset (Č Ě Ř Ů), for `small_caps_pdf`.
+FONT_CZECH_CAPS_SUBSET = (
+    b"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+CzechCaps /FirstChar 128 /LastChar 131 "
+    b"/Widths [722 667 722 722] "
+    b"/Encoding << /Type /Encoding /Differences [128 /Ccaron /Ecaron /Rcaron /Uring] >> "
+    b"/FontDescriptor << /Type /FontDescriptor /FontName /ABCDEF+CzechCaps /Flags 32 "
+    b"/FontBBox [0 -207 1000 1000] /ItalicAngle 0 /Ascent 718 /Descent -207 /CapHeight 718 "
+    b"/StemV 80 >> >>"
+)
+
+
+def small_caps_pdf() -> bytes:
+    """Small capitals as Word and Distiller write them: a 10 pt capital, then 8 pt capitals.
+
+    pdfplumber, grouping characters by size, split those words: "O BRÁZEK" 212 times in one
+    AMČR report (#5). Lines: "OBRÁZEK 12", "TABULKA 3" and "SOUŘADNICOVÝ", whose `Ř` comes from
+    a second font subset, must be whole words. "P VI a P IX" (one size, real spaces), "V" +
+    space + 8 pt "PRUBEHU", and "KAPITOLA" with a 7 pt capital raised by `Ts` stay apart.
+    """
+    lines = [
+        b"/F3 10 Tf (O) Tj /F3 8 Tf (BR\xc1ZEK) Tj /F3 10 Tf ( 12) Tj",
+        b"/F3 10 Tf (T) Tj /F3 8 Tf (ABULKA) Tj /F3 10 Tf ( 3) Tj",
+        b"/F3 10 Tf (S) Tj /F3 8 Tf (OU) Tj /F5 8 Tf <82> Tj /F3 8 Tf (ADNICOV\xdd) Tj",
+        b"/F3 10 Tf (P VI a P IX) Tj",
+        b"/F3 10 Tf (V ) Tj /F3 8 Tf (PRUBEHU) Tj",
+        b"/F3 10 Tf (KAPITOLA) Tj /F3 7 Tf 4 Ts (A) Tj 0 Ts",
+    ]
+    blocks = []
+    for i, line in enumerate(lines):
+        blocks += [b"BT", f"1 0 0 1 72 {700 - 20 * i} Tm".encode("ascii"), line, b"ET"]
+    return _build_pdf_ex(
+        [b"\n".join(blocks)],
+        fonts={"F3": FONT_WINANSI, "F5": FONT_CZECH_CAPS_SUBSET},
+    )
+
+
+def rotated_pdf() -> bytes:
+    """Text on a 90° baseline: table headers set vertically, a caption along the page edge.
+
+    pdfminer gives a rotated character its advance as its size, so pdfplumber made a word of
+    nearly every character and the engine a line of each ("K_číslo" as K / _ / č / í s / l o:
+    432 lines on 77 pages of one AMČR report, #5). A ruled 2x2 table has a top-to-bottom header
+    "K_číslo" (its `č` from a second subset) and a bottom-to-top "Datace" over an upright row
+    "12" / "Halstat"; a bottom-to-top caption "Obr. 18 Turnov" runs up the left edge beside an
+    upright line. Each vertical run is one line, read in its direction.
+    """
+    cols = [72, 132, 252]
+    rows = [700, 620, 600]
+    page = b"\n".join(
+        [
+            *_ruled_grid(cols, rows),
+            b"BT /F3 10 Tf 0 -1 1 0 100 690 Tm (K_) Tj /F4 10 Tf <80> Tj /F3 10 Tf (\xedslo) Tj ET",
+            b"BT /F3 10 Tf 0 1 -1 0 196 630 Tm (Datace) Tj ET",
+            _text_at(76, 606, [b"12"], size=10),
+            _text_at(136, 606, [b"Halstat"], size=10),
+            b"BT /F3 10 Tf 0 1 -1 0 50 380 Tm (Obr. 18 Turnov) Tj ET",
+            _text_at(72, 420, [b"Text vedle popisku na okraji strany."]),
+        ]
+    )
+    return _build_pdf_ex([page], fonts={"F3": FONT_WINANSI, "F4": FONT_CZECH_SUBSET})
 
 
 # ── DOCX ─────────────────────────────────────────────────────────────────────
@@ -793,6 +1155,604 @@ def bare_docx() -> bytes:
     )
 
 
+# ── #9: office documents rendered for their pages, and the text-only inputs ──
+
+WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+PIC_NS = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+EMU_PER_INCH = 914400
+
+
+def _png(width: int, height: int, shade: int) -> bytes:
+    """A flat grey PNG. Its pixels are deflated at level 0 (stored blocks), whose bytes do not
+    depend on the zlib build, so the fixture stays reproducible."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return (
+            struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+        )
+
+    raw = b"".join(b"\x00" + bytes([shade]) * width for _ in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)  # 8-bit greyscale
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, 0))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _picture(rel_id: str, name: str, width_in: float, height_in: float, pic_id: int) -> str:
+    cx, cy = int(width_in * EMU_PER_INCH), int(height_in * EMU_PER_INCH)
+    return (
+        f'<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{pic_id}" name="{name}"/>'
+        f'<a:graphic><a:graphicData uri="{PIC_NS}"><pic:pic>'
+        f'<pic:nvPicPr><pic:cNvPr id="{pic_id}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+        f'<pic:blipFill><a:blip r:embed="{rel_id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+        "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+    )
+
+
+_PICTURE_CONTENT_TYPES = CONTENT_TYPES.replace(
+    '<Default Extension="xml" ContentType="application/xml"/>',
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Default Extension="png" ContentType="image/png"/>',
+)
+_PICTURE_DOC_RELS = DOC_RELS.replace(
+    "</Relationships>",
+    f'<Relationship Id="rId9" Type="{_REL}image" Target="media/picture.png"/></Relationships>',
+)
+
+
+def _picture_docx(body: str, png: bytes) -> bytes:
+    document = XML_DECL + (
+        f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" '
+        f'xmlns:a="{A_NS}" xmlns:pic="{PIC_NS}"><w:body>{body}'
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" '
+        'w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=ZIP_COMPRESSION) as zf:
+        for name, data in (
+            ("[Content_Types].xml", _PICTURE_CONTENT_TYPES.encode("utf-8")),
+            ("_rels/.rels", ROOT_RELS.encode("utf-8")),
+            ("docProps/core.xml", CORE_PROPS.encode("utf-8")),
+            ("word/_rels/document.xml.rels", _PICTURE_DOC_RELS.encode("utf-8")),
+            ("word/document.xml", document.encode("utf-8")),
+            ("word/styles.xml", STYLES.encode("utf-8")),
+            ("word/media/picture.png", png),
+        ):
+            info = zipfile.ZipInfo(name, date_time=ZIP_EPOCH)
+            info.compress_type = ZIP_COMPRESSION
+            info.create_system = ZIP_CREATE_SYSTEM
+            info.external_attr = 0o600 << 16
+            zf.writestr(info, data)
+    return buf.getvalue()
+
+
+_PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+
+
+def _textbox_run(
+    text: str, x_in: float, y_in: float, width_in: float, height_in: float, shape_id: int
+) -> str:
+    """A text box floating over the page at (`x_in`, `y_in`) from the page's corner: DrawingML as
+    Word writes it (`wp:anchor`, `wps:wsp` with `txBox`), and the VML fallback. A run, to sit in
+    the paragraph it is anchored to; its text is object text, not running text."""
+    cx, cy = int(width_in * EMU_PER_INCH), int(height_in * EMU_PER_INCH)
+    x, y = int(x_in * EMU_PER_INCH), int(y_in * EMU_PER_INCH)
+    content = f'<w:txbxContent><w:p><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p></w:txbxContent>'
+    return (
+        '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>'
+        '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="2" '
+        'behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        f'<wp:positionH relativeFrom="page"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
+        f'<wp:positionV relativeFrom="page"><wp:posOffset>{y}</wp:posOffset></wp:positionV>'
+        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+        f'<wp:docPr id="{shape_id}" name="Popisek {shape_id}"/><wp:cNvGraphicFramePr/>'
+        f'<a:graphic><a:graphicData uri="{WPS_NS}"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+        f'<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></wps:spPr>'
+        f"<wps:txbx>{content}</wps:txbx>"
+        '<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="91440" tIns="45720" rIns="91440" '
+        'bIns="45720" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic>'
+        "</wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict>"
+        f'<v:shape style="position:absolute;margin-left:{x_in * 72:g}pt;margin-top:{y_in * 72:g}pt;'
+        f"width:{width_in * 72:g}pt;height:{height_in * 72:g}pt;mso-position-horizontal-relative:page;"
+        f'mso-position-vertical-relative:page"><v:textbox>{content}</v:textbox></v:shape>'
+        "</w:pict></mc:Fallback></mc:AlternateContent></w:r>"
+    )
+
+
+#: The text of objects_pages.docx's text box, alone on its page.
+TEXTBOX_TEXT = "Poznámka v rámečku: fotografie budou doplněny později."
+
+
+def scan_page_docx() -> bytes:
+    """A report with a scanned page pasted in as a picture: page 2 has no text, only the
+    picture (6.5 x 9.5 in on A4); pages 1 and 3 have text. Page 2 goes to the ATR, and the whole
+    document with it, as a PDF page without text does (atrium-project#84 decision 3); the picture
+    is a `figure` block (decision 6)."""
+    body = (
+        _p("Nálezová zpráva", style="Heading1")
+        + _p("Na následující straně je naskenovaný plán sondy.")
+        + _PAGE_BREAK
+        + _picture("rId9", "plan.png", 6.5, 9.5, 1)
+        + _PAGE_BREAK
+        + _p("Závěr: sonda byla zasypána.")
+    )
+    return _picture_docx(body, _png(32, 48, 96))
+
+
+#: A paragraph long enough to wrap onto several lines of an A4 page.
+_LONG_PARAGRAPH = (
+    "Sonda II byla položena v severní části zkoumané plochy a odkryla souvrství o mocnosti "
+    "přibližně jednoho metru. Pod ornicí následovala hnědá hlinitá vrstva s četnými zlomky "
+    "keramiky, mazanice a zvířecích kostí, v jejíž bázi se rýsoval obrys zahloubeného objektu. "
+    "Výplň objektu tvořila tmavá humózní hlína s uhlíky, ze které pochází soubor nálezů "
+    "datovaný předběžně do mladší doby bronzové."
+)
+
+
+def photo_text_docx() -> bytes:
+    """One page: a long paragraph, a photo (3 x 2 in) and a short paragraph. The page has good
+    text, so it does not go to the ATR for its photo (#9, point 5)."""
+    body = (
+        _p(_LONG_PARAGRAPH)
+        + _picture("rId9", "foto.png", 3.0, 2.0, 1)
+        + _p("Obr. 1: Pohled na sondu II od jihu.")
+    )
+    return _picture_docx(body, _png(30, 20, 160))
+
+
+# ── v2.0.0-beta: equations, SmartArt and charts read from the DOCX's own XML ──
+
+M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+DGM_NS = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
+DSP_NS = "http://schemas.microsoft.com/office/drawing/2008/diagram"
+_DRAWINGML = "application/vnd.openxmlformats-officedocument.drawingml."
+
+OBJECTS_CONTENT_TYPES = CONTENT_TYPES.replace(
+    "</Types>",
+    f'<Override PartName="/word/charts/chart1.xml" ContentType="{_DRAWINGML}chart+xml"/>'
+    f'<Override PartName="/word/diagrams/data1.xml" ContentType="{_DRAWINGML}diagramData+xml"/>'
+    '<Override PartName="/word/diagrams/drawing1.xml" '
+    'ContentType="application/vnd.ms-office.drawingml.diagramDrawing+xml"/>'
+    "</Types>",
+)
+
+OBJECTS_DOC_RELS = DOC_RELS.replace(
+    "</Relationships>",
+    f'<Relationship Id="rId20" Type="{_REL}chart" Target="charts/chart1.xml"/>'
+    f'<Relationship Id="rId21" Type="{_REL}diagramData" Target="diagrams/data1.xml"/>'
+    '<Relationship Id="rId22" Type="http://schemas.microsoft.com/office/2007/relationships/'
+    'diagramDrawing" Target="diagrams/drawing1.xml"/>'
+    "</Relationships>",
+)
+
+
+def _m(text: str) -> str:
+    return f"<m:r><m:t>{text}</m:t></m:r>"
+
+
+#: S = πr² inline, and a display equation: x = (-b ± √(b² - 4ac)) / 2a.
+_INLINE_EQUATION = (
+    "<m:oMath>" + _m("S=π") + f"<m:sSup><m:e>{_m('r')}</m:e><m:sup>{_m('2')}</m:sup></m:sSup>"
+    "</m:oMath>"
+)
+_DISPLAY_EQUATION = (
+    "<m:oMathPara><m:oMath>"
+    + _m("x=")
+    + "<m:f><m:num>"
+    + _m("-b±")
+    + '<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>'
+    + f"<m:sSup><m:e>{_m('b')}</m:e><m:sup>{_m('2')}</m:sup></m:sSup>"
+    + _m("-4ac")
+    + "</m:e></m:rad></m:num><m:den>"
+    + _m("2a")
+    + "</m:den></m:f></m:oMath></m:oMathPara>"
+)
+
+#: The three nodes of a SmartArt process, with the connector and presentation points a data part
+#: also holds (they carry no text).
+_SMARTART_NODES = ("Výkop sondy", "Dokumentace profilu", "Odběr vzorků")
+
+OBJECTS_SMARTART_DATA = XML_DECL + (
+    f'<dgm:dataModel xmlns:dgm="{DGM_NS}" xmlns:a="{A_NS}" xmlns:dsp="{DSP_NS}" xmlns:r="{R_NS}">'
+    '<dgm:ptLst><dgm:pt modelId="{00000000-0000-0000-0000-000000000000}" type="doc">'
+    "<dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>"
+    + "".join(
+        f'<dgm:pt modelId="{{00000000-0000-0000-0000-00000000000{n}}}"><dgm:prSet/><dgm:spPr/>'
+        f"<dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></dgm:t></dgm:pt>"
+        for n, text in enumerate(_SMARTART_NODES, start=1)
+    )
+    + '<dgm:pt modelId="{00000000-0000-0000-0000-000000000009}" type="parTrans"><dgm:prSet/>'
+    "<dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>"
+    "</dgm:ptLst><dgm:cxnLst/><dgm:bg/><dgm:whole/>"
+    '<dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram">'
+    '<dsp:dataModelExt relId="rId22" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/>'
+    "</a:ext></dgm:extLst></dgm:dataModel>"
+)
+
+#: The diagram as Word draws it, which LibreOffice renders: one box per node, side by side.
+OBJECTS_SMARTART_DRAWING = XML_DECL + (
+    f'<dsp:drawing xmlns:dsp="{DSP_NS}" xmlns:dgm="{DGM_NS}" xmlns:a="{A_NS}"><dsp:spTree>'
+    '<dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>'
+    + "".join(
+        f'<dsp:sp modelId="{{10000000-0000-0000-0000-00000000000{n}}}">'
+        f'<dsp:nvSpPr><dsp:cNvPr id="{n}" name=""/><dsp:cNvSpPr/></dsp:nvSpPr>'
+        f'<dsp:spPr><a:xfrm><a:off x="{(n - 1) * 1900000}" y="0"/><a:ext cx="1800000" cy="900000"/>'
+        '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        '<a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill></dsp:spPr>'
+        '<dsp:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/>'
+        f'<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="cs-CZ" sz="1200"><a:solidFill><a:srgbClr val="000000"/>'
+        f"</a:solidFill></a:rPr><a:t>{text}</a:t></a:r></a:p></dsp:txBody>"
+        f'<dsp:txXfrm><a:off x="{(n - 1) * 1900000}" y="0"/><a:ext cx="1800000" cy="900000"/>'
+        "</dsp:txXfrm></dsp:sp>"
+        for n, text in enumerate(_SMARTART_NODES, start=1)
+    )
+    + "</dsp:spTree></dsp:drawing>"
+)
+
+
+def _str_cache(values: Sequence[str]) -> str:
+    points = "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(values))
+    return f'<c:strCache><c:ptCount val="{len(values)}"/>{points}</c:strCache>'
+
+
+def _num_cache(values: Sequence[float]) -> str:
+    points = "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(values))
+    return f'<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{len(values)}"/>{points}</c:numCache>'
+
+
+def _rich(text: str) -> str:
+    return f"<c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></c:rich></c:tx>"
+
+
+_CHART_CATEGORIES = ("Keramika", "Kosti", "Mazanice")
+
+
+def _chart_series(index: int, name: str, values: Sequence[float]) -> str:
+    return (
+        f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/>'
+        f"<c:tx><c:strRef><c:f>List1!$B${index + 1}</c:f>{_str_cache([name])}</c:strRef></c:tx>"
+        f"<c:cat><c:strRef><c:f>List1!$A$2:$A$4</c:f>{_str_cache(_CHART_CATEGORIES)}</c:strRef></c:cat>"
+        f"<c:val><c:numRef><c:f>List1!$B$2:$B$4</c:f>{_num_cache(values)}</c:numRef></c:val></c:ser>"
+    )
+
+
+#: A bar chart: a title, two series, three text categories, two axis titles, and numbers.
+OBJECTS_CHART = XML_DECL + (
+    f'<c:chartSpace xmlns:c="{C_NS}" xmlns:a="{A_NS}" xmlns:r="{R_NS}"><c:chart>'
+    f'<c:title>{_rich("Nálezy podle sond")}<c:overlay val="0"/></c:title>'
+    '<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>'
+    '<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>'
+    + _chart_series(0, "Sonda I", (12, 5, 3))
+    + _chart_series(1, "Sonda II", (7, 9, 1))
+    + '<c:axId val="111"/><c:axId val="222"/></c:barChart>'
+    '<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+    f'<c:delete val="0"/><c:axPos val="b"/><c:title>{_rich("Druh nálezu")}</c:title>'
+    '<c:crossAx val="222"/></c:catAx>'
+    '<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+    f'<c:delete val="0"/><c:axPos val="l"/><c:title>{_rich("Počet kusů")}</c:title>'
+    '<c:crossAx val="111"/></c:valAx></c:plotArea>'
+    '<c:legend><c:legendPos val="r"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>'
+)
+
+
+def _inline_graphic(uri: str, inner: str, pic_id: int, width_in: float, height_in: float) -> str:
+    cx, cy = int(width_in * EMU_PER_INCH), int(height_in * EMU_PER_INCH)
+    return (
+        f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{pic_id}" name="Objekt {pic_id}"/>'
+        f'<a:graphic><a:graphicData uri="{uri}">{inner}</a:graphicData></a:graphic>'
+        "</wp:inline></w:drawing></w:r>"
+    )
+
+
+def objects_docx() -> bytes:
+    """An equation inline and one on its own line, a SmartArt process of three nodes (its data
+    part, and the drawing LibreOffice renders) and a bar chart (title, axis titles, two series,
+    three text categories): text that lives outside WordprocessingML runs, on one A4 page."""
+    smartart = _inline_graphic(
+        DGM_NS,
+        f'<dgm:relIds xmlns:dgm="{DGM_NS}" r:dm="rId21" r:lo="" r:qs="" r:cs=""/>',
+        1,
+        6.0,
+        1.2,
+    )
+    chart = _inline_graphic(C_NS, f'<c:chart xmlns:c="{C_NS}" r:id="rId20"/>', 2, 5.5, 3.0)
+    body = (
+        _p("Výpočty a přehledy", style="Heading1")
+        + '<w:p><w:r><w:t xml:space="preserve">Plocha sondy je </w:t></w:r>'
+        + _INLINE_EQUATION
+        + '<w:r><w:t xml:space="preserve"> podle poloměru.</w:t></w:r></w:p>'
+        + f"<w:p>{_DISPLAY_EQUATION}</w:p>"
+        + _p("Postup výzkumu:")
+        + f"<w:p>{smartart}</w:p>"
+        + _p("Přehled nálezů:")
+        + f"<w:p>{chart}</w:p>"
+        + _p("Konec přehledu.")
+    )
+    document = XML_DECL + (
+        f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" '
+        f'xmlns:a="{A_NS}" xmlns:m="{M_NS}"><w:body>{body}'
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" '
+        'w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>'
+    )
+    return _zip_parts(
+        [
+            ("[Content_Types].xml", OBJECTS_CONTENT_TYPES),
+            ("_rels/.rels", ROOT_RELS),
+            ("docProps/core.xml", CORE_PROPS),
+            ("word/_rels/document.xml.rels", OBJECTS_DOC_RELS),
+            ("word/document.xml", document),
+            ("word/styles.xml", STYLES),
+            ("word/charts/chart1.xml", OBJECTS_CHART),
+            ("word/diagrams/data1.xml", OBJECTS_SMARTART_DATA),
+            ("word/diagrams/drawing1.xml", OBJECTS_SMARTART_DRAWING),
+        ]
+    )
+
+
+#: objects_pages.docx's header: a ruled paragraph with a small logo, repeated on every page.
+_RULED_HEADER = (
+    '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="000000"/></w:pBdr></w:pPr>'
+    + '<w:r><w:t xml:space="preserve">Archeologický ústav – příloha zprávy </w:t></w:r>'
+    + "</w:p>"
+)
+
+
+def objects_pages_docx() -> bytes:
+    """Six A4 pages under a ruled running header with a small logo on every page: what an office
+    page holds decides whether it goes to the ATR (atrium-project#84 decision 3, the PDF rule: a
+    page with no text of its own that shows a picture):
+
+    1. a picture only (a pasted scan), under the header → the ATR, a `figure` block;
+    2. a table only → its own text;
+    3. a chart only (its titles and series are its text) → its own text, a `figure` block;
+    4. a text box only → its own text;
+    5. nothing: the header's rule and logo alone → `empty`;
+    6. running text → its own text.
+    """
+    logo = _picture("rId11", "logo.png", 0.6, 0.3, 50)
+    header = XML_DECL + (
+        f'<w:hdr xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" xmlns:a="{A_NS}" '
+        f'xmlns:pic="{PIC_NS}">{_RULED_HEADER}{logo}</w:hdr>'
+    )
+    table = (
+        "<w:tbl>"
+        '<w:tblPr><w:tblW w:w="9070" w:type="dxa"/><w:tblBorders>'
+        '<w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/>'
+        '<w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/>'
+        "</w:tblBorders></w:tblPr>"
+        '<w:tblGrid><w:gridCol w:w="4535"/><w:gridCol w:w="4535"/></w:tblGrid>'
+        f"<w:tr>{_cell('Objekt')}{_cell('Datace')}</w:tr>"
+        f"<w:tr>{_cell('Jáma 12')}{_cell('Halštat')}</w:tr>"
+        f"<w:tr>{_cell('Žlab 3')}{_cell('Laténe')}</w:tr>"
+        "</w:tbl>"
+    )
+    chart = _inline_graphic(C_NS, f'<c:chart xmlns:c="{C_NS}" r:id="rId20"/>', 2, 5.5, 3.0)
+    body = (
+        _picture("rId9", "sken.png", 6.0, 8.0, 1)
+        + _PAGE_BREAK
+        + table
+        + _PAGE_BREAK
+        + f"<w:p>{chart}</w:p>"
+        + _PAGE_BREAK
+        + "<w:p>"
+        + _textbox_run(TEXTBOX_TEXT, 1.5, 3.0, 5.0, 0.6, 7)
+        + "</w:p>"
+        + _PAGE_BREAK
+        + _PAGE_BREAK
+        + _p("Závěrečné shrnutí výzkumu na šesté straně.")
+        + '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/>'
+        '<w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" '
+        'w:footer="567" w:gutter="0"/></w:sectPr>'
+    )
+    document = XML_DECL + (
+        f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" '
+        f'xmlns:a="{A_NS}" xmlns:pic="{PIC_NS}" xmlns:mc="{MC_NS}" xmlns:wps="{WPS_NS}" '
+        f'xmlns:v="{V_NS}"><w:body>{body}</w:body></w:document>'
+    )
+    content_types = _PICTURE_CONTENT_TYPES.replace(
+        "</Types>",
+        f'<Override PartName="/word/charts/chart1.xml" ContentType="{_DRAWINGML}chart+xml"/>'
+        f'<Override PartName="/word/header1.xml" ContentType="{_CT}header+xml"/></Types>',
+    )
+    doc_rels = DOC_RELS.replace(
+        "</Relationships>",
+        f'<Relationship Id="rId9" Type="{_REL}image" Target="media/picture.png"/>'
+        f'<Relationship Id="rId10" Type="{_REL}header" Target="header1.xml"/>'
+        f'<Relationship Id="rId20" Type="{_REL}chart" Target="charts/chart1.xml"/>'
+        "</Relationships>",
+    )
+    header_rels = XML_DECL + (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId11" Type="{_REL}image" Target="media/logo.png"/>'
+        "</Relationships>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=ZIP_COMPRESSION) as zf:
+        for name, data in (
+            ("[Content_Types].xml", content_types.encode("utf-8")),
+            ("_rels/.rels", ROOT_RELS.encode("utf-8")),
+            ("docProps/core.xml", CORE_PROPS.encode("utf-8")),
+            ("word/_rels/document.xml.rels", doc_rels.encode("utf-8")),
+            ("word/_rels/header1.xml.rels", header_rels.encode("utf-8")),
+            ("word/document.xml", document.encode("utf-8")),
+            ("word/styles.xml", STYLES.encode("utf-8")),
+            ("word/header1.xml", header.encode("utf-8")),
+            ("word/charts/chart1.xml", OBJECTS_CHART.encode("utf-8")),
+            ("word/media/picture.png", _png(32, 44, 90)),
+            ("word/media/logo.png", _png(12, 6, 40)),
+        ):
+            info = zipfile.ZipInfo(name, date_time=ZIP_EPOCH)
+            info.compress_type = ZIP_COMPRESSION
+            info.create_system = ZIP_CREATE_SYSTEM
+            info.external_attr = 0o600 << 16
+            zf.writestr(info, data)
+    return buf.getvalue()
+
+
+def sample_txt() -> bytes:
+    return (
+        "Nálezová zpráva\n"
+        "Sonda II odkryla vrstvu ornice\n"
+        "a pod ní hnědou hlinitou vrstvu.\n"
+        "\n"
+        "Nalezeny zlomky keramiky a kosti.\n"
+        "\f"
+        "Příloha 1: soupis nálezů.\n"
+    ).encode("utf-8")
+
+
+def sample_csv() -> bytes:
+    return (
+        "id;text;datace;poznamka\n"
+        '1;Zlomek okraje hrnce;HB;"nalezen v sondě II, vrstva 2"\n'
+        "2;Zvířecí kost;;\n"
+        "3;Mazanice;HB;s otisky prutů\n"
+    ).encode("utf-8")
+
+
+def sample_tsv() -> bytes:
+    return ("id\ttext\tdatace\n1\tZlomek okraje hrnce\tHB\n2\tZvířecí kost\t\n").encode("utf-8")
+
+
+def sample_json() -> bytes:
+    data = {
+        "akce": "C-202212345",
+        "sonda": {"nazev": "Sonda II", "hloubka_cm": 110},
+        "nalezy": [
+            {"popis": "Zlomek okraje hrnce", "pocet": 3},
+            {"popis": "Zvířecí kost\nz výplně objektu", "pocet": 1},
+        ],
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+_SML = (
+    'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+)
+
+
+def _xlsx_cell(ref: str, value: object, style: int = 0, kind: str = "") -> str:
+    """One SpreadsheetML cell: an inline string, or a value with its type and style."""
+    if isinstance(value, str) and not kind:
+        return f'<c r="{ref}" t="inlineStr"><is><t>{value}</t></is></c>'
+    s = f' s="{style}"' if style else ""
+    t = f' t="{kind}"' if kind else ""
+    if isinstance(value, tuple):  # (formula, cached value)
+        return f'<c r="{ref}"{s}{t}><f>{value[0]}</f><v>{value[1]}</v></c>'
+    return f'<c r="{ref}"{s}{t}><v>{value}</v></c>'
+
+
+def _xlsx_sheet(rows: List[List[object]]) -> str:
+    """Rows of (value, style, type) or plain values; None leaves the cell out."""
+    out = []
+    for r, row in enumerate(rows, 1):
+        cells = []
+        for c, cell in enumerate(row):
+            if cell is None:
+                continue
+            value, style, kind = (
+                cell if isinstance(cell, tuple) and len(cell) == 3 else (cell, 0, "")
+            )
+            cells.append(_xlsx_cell(f"{'ABCDEFGHIJKL'[c]}{r}", value, style, kind))
+        out.append(f'<row r="{r}">{"".join(cells)}</row>')
+    return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet {_SML}><sheetData>{"".join(out)}</sheetData></worksheet>'
+
+
+def sample_xlsx() -> bytes:
+    """A sheet of find records as AMČR receives them: the numbers and dates are the content
+    (atrium-digital-convert#9). Styles: 1 `0.00`, 2 `#,##0`, 3 `0%`, 4 numFmt 14 (the locale's
+    short date), 5 `d.m.yyyy`, 6 `h:mm`. 44270 is 2021-03-15 in the 1900 date system."""
+    # fmt: off
+    nalezy = _xlsx_sheet([
+        ["Sonda", "Nález", "Počet", "Hloubka (m)", "Plocha (cm²)", "Podíl", "Datum výzkumu",
+         "Datum zápisu", "Čas", "Ověřeno", "Celkem"],
+        ["S3", "Zlomek okraje hrnce", (12, 0, ""), (1.5, 1, ""), (12345, 2, ""), (0.25, 3, ""),
+         (44270, 4, ""), (44271, 5, ""), (0.5625, 6, ""), (1, 0, "b"), (("C2*2", 24), 0, "")],
+        ["S4", "Zvířecí kost", (3, 0, ""), (0.3, 1, ""), None, None, None, None, None, (0, 0, "b")],
+    ])
+    # fmt: on
+    souradnice = _xlsx_sheet([["Bod", "X", "Y"], ["B1", (-744123.45, 1, ""), (-1043210.5, 1, "")]])
+    styles = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet {_SML}>'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="d\\.m\\.yyyy"/></numFmts>'
+        '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+        '<fill><patternFill patternType="gray125"/></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        + "".join(
+            f'<xf numFmtId="{n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            for n in (2, 3, 9, 14, 164, 20)
+        )
+        + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+        "</styleSheet>"
+    )
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    sheet_ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+    return _zip_parts(
+        [
+            (
+                "[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/xl/workbook.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                f'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="{sheet_ct}"/>'
+                f'<Override PartName="/xl/worksheets/sheet2.xml" ContentType="{sheet_ct}"/>'
+                '<Override PartName="/xl/styles.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                "</Types>",
+            ),
+            (
+                "_rels/.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/>'
+                "</Relationships>",
+            ),
+            (
+                "xl/workbook.xml",
+                f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook {_SML}><sheets>'
+                '<sheet name="Nálezy" sheetId="1" r:id="rId1"/>'
+                '<sheet name="Souřadnice" sheetId="2" state="hidden" r:id="rId2"/>'
+                "</sheets></workbook>",
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                f'<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/>'
+                f'<Relationship Id="rId2" Type="{rel}/worksheet" Target="worksheets/sheet2.xml"/>'
+                f'<Relationship Id="rId3" Type="{rel}/styles" Target="styles.xml"/>'
+                "</Relationships>",
+            ),
+            ("xl/styles.xml", styles),
+            ("xl/worksheets/sheet1.xml", nalezy),
+            ("xl/worksheets/sheet2.xml", souradnice),
+        ]
+    )
+
+
 # ── driver ───────────────────────────────────────────────────────────────────
 
 BUILDERS = {
@@ -801,11 +1761,29 @@ BUILDERS = {
     "garbled.pdf": garbled_pdf,
     "minimal.docx": minimal_docx,
     "image_only.pdf": image_only_pdf,
+    "blank_page.pdf": blank_page_pdf,
     "two_column.pdf": two_column_pdf,
     "ocr_layer.pdf": ocr_layer_pdf,
     "table.pdf": table_pdf,
     "rich.docx": rich_docx,
     "bare.docx": bare_docx,
+    "font_switch.pdf": font_switch_pdf,
+    "unmapped.pdf": unmapped_pdf,
+    "stamped_scan.pdf": stamped_scan_pdf,
+    "headings.pdf": headings_pdf,
+    "small_caps.pdf": small_caps_pdf,
+    "rotated.pdf": rotated_pdf,
+    "bold_titles.pdf": bold_titles_pdf,
+    "scan_page.docx": scan_page_docx,
+    "scan_page.pdf": scan_page_pdf,
+    "photo_text.docx": photo_text_docx,
+    "sample.txt": sample_txt,
+    "sample.csv": sample_csv,
+    "sample.tsv": sample_tsv,
+    "sample.json": sample_json,
+    "sample.xlsx": sample_xlsx,
+    "objects.docx": objects_docx,
+    "objects_pages.docx": objects_pages_docx,
 }
 
 NOTES = {
@@ -813,12 +1791,30 @@ NOTES = {
     "enrichable.pdf": "1 page, diacritic-free Czech archaeology — the LLM stage's input",
     "garbled.pdf": "WinAnsi declared over cp1250, no /ToUnicode — must trip decode-sanity",
     "minimal.docx": "heading + 2 paragraphs + 2x2 table + explicit page break",
-    "image_only.pdf": "text page + image-only page + blank page — G1 needs_ocr",
+    "image_only.pdf": "text page + image-only page + blank page — G1 needs_ocr; the blank page `blank` (D29)",
+    "blank_page.pdf": "text page + blank verso + text page — the blank page routed `empty`, no ATR (D29)",
     "two_column.pdf": "2 pages, 2 columns, title, running header, page-number footer, roman labels",
     "ocr_layer.pdf": "page image + invisible (3 Tr) text on both pages — G7 OCR layer",
     "table.pdf": "ruled 3x2 table between two paragraphs",
     "rich.docx": "title/localized headings, ins/del, footnote, text box, header/footer, 4 pages",
     "bare.docx": "minimal.docx without the document.xml Override — G4 lenient open",
+    "font_switch.pdf": "Czech letters from a second font subset mid-word; a Ts superscript (#5)",
+    "unmapped.pdf": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5)",
+    "stamped_scan.pdf": "page number over a full-page image → none; text page; half-page image (#5)",
+    "headings.pdf": "title, paragraphs and a table of smaller type; an OCR page's ',' — headings (#5)",
+    "small_caps.pdf": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
+    "rotated.pdf": "vertical table headers (ttb with a second subset, btt); a btt caption (#5)",
+    "bold_titles.pdf": "bold section titles at the body size; bold lines that are not titles (#5)",
+    "scan_page.docx": "text page, a page of one picture (a pasted scan), text page — the mixed DOCX: the picture page goes to the ATR, as a PDF page without text does (#84 decision 3); its picture a figure block (decision 6)",
+    "scan_page.pdf": "text page, a page of one scanned picture, text page — the mixed PDF: only the picture page needs the ATR (#84 H4, H6)",
+    "photo_text.docx": "a long paragraph, a photo, a caption on one page — visual lines; the page keeps its text, the photo a figure block (#9, #84 decision 6)",
+    "sample.txt": "two paragraphs, a form feed, a second page — the textual workflow (#9)",
+    "sample.csv": "a header row and rows with a text column among others — every column kept (#9)",
+    "sample.tsv": "the CSV's rows as tab-separated values (#9)",
+    "sample.json": "string values in objects and lists, with keys and numbers — every string kept (#9)",
+    "sample.xlsx": "find records: counts, decimals, an area, a share, two dates, a time, a boolean, a formula, a hidden sheet — every cell as displayed (#9)",
+    "objects.docx": "an inline and a display equation, a SmartArt of three nodes, a bar chart with titles, series and categories — read from the XML (v2.0.0-beta)",
+    "objects_pages.docx": "a ruled header with a logo over six pages: a picture, a table, a chart, a text box, nothing, running text — only the picture page to the ATR, the fifth `empty`; figure blocks on the picture and chart pages (#84 decisions 3, 6)",
 }
 
 

@@ -1,13 +1,15 @@
 name: Docker Build & Publish
 
+# A version tag is built, probed, scanned and promoted by release.yml's image job, so the release
+# certifies its images (atrium-project#81); this file covers pull requests, and the `:test` image a
+# merge into `test` publishes. The `release: published` trigger is gone too: a release created with
+# GITHUB_TOKEN never fired it.
 on:
-  push:
-    branches: [test, main]
-    tags: ['v*']
   pull_request:
     branches: [test, main]
-  release:
-    types: [published]
+    # `closed` lets a merge into `test` publish the `:test` image (docker-tool.reusable.yml);
+    # an unmerged close runs nothing.
+    types: [opened, synchronize, reopened, closed]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -28,55 +30,45 @@ jobs:
       contents: read
       packages: write
       security-events: write
-    uses: ufal/atrium-project/.github/workflows/docker-tool.reusable.yml@v1
+    uses: ufal/atrium-project/.github/workflows/docker-tool.reusable.yml@0ba471dfb305c6fc035687923c138d2b57433bd5  # v1
     secrets:
       # Explicit instead of `secrets: inherit` — the reusable declares and
       # needs only this one (#18). inherit handed it every repo secret.
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
-      image-name: ufal/atrium-llm-enrich
-      apt-packages: ""
+      # The images publish under THIS repository's name since v1.1.0-beta (#1): v1.0.0-beta
+      # still pushed to ghcr.io/ufal/atrium-llm-enrich-*, a package this repository cannot
+      # write (atrium-project#71, status of 2026-10-01, point 3). The new packages are private
+      # on creation: grant ufal/atrium-project read access for the hub's digital E2E.
+      image-name: ufal/atrium-digital-convert
+      # LibreOffice and the image's fonts: office documents are rendered for their pages
+      # (atrium-digital-convert#9), so the tests that convert a DOCX, DOC, ODT or RTF render it
+      # for real (tests/office_support.py skips them where LibreOffice is missing). Calc too: an
+      # XLSX or XLS is displayed by LibreOffice in cs-CZ and read as ODS (#9, motyc 11-18), and
+      # a test converts `sample.xlsx` for real. The runner is Ubuntu; `libreoffice-writer` and
+      # `libreoffice-calc` are the package names there for sure.
+      apt-packages: "libreoffice-writer libreoffice-calc fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core"
       pre-install-torch: ""
       # requirements-test.txt is listed because THIS job is the one that runs
-      # `pytest -m "not slow" --cov` (docker-tool.reusable.yml). It was omitted, so the
-      # file named "test requirements" was never installed in the job that runs the
-      # tests — the reusable's own `pip install pytest pytest-cov` was the only
-      # reason pytest worked at all. Two consequences, both real:
-      #   * every runtime dep a test needs had to be duplicated into requirements.txt
-      #     (pandas, pydantic, tqdm are there for exactly this reason);
-      #   * anything declared only in requirements-test.txt silently did not exist, so
-      #     tests/test_api_contract.py module-skipped on missing fastapi and the schema
-      #     validation tests failed on missing jsonschema.
-      # Adding it installs fastapi/httpx/python-multipart/openapi-spec-validator and
-      # jsonschema, which un-skips 5 previously-skipped tests (all passing).
-      requirements: "requirements.txt requirements_remote.txt requirements-test.txt"
+      # `pytest -m "not slow" --cov` (docker-tool.reusable.yml), and requirements_digital.txt
+      # because the converter's readers are what most tests exercise. The DOC/XLS/XLSX conversion
+      # tests run against a fake `soffice`; the rendering tests and one XLSX test need the real
+      # one (apt-packages).
+      requirements: "requirements.txt requirements_digital.txt requirements-test.txt"
       hf-model-cache: false
-      # NOTE: "base" is deliberately NOT listed. The Dockerfile stage order is
-      # base -> remote -> llm; the reusable workflow maps target="base" to an
-      # *empty* --target, which Docker resolves to the LAST declared stage
-      # (llm), not the base layer. Including "base" here would publish the
-      # llm image a second time under the unsuffixed tag instead of a real
-      # lean base image. base has no ENTRYPOINT and is not meant to be run
-      # standalone — remote, llm, digital and api are all publishable targets now,
-      # not just remote and llm as when this note was first written. (Targets now
-      # pass through verbatim, so listing "base" would build the real base
-      # stage — still pointless here, so it stays excluded.)
-      # W8: "digital" added. api_util/digital_to_json.py (808 lines, PROGRAM =
-      # "digital-convert") has existed and been tested for a while, but no Dockerfile
-      # stage built it and no target published it — so
-      # ghcr.io/ufal/atrium-llm-enrich-digital did not exist at ANY tag, and the
-      # two-originator path (scan vs born-digital) was reachable only through unit
-      # tests inside this repo. That is the "needs a published image" blocker on the
-      # sixth E2E stage.
-      build-targets: '["remote", "llm", "digital", "api"]'
-      # issue #55: `api` was declared in the Dockerfile but never built or published
-      # (roadmap B5), so ghcr.io/ufal/atrium-llm-enrich-api did not exist at any tag and
-      # there was nothing for ARÚP/ARÚB to deploy. Now published, and container-smoked:
-      # docker run -> wait for HEALTHCHECK healthy -> GET /health and /ready -> docker
-      # stop with a clean-exit assertion. The other three targets are batch CLIs.
+      # "base" is deliberately NOT listed: it has no ENTRYPOINT and is not meant to be run
+      # standalone.
+      #   digital — the converter CLI (api_util/digital_to_json.py): published, never pinned;
+      #             the hub's e2e-digital-smoke.yml runs it.
+      #   api     — THE production image (atrium-project#72): POST /reformat (POST /describe is
+      #             parked during the pilot and deprecated; the pipeline routes by its own step).
+      build-targets: '["digital", "api"]'
+      # The test job fails when more than 18 tests skip: the count after the research split
+      # (2026-12-06; the reasons are in the run's summary). Lower it when a skip goes; never raise it
+      # to pass a run.
+      max-skips: 18
+      # issue #55: the api image is container-smoked: docker run -> wait for HEALTHCHECK
+      # healthy -> GET /health and /ready -> docker stop with a clean-exit assertion.
       probe-targets: '["api"]'
-      # atrium-project#72: `api` is today's production image (the keyword stage's LLM half), its
-      # first-party files declared in .github/production-image.json and checked by workflow-lint;
-      # it leaves for atrium-keyword-extractor (atrium-nlp-enrich#40, #29) and `digital` becomes
-      # this repository's production image as `-api-digital` (#28). `remote`, `llm` and `digital`
-      # are batch CLIs today: published, never pinned.
+      # atrium-project#72: `api` is this repository's production image, its first-party files
+      # declared in .github/production-image.json and checked by workflow-lint.

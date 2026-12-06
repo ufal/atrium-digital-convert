@@ -1,245 +1,288 @@
-# llm-enrich API service 🧠
+# digital-convert API service
 
-LLM-based archaeological keyword extraction: text lines / documents in → per-line (or
-per-document) `extracted_keywords_cs` / `extracted_keywords_en` out. The service version is
-read from `para_config.txt` `[tool]` (single source of truth, never hard-coded).
+The HTTP service of the born-digital step (`api-digital`). It reads born-digital documents into docproc
+(`atr/docproc-json`), the layout format the ATR, AIS CR's text-recognition service, writes for scanned pages;
+ocr-postprocess builds the ATRIUM record from it. The version it reports is read from `para_config.txt`.
 
-It wraps the **torch-free** remote / lightweight-local engine (`llm_client_shared` +
-`openrouter_client` / `ollama_client`), so it never needs the GPU stack.
+* **`POST /reformat`** — the production endpoint the AMČR route calls. File (and optionally the
+  AMČR seed) in, docproc out; Markdown on request; run `paradata`. **Calls no other service** —
+  in the AMČR deployment the pipeline's orchestrator (Temporal) chains the steps.
+* **`POST /describe`** — parked during the AMČR pilot, deprecated in 2.1.0-beta and removed at the next major
+  version: a per-page assessment of what the converter read; calls no other service either
+  ([parked features](../docs/reference/parked.md)).
 
-## Quick start
+Inputs, by content (the extension only names the file), in two workflows: **visual**, PDF and the office
+documents DOCX, DOC, ODT and RTF (native text on the pages of a headless LibreOffice rendering); **textual**, ODS,
+XLSX, XLS (displayed by LibreOffice in cs-CZ, every cell as the sheet shows it), TXT, CSV, TSV and JSON, extracted
+as they are and never sent to the ATR. Images are not inputs: they go to the ATR. No model, no network, no GPU.
+
+## Start
+
+**At a glance:**
+
+| Image                                               | CPU / GPU        | Memory                                                                                                      | Volumes                                   | Calls out to                                                                                                        | Ready after                                                                         |
+|-----------------------------------------------------|------------------|-------------------------------------------------------------------------------------------------------------|-------------------------------------------|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| `ghcr.io/ufal/atrium-digital-convert-api:<version>` | CPU only; no GPU | budget about 1 GB plus `MAX_UPLOAD_MB` per `MAX_CONCURRENT_JOBS` slot; the largest peak measured was 783 MB | none (compose mounts `./data` as `/data`) | nothing                                                                                                             | about 3 s from a checkout (no model to load); the health check allows 30 s to start |
+
+The published image (2.0.0-beta or later, the release without its leading `v`) is what a deployment runs, and it
+needs no checkout. Start it in the background and wait until it is ready:
 
 ```bash
-pip install -r service/requirements.txt
-
-# choose a backend and give it a key/model, then launch:
-export LLM_BACKEND=openrouter OPENROUTER_API_KEY=sk-... OPENROUTER_MODEL=openai/gpt-4o-mini
-python -m service.api                     # honours PORT/HOST; default 0.0.0.0:8000
-# or, for development with auto-reload:
-uvicorn service.api:app --host 0.0.0.0 --port 8000
-# or:
-docker compose --profile api up -d
+docker run -d --name atrium-digital-convert -p 8000:8000 ghcr.io/ufal/atrium-digital-convert-api:<version>
+until curl -fsS http://localhost:8000/ready >/dev/null; do sleep 2; done
 ```
 
-Without a configured backend the service still starts: `/info` and `/health` respond and
-report `ready: false`, while the extraction endpoints return `503` until configured.
+From a checkout, with compose (`docker compose --profile api up -d`) or in a virtual environment, for development:
+
+```bash
+pip install -r service/requirements.txt          # the converter stack + the web server
+python -m service.api                            # binds $HOST:$PORT (0.0.0.0:8000); RELOAD=true for auto-reload
+```
+
+Then, from a second terminal:
+
+```bash
+curl -F file=@report.pdf http://localhost:8000/reformat
+curl -F file=@report.pdf -F markdown=true http://localhost:8000/reformat
+curl -F file=@report.pdf -F document_json=@seed.json http://localhost:8000/reformat
+```
+
+The README's [quick start](../README.md#quick-start) generates a sample PDF and shows the expected docproc. Stop the
+container with `docker rm -f atrium-digital-convert`.
+
+## Models and caches
+
+Nothing is downloaded at start or per request: the converter has no model and needs no network.
+
+| What                                                               | From where                                       | Revision                           | Into          | Without egress                                                                |
+|--------------------------------------------------------------------|--------------------------------------------------|------------------------------------|---------------|-------------------------------------------------------------------------------|
+| LibreOffice and its fonts (office documents, XLSX, XLS)            | in the image                                     | the image's package                | —             | nothing needed; a deployment without it answers 501 for DOCX/DOC/ODT/RTF/XLS  |
 
 ## Endpoints
 
-| Method | Path                     | Purpose                                                                                                                                                                                                                                                                            |
-|--------|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/info`                  | service identity + capabilities: `service`, `version`, `endpoints`, `limits` (every [limit](#limits), current value), `limits_meta` (the variable behind each), `vocabulary` (terms, and how many reach each prompt), `backend`, `model`, `ready`, `supported_inputs`, `languages` |
-| GET    | `/health`                | liveness probe — 200 always, even mid-shutdown. `?deep=true` additionally checks the backend is configured (503 on fail or while draining)                                                                                                                                         |
-| GET    | `/ready`                 | readiness probe (issue #55) — 503 until the backend is serviceable, 200 while serving, 503 the instant `SIGTERM` arrives. The Kubernetes `readinessProbe`/`startupProbe` target                                                                                                    |
-| POST   | `/extract_keywords`      | extract keywords from an uploaded document                                                                                                                                                                                                                                         |
-| POST   | `/extract_keywords_text` | extract keywords from an inline JSON `{"text": "...", "document_json": {...}}` body (document mode)                                                                                                                                                                                |
+| Method | Path        | Purpose                                                                                                    |
+|--------|-------------|------------------------------------------------------------------------------------------------------------|
+| GET    | `/info`     | identity, version, endpoints, limits and settings, capabilities                                            |
+| GET    | `/health`   | liveness; `?deep=true` checks the readers and the record schema                                            |
+| GET    | `/ready`    | readiness: 503 before start-up checks pass and while draining                                              |
+| POST   | `/reformat` | born-digital file → docproc (+ Markdown on request)                                                        |
+| POST   | `/describe` | deprecated: born-digital file → docproc + per-page assessment ([parked](../docs/reference/parked.md))      |
 
-### `POST /extract_keywords` (multipart form)
+### `POST /reformat` (multipart form)
 
-| Field           | Default    | Notes                                                                                                                                                                                                          |
-|-----------------|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `file`          | *required* | `.csv` / `*.teitok.xml` → line-level; `.md` / `.txt` → document-level. Any other suffix → 415 `unsupported_media_type`                                                                                         |
-| `document_json` | —          | optional record or AMČR seed (JSON); comes back as `document_json` with only the `enrichment` block updated. Not a JSON object → 422 `invalid_record`; schema-invalid → accepted, `document_json_schema_error` |
+| Field              | Required | Meaning                                                                                                      |
+|--------------------|----------|--------------------------------------------------------------------------------------------------------------|
+| `file`             | yes      | the document                                                                                                 |
+| `document_json`    | no       | the AMČR seed (`doc_id`, `source.sha512`, `filename`, `media_type`), read only; an empty part counts as none |
+| `markdown`         | no       | `true` to also get the document rendered as annotated Markdown (`json_to_md`; a development view)            |
 
-```bash
-curl -X POST "http://localhost:8000/extract_keywords" -F "file=@sample.csv"
-curl -X POST "http://localhost:8000/extract_keywords_text" \
-     -H "Content-Type: application/json" -d '{"text": "Výzkum odhalil základy gotického kostela."}'
-curl -s http://localhost:8000/info
-```
+The response:
 
-### Response schema
+| Field            | Meaning                                                                                                                                                                                                                                                                   |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `service`        | `atrium-digital-convert`                                                                                                                                                                                                                                                  |
+| `doc_id`         | the seed's `doc_id`, else derived from the file name (`atrium_document.canonical_doc_id`)                                                                                                                                                                                 |
+| `docproc`        | the docproc: pages, blocks with their `lines[]`, a `figure` block per picture, `metadata.routing` ([schemas/docproc](../schemas/docproc/README.md))                                                                                                                       |
+| `reader`         | how the file was read: `kind`, `workflow` (`visual`, `textual`), `media_type`, `origin`, `engine`, `pages`, `conversion` (DOC/XLS/XLSX; a spreadsheet's with its `locale`), `rendering` (office documents: `tool`, `version`, `from`, `to`, `pages`, `sha512`), `notes`   |
+| `rendered_pdf`   | an office document's rendered PDF (`media_type`, `sha512`, base64 `data`), when the ATR (a page routed `atr`) or page-classification (a page with a `figure` block) reads it. The docproc's pages and boxes are its pages. Not stored; use these bytes, never a re-render |
+| `markdown`       | only with `markdown=true`                                                                                                                                                                                                                                                 |
+| `limits_applied` | the splitting the result rests on: lines of a textual input wrapped at `MAX_LINE_CHARS` (`split`). Nothing is sampled; a limit that would cut content fails the call                                                                                                      |
+| `paradata`       | the call's Process Run Crate `CreateAction` (paradata 3.0, below). No paradata file is written                                                                                                                                                                            |
 
-```json
-{
-  "service": "atrium-llm-enrich",
-  "doc_id": "sample",
-  "backend": "openrouter",
-  "model": "openai/gpt-4o-mini",
-  "mode": "line",
-  "results": [
-    {
-      "file_id": "input",
-      "page": 1,
-      "line": 1,
-      "categ": "Clear",
-      "quality_score": 0.9,
-      "original_text": "Výzkum odhalil základy gotického kostela.",
-      "enrichment": {
-        "extracted_keywords_cs": ["základy", "gotický kostel"],
-        "extracted_keywords_en": ["foundations", "Gothic church"],
-        "teater_category": "kostel",
-        "confidence_score": 0.9
-      }
-    }
-  ],
-  "stats": {"processed": 1, "skipped_filter": 0, "skipped_error": 0, "aborted": 0, "attempted": 1, "truncated": 0},
-  "limits_applied": [],
-  "paradata": {"@id": "urn:uuid:…", "@type": "CreateAction", "…": "…"}
-}
-```
+**The seed.** Read, never written: its `doc_id` names the result, and its `sha512` is compared with the
+uploaded bytes **before anything is read** (for a DOC/XLS, before the LibreOffice conversion). A mismatch is
+refused (422 `source_digest_mismatch`), so nothing is produced for the wrong file.
 
-| Field                        | Type           | Description                                                                                                                                                                              |
-|------------------------------|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `service`                    | str            | canonical tool id (`atrium-llm-enrich`)                                                                                                                                                  |
-| `doc_id`                     | str            | document id: from the upload filename, or the sent record's `doc_id` (`/extract_keywords_text`)                                                                                          |
-| `backend`                    | str            | active LLM backend (`openrouter` / `ollama`)                                                                                                                                             |
-| `model`                      | str            | model id (`<model>@<host>` for Ollama)                                                                                                                                                   |
-| `mode`                       | str            | `line` (CSV/TEITOK) or `document` (MD/TXT, inline text)                                                                                                                                  |
-| `results`                    | list           | line mode: `file_id`, `page` (int), `line` (int), `categ`, `quality_score`, `original_text`, `enrichment`; document mode: `file_id`, `locator`, `page` (label or null), `enrichment`     |
-| `stats`                      | object         | `processed`, `skipped_filter`, `skipped_error`, `aborted`, `attempted`; line mode adds `truncated` (and `unprocessed` after an abort); document mode may add `repaired`, `dropped_items` |
-| `limits_applied`             | list           | every [limit](#limits) that shaped the result (below)                                                                                                                                    |
-| `document_json`              | object         | only when a record was sent and the run contributed: the record, with the `enrichment` block updated                                                                                     |
-| `document_json_schema_error` | str            | only when the returned record does not validate (the sent record's problem)                                                                                                              |
-| `paradata`                   | object         | the call's provenance, a Process Run Crate `CreateAction` (below)                                                                                                                        |
+**`paradata`** (paradata schema 3.0): `object` names the upload as `original` and the seed as
+`atrium/document-json`, `result` the docproc as `atr/docproc-json`, each by SHA-512. When a page needs the ATR
+the docproc is an intermediate, `stored: false`: the ATR's docproc is the stored one. An office document's
+rendered PDF is in `result` too, returned or not, as `rendered-pdf` with `stored: false` (a stand-in name; whether
+AMČR stores it is AMČR's to settle): the docproc's pages and boxes are its. The pinned export options are among the
+`parameters`. `graphic_min_side_pt` is the smallest image counted as a picture, and `figures_without_box` counts the
+drawings the rendering could not box, when there are any. `paradataRecord` lists the components used, each with its
+own terms and LibreOffice with its version; no licence of the output is computed.
 
-The exact types — every field above, the `enrichment` object and the record — are in
-[`openapi.json`](openapi.json) ([OpenAPI](#openapi-the-typed-contract)).
+**The text layer.** Every page in `pages[]` carries the converter's verdict in `textLayer`:
 
-**`paradata`** is the call's provenance (atrium-project#71): one Process Run Crate `CreateAction`,
-built by `atrium_rocrate.create_action()`. Its `@id` is the call's `run_uuid`, which also stamps
-every block the call wrote into `document_json`; `object` is the upload (by content hash) and the
-record sent, `result` the blocks written and the keyword results (`results.json`); `agent` is
-`ATRIUM_RUN_AGENT` when set. The service writes no paradata file. An error response carries no
-action. Hub
-[`docs/rocrate_export.md`](https://github.com/ufal/atrium-project/blob/main/docs/rocrate_export.md) §5
-describes it.
+* `digital`: the layer decodes;
+* `garbled`: the layer does not decode (CP1250 read as CP1252, U+FFFD and control characters);
+* `ocr`: a prior OCR run;
+* `none`: no text layer.
 
-`limits_applied` (a list) names every [limit](#limits) that shaped the result without
-refusing it (atrium-project#53): the vocabulary terms left out of the prompt
-(`vocab_prompt_budget_tokens`, `trimmed` — present on every response while the vocabulary does
-not fit), lines whose reply was cut (`llm_max_new_tokens`, `skipped`), a document given up after
-too many failed lines (`llm_max_consecutive_errors`, `stopped`). `[]` when no limit applied.
+A PDF's `garbled`, `ocr` and `none` pages also carry `needsAtr: true` with a `needsAtrReason`, and are routed `atr`
+in `metadata.routing.pages[]`; an empty page is routed `empty` and is not in `pages[]`. No document is refused for
+its pages. An office document (DOCX, DOC, ODT, RTF) keeps its own text, read in full from its XML, but the PDF rule
+holds for it too: a page with no text of its own (no line outside its running header and footer) that shows a
+picture goes to the ATR, a pasted scan the usual case. A page of a table, a chart or a text box alone keeps its text.
+Its `textLayer` stays the rendering's (`digital` or `none`). A rule, a page border or a repeated logo alone sends no
+page, and a page with nothing on it is `empty`.
+
+**What a page shows.** Each picture is a `figure` block after the page's text and table blocks: a raster image of at
+least 24 pt each way, not counting a logo that recurs at the same place on other pages, and, in a DOCX, each chart,
+SmartArt diagram, shape and embedded object, boxed on the rendering from its size in the DOCX. A figure block has a
+`bbox` and no `lines`, `content` or `imageRef`: the docproc holds where a picture is, not the picture
+(atrium-project#84 decision 6). A drawing the rendering cannot box keeps no `bbox`. With the pages routed `atr`, the
+pages holding a figure block are the pages page-classification reads (decision 4). A chart drawn as vectors in a PDF
+is not a figure.
+
+### `POST /describe` (parked, deprecated)
+
+Parked during the AMČR pilot: not part of the pipeline. Deprecated in 2.1.0-beta and removed at the next major
+version; the per-page assessment continues on the `research` branch. The service still answers it: the conversion
+of `/reformat`, then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta).
+Its fields and routes are in [parked features](../docs/reference/parked.md).
 
 ## Errors
 
-Every error has one JSON body (hub `docs/agent_skill_strategy.md` §4.4, atrium-project#32
-item 2): `{"status": <int>, "reason": <code or null>, "detail": "<text>"}`. `detail` is always
-a string. A limit refusal adds `limit` (`{key, env, value, observed, unit}`); a request
-validation error adds FastAPI's list of problems as `errors`.
+Every error has one JSON body, `{status, reason, detail}`, the same in every ATRIUM service (`ErrorBody` in
+[`openapi.json`](openapi.json)).
+`reason` is a registered code or `null`, and refusals of a born-digital input name the converter's finer
+cause in `cause`. Each row gives the status, the cause and what to do.
 
-| Code | `reason`                 | Meaning                                                                                                                                    |
-|------|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| 413  | `limit_exceeded`         | over `MAX_UPLOAD_MB`, or (document mode) a document that does not fit `LLM_CONTEXT_WINDOW` with the prompt and the reply                   |
-| 415  | `unsupported_media_type` | the file is not `.csv`, `.teitok.xml`, `.md` or `.txt`; `accepted` lists the suffixes (it was a bare 422 before atrium-project#32 round 2) |
-| 422  | `invalid_record`         | the `document_json` sent is not UTF-8 JSON, not an object, or has a newer `schema_version` major — refused before any model call           |
-| 422  | `limit_exceeded`         | document mode: the model's reply was cut at `LLM_MAX_NEW_TOKENS` — split the document, or send it as lines                                 |
-| 422  | `null`                   | unusable input (missing filename, malformed CSV or TEITOK — a 500 before round 2 — no lines), or request validation (`errors`)             |
-| 500  | `null`                   | processing failure                                                                                                                         |
-| 502  | `null`                   | upstream LLM backend error: retries exhausted, or the provider refused the request (its reply is in `detail`)                              |
-| 503  | `null`                   | backend not configured / not ready, or the replica is shutting down (client retries)                                                       |
+| Status | `reason`                 | Meaning                                                                                                                                                                                                        | What to do                                                                         |
+|--------|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------|
+| 413    | `limit_exceeded`         | a part over `MAX_UPLOAD_MB`                                                                                                                                                                                    | raise `MAX_UPLOAD_MB` for large originals (see Large documents), or split the file |
+| 415    | `unsupported_media_type` | not a type the converter reads, an image among them (`cause`: `unsupported`, `legacy_office_unsupported`; `accepted` lists the types)                                                                          | send a type in `accepted`; an image or a scanned document goes to the ATR          |
+| 422    | `source_digest_mismatch` | the seed's `source.sha512` is not the uploaded file's                                                                                                                                                          | send the file the seed was made for, or a new seed                                 |
+| 422    | `invalid_record`         | `document_json` cannot be opened (not UTF-8 JSON, not an object, a newer schema major)                                                                                                                         | send the seed AMČR made; update this service if the record is newer                |
+| 422    | `limit_exceeded`         | over `MAX_PAGES` or `LIBREOFFICE_TIMEOUT_S`; a repeated ODF cell or row past the repeat cap (`limit.effect` `trimmed`: no content is cut)                                                                      | raise the setting `limit.env` names, or split the document                         |
+| 422    | `null`                   | an empty or broken file (`cause`: `corrupt` — a CSV/JSON that does not parse, a reading that would skip content —, `encrypted`, `zip_limits_exceeded`, `conversion_failed` — a failed conversion or rendering) | repair or decrypt the file `cause` names                                           |
+| 429    | `busy`                   | `MAX_CONCURRENT_JOBS` conversions already running; retry after `Retry-After`                                                                                                                                   | retry after `Retry-After`; raise `MAX_CONCURRENT_JOBS` if memory allows            |
+| 501    | `null`                   | an office document (DOCX, DOC, ODT, RTF), an XLSX or an XLS with no LibreOffice, or a PDF with no pypdfium2, in this deployment (`cause`: `dependency_missing`)                                                | use the image (it has LibreOffice)                                                 |
+| 503    | `null`                   | the service is shutting down; retry against a live replica                                                                                                                                                     | retry on another replica                                                           |
 
-## Configuration (environment)
-
-| Variable              | Default                  | Meaning                                                                                   |
-|-----------------------|--------------------------|-------------------------------------------------------------------------------------------|
-| `PORT`                | `8000`                   | port the service **binds**, and the one `service/healthcheck.py` probes (issues #55, #58) |
-| `HOST`                | `0.0.0.0`                | bind address (issue #58). ⚠️ see the warning below                                        |
-| `GRACEFUL_SHUTDOWN_S` | `20`                     | seconds uvicorn waits for in-flight requests (issue #55)                                  |
-| `RELOAD`              | `false`                  | filesystem auto-reload — development only                                                 |
-| `LOG_LEVEL`           | `INFO`                   | root logger level for the `python -m service.api` start path (issue #61)                  |
-| `ALLOWED_ORIGINS`     | `*`                      | CSV of CORS origins                                                                       |
-| `LLM_BACKEND`         | `openrouter`             | `openrouter` or `ollama`                                                                  |
-| `OPENROUTER_API_KEY`  | —                        | **required, secret** — key for the OpenRouter backend                                     |
-| `OPENROUTER_MODEL`    | —                        | **required** — OpenRouter model id                                                        |
-| `OLLAMA_HOST`         | `http://localhost:11434` | Ollama server URL                                                                         |
-| `OLLAMA_MODEL`        | —                        | **required** for the ollama backend — Ollama model tag                                    |
-
-Every limit — `MAX_UPLOAD_MB`, `LLM_TIMEOUT`, `LLM_MAX_RETRIES`, `LLM_CONTEXT_WINDOW` and the
-rest — is listed under [Limits](#limits).
-
-`PORT` and `HOST` are read by `service/api.py`'s `__main__` block, which is what the `api`
-image's `ENTRYPOINT` (`python -m service.api`) runs. Before issue #58 the entrypoint baked
-`--port 8000` into an exec-form array — which runs no shell, so `$PORT` could not expand —
-while `service/healthcheck.py` read it. Setting `PORT` therefore moved the health *probe*
-and not the listener, and the container reported unhealthy forever.
-
-> ⚠️ `HOST=127.0.0.1` yields a container that reports **healthy** and serves nobody:
-> `service/healthcheck.py` always probes loopback by design and never reads `HOST`, so a
-> loopback bind passes every probe while being unreachable from outside the container.
-
+`source_digest_mismatch` is in the shared registry (`service/atrium_service.py`, vendored from the hub),
+so every ATRIUM service's spec publishes it.
 
 ## Limits
 
-Every limit is an environment setting (atrium-project#53, factor III), declared in
-`tool_limits.py` and reported with its current value by `GET /info` (`limits`; `limits_meta`
-says which variable sets it and whether the value came from the environment, `llm_config.txt`
-or the default). A malformed value stops the service at startup, naming the variable. An input
-over a limit is refused with the [harmonised error](#errors); a limit that shapes a result
-without refusing it is named in `limits_applied`. `tests/test_limits_contract.py` checks this
-table against `tool_limits.py` and `.env.example`.
+Every limit and setting is an environment variable, declared in
+`tool_limits.py`. `GET /info` reports its current value (`limits`), and `limits_meta` says which variable
+sets it and whether the value came from the environment or the default. A
+malformed value stops the service at startup, naming the variable. `tests/test_limits_contract.py`
+checks this table against `tool_limits.py` and `.env.example`.
 
-| Key (`/info`)                  | Variable                                                        | Default | Unit     | Over the limit                                                                                                                                                                                                                                                                                                                                                                          |
-|--------------------------------|-----------------------------------------------------------------|---------|----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `max_upload_mb`                | `MAX_UPLOAD_MB`                                                 | 10      | MB       | 413 `limit_exceeded` — per part (the file, `document_json`) and for the whole `/extract_keywords_text` body                                                                                                                                                                                                                                                                             |
-| `llm_context_window`           | `LLM_CONTEXT_WINDOW`                                            | 128000  | tokens   | sizes the vocabulary prompt (terms that do not fit are left out — standing `trimmed` note) and, in document mode, the document: one that does not fit with the prompt and the reply → 413 `limit_exceeded`. The default depends on the backend — 128000 `openrouter`, 32000 `ollama`, as in each client's CLI — after `CONTEXT_WINDOW` in `llm_config.txt`; sent to Ollama as `num_ctx` |
-| `llm_max_new_tokens`           | `LLM_MAX_NEW_TOKENS`                                            | 2048    | tokens   | a reply cut at it is never used: document mode → 422 `limit_exceeded`; line mode → the line gets no result, `skipped` note. OpenRouter `max_tokens`, Ollama `num_predict`                                                                                                                                                                                                               |
-| `llm_timeout`                  | `LLM_TIMEOUT`                                                   | 300     | s        | the call is retried (`LLM_MAX_RETRIES`)                                                                                                                                                                                                                                                                                                                                                 |
-| `llm_max_retries`              | `LLM_MAX_RETRIES`                                               | 3       | attempts | only a timeout, a connection error, HTTP 429 or 5xx is retried; once they run out: document mode → 502, line mode → that line is an error                                                                                                                                                                                                                                               |
-| `llm_max_consecutive_errors`   | `LLM_MAX_CONSECUTIVE_ERRORS`                                    | 10      | errors   | line mode: the document is given up, `stopped` note (the lines before keep their results)                                                                                                                                                                                                                                                                                               |
-| `vocab_prompt_budget_tokens`   | — (derived: `LLM_CONTEXT_WINDOW` − `LLM_MAX_NEW_TOKENS` − 512)  | —       | tokens   | vocabulary terms past it are left out of the prompt — standing `trimmed` note, and a warning at startup                                                                                                                                                                                                                                                                                 |
-| `document_input_budget_tokens` | — (derived: the window, less the reply and the document prompt) | —       | tokens   | document mode: a longer document → 413 `limit_exceeded`; `null` until the engine is warm                                                                                                                                                                                                                                                                                                |
+| Key (`/info`)                   | Variable                            | Default | Unit    | Over the limit                                                                                                                            |
+|---------------------------------|-------------------------------------|---------|---------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `max_upload_mb`                 | `MAX_UPLOAD_MB`                     | 250     | MB      | 413 `limit_exceeded` — per part (the file, `document_json`)                                                                               |
+| `max_pages`                     | `MAX_PAGES`                         | 2000    | pages   | 422 `limit_exceeded` — split the document                                                                                                 |
+| `max_concurrent_jobs`           | `MAX_CONCURRENT_JOBS`               | 2       | jobs    | 429 `busy` with `Retry-After`                                                                                                             |
+| `libreoffice_timeout_s`         | `LIBREOFFICE_TIMEOUT_S`             | 120     | s       | 422 `limit_exceeded` — LibreOffice did not convert a DOC/XLS/XLSX, or render an office document, in time                                  |
+| `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured   |
+| `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off                 |
+| `max_line_chars`                | `MAX_LINE_CHARS`                    | 1000    | chars   | a longer line of a text-only input or a spreadsheet row is wrapped; each wrap is a `split` in the paradata `limits`; 0 = never            |
+| `odf_repeat_cap`                | `ATRIUM_TEXT_INGEST_ODF_REPEAT_CAP` | 100     | repeats | the shared reader expands a repeated ODF cell or row at most this often                                                                   |
 
-Token counts here are estimates at 4 characters per token (`llm_client_shared.approx_token_count`),
-the same estimate that sizes the vocabulary prompt. The vocabulary shares the window with the
-document: with a window too small for both, `document_input_budget_tokens` is small, and a
-document over it is refused rather than sent and answered with no results.
+**Large documents** (measured on 15 AMČR excavation reports, up to 156 MB and 529 pages;
+[what they showed](../docs/evaluation/amcr-samples.md)):
+
+* **Upload.** The upload is held in memory, so the 250 MB default (AMČR's operational setting)
+  accepts every sample. AMČR's originals reach about 1.5 GB. A deployment can raise `MAX_UPLOAD_MB`
+  for them, but above 250 MB memory, concurrency and timeouts are not yet tested (measured up to
+  156 MB). The orchestration can instead split the file by pages. The 413 names the setting.
+* **Memory follows the text, not the file size.** The server's peak reached 783 MB, for a 282-page
+  report, and 560 MB for the 156 MB one. Budget about 1 GB plus `MAX_UPLOAD_MB` per
+  `MAX_CONCURRENT_JOBS` slot.
+* **An office document's rendered PDF travels in the answer.** `rendered_pdf` is base64, about 4/3 of the
+  PDF's size, so a DOCX full of photographs gives a large response: it comes whenever a page goes to the ATR or
+  holds a figure block, and the rendering keeps the images' resolution for the ATR and page-classification.
+* **Time.** `/reformat` took 3–58 s per document; `/describe` takes the same, as it calls no other tool.
+
+## Partial results
+
+A limit that would cut content fails the call: nothing partial is returned. Read these before using the result:
+
+- `needsAtr` pages are routed `atr`: a PDF's pages with no usable text layer, and an office document's pages with
+  no text of their own that show a picture. The ATR's docproc is then the stored one, and this docproc is an
+  intermediate (`stored: false` in the paradata).
+- An office page with text keeps its text as the XML holds it: text inside a picture on such a page (a photo of a
+  page beside a paragraph, a scan with a caption) is not read; the picture is a figure block, for
+  page-classification.
+- `limits_applied` lists the splitting the result rests on: lines of a textual input wrapped at `MAX_LINE_CHARS`
+  (`split`), each in full. It is `[]` when nothing was split.
+
+## Known limits
+
+- Headings come from font size and bold body-size titles, not from a layout model, so a complex layout
+  gets fewer headings than a layout model finds; `BOLD_HEADING_MAX_SHARE=0` switches the bold-title rule
+  off.
+- PDFs and office documents give line boxes; spreadsheets and text files give pages and lines without positions.
+- A PDF page whose fonts do not map to Unicode for some letters keeps its text layer, the lost letters shown as
+  U+FFFD: that is left to ocr-postprocess's scoring, not a reason for the ATR. A layer that does not decode at all
+  is `garbled` and goes to the ATR (`needsAtr`).
+- An unruled table of two columns is read by column and footnotes are not marked; unruled tables of three or more
+  columns, letter-spaced captions and doubled letters are repaired
+  ([the AMČR samples](../docs/evaluation/amcr-samples.md)).
+- The upload is held in memory: the default 250 MB accepts most reports, and larger originals need
+  `MAX_UPLOAD_MB` raised per deployment; above 250 MB that is not yet tested (see Large documents).
+
+## Configuration (environment)
+
+| Variable                  | Default   | Meaning                                                                                                  |
+|---------------------------|-----------|----------------------------------------------------------------------------------------------------------|
+| `PORT`                    | `8000`    | port the service **binds**, and the one `service/healthcheck.py` probes                                  |
+| `HOST`                    | `0.0.0.0` | bind address; see the note below                                                                         |
+| `GRACEFUL_SHUTDOWN_S`     | `20`      | seconds uvicorn waits for in-flight requests                                                             |
+| `RELOAD`                  | `false`   | filesystem auto-reload — development only                                                                |
+| `LOG_LEVEL`               | `INFO`    | root logger level for the `python -m service.api` start path                                             |
+| `ALLOWED_ORIGINS`         | `*`       | CSV of CORS origins                                                                                      |
+| `LIBREOFFICE_BIN`         | —         | the LibreOffice binary for DOC/XLS/XLSX and the renderings; unset → `soffice` or `libreoffice` on `PATH` |
+
+Every limit and setting — `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_LINE_CHARS` and the rest — is
+listed under [Limits](#limits); `.env.example` is the complete ledger.
+
+> **Note:** `HOST=127.0.0.1` yields a container that reports **healthy** and serves nobody:
+> `service/healthcheck.py` always probes loopback by design and never reads `HOST`.
 
 ## How it works
 
-On startup the service loads `llm_config.txt` + the archaeological vocabulary, builds the
-system prompt and Pydantic schema once, and binds a `chat_fn` to the chosen backend. Each
-request writes the upload to a temp file and calls `llm_client_shared.run_line_level` (CSV/
-TEITOK) or `run_document_level` (MD/TXT) in a threadpool, so the event loop stays responsive.
-Backend warmup failures are recorded rather than fatal, keeping `/info` and `/health` live.
+`/reformat` runs the same converter as the command line
+(`api_util/digital_to_json.py`), in a worker thread, inside one of `MAX_CONCURRENT_JOBS` slots:
 
-## Shutdown behavior (issue #55)
+1. **Input check** — an empty file (`corrupt`), a seed that cannot be opened (`invalid_record`), then the
+   seed's `source.sha512` against the original's bytes.
+2. **Read** — PDF and DOCX with this repository's structural readers (`digital_pdf.py`: words,
+   lines, columns, running headers and footers, headings, ruled tables, the per-page census;
+   `digital_docx.py`), ODT/ODS/RTF with the shared reader atrium-ocr-postprocess owns
+   (`text_formats.py`, vendored byte-identical; `digital_text.py`), DOC after a headless
+   LibreOffice conversion with a throw-away profile (`digital_legacy.py`), and an XLSX or XLS as
+   the ODS LibreOffice makes of it, displayed in cs-CZ (every cell as the sheet shows it).
+3. **Check the text layer** — decode sanity per line, `needsAtr` per page; no document is refused for its pages.
+4. **Build and gate the docproc** — `api_util/docproc_writer.py`, validated against its schema
+   (`schemas/docproc/`); a docproc that fails is never returned. The paradata name the original and the docproc by SHA-512 and list the
+   components that ran, each with its own terms (`para_config.txt`).
+5. The parked `/describe` only: the **report** (`api_util/digital_report.py`), run from `service/describe.py`.
 
-The `api` image declares `HEALTHCHECK` (shallow `GET /health` via the vendored
-`service/healthcheck.py`) and `STOPSIGNAL SIGTERM`, and sets `ENV GRACEFUL_SHUTDOWN_S=20`,
-which `service/api.py`'s `__main__` block passes to uvicorn as
-`timeout_graceful_shutdown`. (It was the `--timeout-graceful-shutdown 20` CLI flag until
-issue #58 moved the whole start command into that block so `$PORT` could be honoured.)
+The command line runs the same steps, the same output gate and the same Markdown view (`--markdown` is
+`markdown=true`). It refuses the same inputs (an empty file exit 4, an unreadable seed exit 3) and records the same
+paradata parameters. What differs, and why: [docs/usage.md](../docs/usage.md#the-command-line-and-the-service).
+`tests/test_cli_service_parity.py` holds the two sides to the same docproc (byte for byte), Markdown and refusals.
 
-On `SIGTERM` the service flips `GET /ready` to **503** at once (so an orchestrator stops
-routing to it), starts refusing new work in `_require_engine()` with a 503, and lets
-uvicorn finish in-flight requests before exiting. `GET /health` deliberately stays 200
-throughout — a liveness probe failing mid-shutdown would get the container killed before
-the drain completed.
+## Shutdown behaviour
 
-⚠️ llm-enrich's slow work happens **inside** the request: one remote LLM call per line,
-each bounded by `LLM_TIMEOUT` (default 300s). A large document can therefore legitimately
-run longer than the 20s drain budget and be cut short. Raise both
-`GRACEFUL_SHUTDOWN_S` and the deployment's grace period together for that
-workload — see `docs/k8s_deployment.md` ("Known limits") in the hub.
-
-A clean shutdown exits **143** (128 + SIGTERM), not 0: uvicorn re-raises the captured
-signal on purpose so a supervisor sees the real cause. That is a normal stop, not a crash.
+On SIGTERM `/ready` turns 503 at once, so the load balancer stops routing. New conversions are
+refused with 503, and in-flight ones finish within `GRACEFUL_SHUTDOWN_S`. `/health` stays 200, so
+a liveness probe does not kill a draining pod.
 
 ## OpenAPI (the typed contract)
 
-The service's OpenAPI document is committed as [`service/openapi.json`](openapi.json) and
-attached to every release as `openapi.json` with its `openapi.json.sha256` (atrium-project#32
-round 2). It is what a client is generated from: every request and response field is typed,
-every error response is the `ErrorBody` above, the registered `reason` codes are listed in
-`x-atrium-reason-codes`, and a returned record is typed by the vendored record schema
-(`AtriumDocument`). `GET /info` reports `openapi_sha256`, the digest of the spec the running
-image serves — equal to the release's `openapi.json.sha256` for an image built from that tag.
+`service/openapi.json` is committed and attached to every release; `/info` reports its digest as
+`openapi_sha256`. The spec declares the service id `atrium-digital-convert` and its former id
+`atrium-llm-enrich` (`x-atrium-service-previous`), and publishes the reason codes under
+`x-atrium-reason-codes`. Regenerate it after an API change:
 
-- **After an API change**, regenerate and commit it:
-  `python atrium_openapi.py export --app service.api:app --out service/openapi.json`.
-  `tests/test_openapi_contract.py` fails while it is stale.
-- **Compatibility.** Each release compares its spec with the previous release's
-  (`release.yml`, `atrium_openapi.py compare` with oasdiff): a breaking change fails the
-  release unless the major version went up (for 0.x, that means 1.0), and a removed reason
-  code always fails. New fields, endpoints and reason codes are additive.
-- **fastapi and pydantic are pinned** exactly (`service/requirements.txt`,
-  `requirements-test.txt`): the spec is generated by them. Bump both by hand and regenerate.
+```bash
+python atrium_openapi.py export --app service.api:app --out service/openapi.json
+python atrium_openapi.py check  --app service.api:app --spec service/openapi.json
+```
 
 ## Tests
 
-`tests/test_api_contract.py` (hermetic, `importorskip("fastapi")`) asserts the §4 meta-contract
-against the in-process app, and drives both endpoints with a canned engine to hold every
-response — 200s and refusals — to the published schema. `tests/test_openapi_contract.py`
-(vendored from the hub) checks the committed spec itself. Run:
-`pytest -m "not slow" tests/test_api_contract.py tests/test_openapi_contract.py`.
+```bash
+pytest tests/test_api_contract.py tests/test_openapi_contract.py   # the contract
+pytest tests/test_describe.py tests/test_digital_report.py         # the parked /describe and its routes
+pytest tests/test_digital_formats.py tests/test_digital_to_json.py # the converter
+pytest tests/test_cli_service_parity.py                            # the CLI and the service agree
+```
+
+`tests/test_describe.py` also checks that `/describe` opens no connection to another service.

@@ -1,5 +1,7 @@
 # .github/workflows/scheduled-smoke.yml
-# Nightly run of the FULL test suite, in a from-scratch environment.
+# An on-demand run of the FULL test suite, in a from-scratch environment.
+# Run by dispatch only (Actions -> this workflow -> Run workflow), for example before a release: the CI
+# agreement of 11 November 2026 allows no scheduled runs. The file keeps its name so links still work.
 #
 # What this replaced, and why (issue atrium-project#10): the step used to run
 # `pytest -m slow` against a repo with 0 tests marked @pytest.mark.slow. pytest exits 5
@@ -20,14 +22,13 @@
 # silently stops installing shows up as a growing skip list rather than as nothing.
 #
 # PARAM block (mirrors docker.yml build args for consistency):
-#   APT_PACKAGES     — no extra apt deps for the base image
 #   PRE_INSTALL_TORCH — torch is not pre-installed for the CPU-only smoke run
 #   REQUIREMENTS     — base + test requirements (no LLM stack)
 #
 # Infra note: this job runs on GitHub-hosted ubuntu-latest (CPU-only).
 # GPU inference tests live in gpu-inference.yml on self-hosted runners.
 
-name: Scheduled Smoke Tests
+name: Fresh-environment Smoke Tests (manual)
 
 # Mirrors the hub's e2e-pipeline-smoke.yml: a smoke run that is already executing is
 # the one carrying the signal, so a later trigger queues rather than killing it.
@@ -38,18 +39,11 @@ concurrency:
 permissions:
   contents: read
   actions: read
-  issues: write          # required by "Open Issue on Failure"; GitHub's 403 asked
-                         # for exactly this (x-accepted-github-permissions: issues=write).
-                         # A permissions block WITHOUT it pins issues=none -> 403.
 
 on:
-  schedule:
-    # Weekly Monday 04:00 UTC
-    - cron: '0 4 * * 1'
   workflow_dispatch:
 
 env:
-  APT_PACKAGES: ""
   PRE_INSTALL_TORCH: ""
   REQUIREMENTS: "requirements.txt requirements-test.txt"
 
@@ -72,35 +66,21 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/pip
-          key: pip-smoke-${{ runner.os }}-${{ hashFiles('requirements.txt', 'requirements-test.txt') }}
+          key: pip-smoke-${{ runner.os }}-${{ hashFiles('requirements.txt', 'requirements_digital.txt', 'requirements-test.txt', 'requirements_flexiconv.txt') }}
           restore-keys: |
             pip-smoke-${{ runner.os }}-
 
       - name: Install dependencies
-        # requirements-test.txt already carries pdfplumber + python-docx, so Layer A of
-        # the digital-convert converter runs here. flexiconv is added for the two tests
-        # that skip without its CLI; torch stays out, because gpu-inference.yml already
-        # covers the torch-gated tests on a runner that has a GPU.
+        # requirements-test.txt carries the converter's readers and the web stack, so the
+        # whole suite runs here — /describe included. flexiconv is added
+        # for the two tests that skip without its CLI. No LibreOffice: the DOC/XLS tests run
+        # against a fake `soffice`.
+        # A failed install fails the lane: it used to be swallowed (`|| echo`), so the tests it
+        # gates would only have shown up as one more skip.
         run: |
-          pip install -r requirements.txt -r requirements-test.txt
-          pip install -r requirements_flexiconv.txt || echo "[smoke] flexiconv unavailable — its tests will report as skipped below"
+          pip install -r requirements.txt -r requirements_digital.txt -r requirements-test.txt
+          pip install -r requirements_flexiconv.txt
 
       - name: Run the full suite
         # No exit-5 tolerance: a run that collects no tests is a failure, not a pass.
         run: python -m pytest tests/ -v --tb=short -rs
-
-      - name: Open Issue on Failure
-        # Ported from atrium-translator / alto-postprocess (#18, 2026-07-29 audit):
-        # this repo's smoke test previously failed into the void — nobody was
-        # notified, so a red scheduled run looked identical to a green one.
-        if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: 'Scheduled Smoke Test Failed',
-              body: 'The automated smoke test failed. Please review the action logs: ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
-              labels: ['bug', 'automated issue']
-            })

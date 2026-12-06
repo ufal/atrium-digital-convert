@@ -4,19 +4,39 @@
     "note": "minimal.docx without the document.xml Override — G4 lenient open",
     "sha256": "a318e43b12d74dba569a3e76d0164214d4ae175915996fd96a82fa2fbf951a86"
   },
+  "blank_page.pdf": {
+    "bytes": 1507,
+    "note": "text page + blank verso + text page — the blank page routed `empty`, no ATR (D29)",
+    "sha256": "633d3f3ba88fdb51fab864bff6dbbe81708368bcca626658fede0e9eac6599c1"
+  },
+  "bold_titles.pdf": {
+    "bytes": 4460,
+    "note": "bold section titles at the body size; bold lines that are not titles (#5)",
+    "sha256": "815038aaffc5ccc7ab7109da318f5e55cdd61f69a2d1a3fc12047b227f640fa5"
+  },
   "enrichable.pdf": {
     "bytes": 884,
     "note": "1 page, diacritic-free Czech archaeology — the LLM stage's input",
     "sha256": "fc521f4359df8c7b7a56eb4e758cbe0f493813eff852a416982c9c0cd2218483"
+  },
+  "font_switch.pdf": {
+    "bytes": 1675,
+    "note": "Czech letters from a second font subset mid-word; a Ts superscript (#5)",
+    "sha256": "b9a984245d6b9d5087110347a8a25d03da4f8edc03683a0d80af8c35bcf60a08"
   },
   "garbled.pdf": {
     "bytes": 722,
     "note": "WinAnsi declared over cp1250, no /ToUnicode — must trip decode-sanity",
     "sha256": "f985edd2a1f886e3f0f37a381b5aff3736d01e0f8f031febd08a8e927a09fcde"
   },
+  "headings.pdf": {
+    "bytes": 2696,
+    "note": "title, paragraphs and a table of smaller type; an OCR page's ',' — headings (#5)",
+    "sha256": "d6ecf68642300b2dd7219a80acc66d5af5b782da13f8ea2ba7ef4f18e1608203"
+  },
   "image_only.pdf": {
     "bytes": 1474,
-    "note": "text page + image-only page + blank page — G1 needs_ocr",
+    "note": "text page + image-only page + blank page — G1 needs_ocr; the blank page `blank` (D29)",
     "sha256": "7acef68b9931450e209e43ac7842cbc1f7f44ee929ab34ff90861cf9274c8e34"
   },
   "minimal.docx": {
@@ -29,15 +49,80 @@
     "note": "2 pages, 3 text blocks, no diacritics — happy path for bbox + group_id",
     "sha256": "a1a820cec34892d05880fb22a0b900acd3eede535869aed4c6732b0e83cddece"
   },
+  "objects.docx": {
+    "bytes": 12978,
+    "note": "an inline and a display equation, a SmartArt of three nodes, a bar chart with titles, series and categories — read from the XML (v2.0.0-beta)",
+    "sha256": "a9e07b81d84d17a943ccc46009a2543eb730677a5c7d15ce0aceb26bb0d2cfd0"
+  },
+  "objects_pages.docx": {
+    "bytes": 15099,
+    "note": "a ruled header with a logo over six pages: a picture, a table, a chart, a text box, nothing, running text — only the picture page to the ATR, the fifth `empty`; figure blocks on the picture and chart pages (#84 decisions 3, 6)",
+    "sha256": "aa046d9a3fc92390033b2044b83a2c6ba046949c5c024bbc07933a91cf8e1f4a"
+  },
   "ocr_layer.pdf": {
     "bytes": 1303,
     "note": "page image + invisible (3 Tr) text on both pages — G7 OCR layer",
     "sha256": "fe1a3a2dce800f9c5c8b80c3cbec55abe6d8a4a175cf8abdc1b6451ea1269cc2"
   },
+  "photo_text.docx": {
+    "bytes": 5903,
+    "note": "a long paragraph, a photo, a caption on one page — visual lines; the page keeps its text, the photo a figure block (#9, #84 decision 6)",
+    "sha256": "2016ed842b08dd73bd076b8ab47014b569068a09dd79e88ea92ca7ff04ab9e07"
+  },
   "rich.docx": {
     "bytes": 8678,
     "note": "title/localized headings, ins/del, footnote, text box, header/footer, 4 pages",
     "sha256": "80bbacf81970663749bb8ead8ad9ccec3b2e944b0b29b643250f9b69a2156477"
+  },
+  "rotated.pdf": {
+    "bytes": 1881,
+    "note": "vertical table headers (ttb with a second subset, btt); a btt caption (#5)",
+    "sha256": "b996845333e95560d805a517bd02796b01a1a91820165fb16998b9b0f096b12b"
+  },
+  "sample.csv": {
+    "bytes": 131,
+    "note": "a header row and rows with a text column among others — every column kept (#9)",
+    "sha256": "2c1d8c26acffcd0a95493156befbb8cd347f8334b3509254f2944093a4eb1a05"
+  },
+  "sample.json": {
+    "bytes": 262,
+    "note": "string values in objects and lists, with keys and numbers — every string kept (#9)",
+    "sha256": "526f274e30019a6c1a04604eba133b45650c8fa56475ec795f40d34d9b09b8f6"
+  },
+  "sample.tsv": {
+    "bytes": 59,
+    "note": "the CSV's rows as tab-separated values (#9)",
+    "sha256": "88a0cc05a59a13fb013d5c0dc5a9cb58fec946a5a92cb876b9b7d717c4dfade4"
+  },
+  "sample.txt": {
+    "bytes": 151,
+    "note": "two paragraphs, a form feed, a second page — the textual workflow (#9)",
+    "sha256": "5326ea85e85256898b99e9cce2a4460f5fa40de4774fa7b47488ba3d2872b81e"
+  },
+  "sample.xlsx": {
+    "bytes": 6176,
+    "note": "find records: counts, decimals, an area, a share, two dates, a time, a boolean, a formula, a hidden sheet — every cell as displayed (#9)",
+    "sha256": "210ab42b248361c5de076fa9a5ef9a02f8caba9d4fa370194caa51eab96e51bd"
+  },
+  "scan_page.docx": {
+    "bytes": 6683,
+    "note": "text page, a page of one picture (a pasted scan), text page — the mixed DOCX: the picture page goes to the ATR, as a PDF page without text does (#84 decision 3); its picture a figure block (decision 6)",
+    "sha256": "3f6932a3362e95750f6d2481f53edae6c13d80bbe167d1870a320eb6815fe113"
+  },
+  "scan_page.pdf": {
+    "bytes": 1572,
+    "note": "text page, a page of one scanned picture, text page — the mixed PDF: only the picture page needs the ATR (#84 H4, H6)",
+    "sha256": "61ac6a4d650dfd71182182bdc00555fd15d0bcc3299ce9dbc39a0ecac80d6f14"
+  },
+  "small_caps.pdf": {
+    "bytes": 1847,
+    "note": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
+    "sha256": "022d59f64cbf6599bff69d6f3495e0f639d3bec8f4a6a015acef2a92d845907a"
+  },
+  "stamped_scan.pdf": {
+    "bytes": 1623,
+    "note": "page number over a full-page image → none; text page; half-page image (#5)",
+    "sha256": "4c9034e892e83e7c3192088ce22b17438251b59450e3ab79d335476a0f187cb6"
   },
   "table.pdf": {
     "bytes": 1391,
@@ -48,5 +133,10 @@
     "bytes": 1976,
     "note": "2 pages, 2 columns, title, running header, page-number footer, roman labels",
     "sha256": "a9c19d72c8a13ab5f5c8761beb39cd88c6d8abba80f566ee57f11361de107310"
+  },
+  "unmapped.pdf": {
+    "bytes": 912,
+    "note": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5)",
+    "sha256": "7ceecd3ee2e2821404d2398f399be4d25e24525ceaf55b64274091731177b470"
   }
 }

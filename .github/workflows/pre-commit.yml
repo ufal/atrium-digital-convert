@@ -1,4 +1,4 @@
-# atrium-llm-enrich — pre-commit in CI
+# atrium-digital-convert — pre-commit in CI
 #
 # Thin caller for ufal/atrium-project's pre-commit.reusable.yml (#18, T3).
 # BLOCKING: a failing hook fails the check. This repo's own
@@ -8,8 +8,6 @@
 name: pre-commit
 
 on:
-  push:
-    branches: [test, main]
   pull_request:
     branches: [test, main]
 
@@ -22,4 +20,4 @@ permissions:
 
 jobs:
   pre-commit:
-    uses: ufal/atrium-project/.github/workflows/pre-commit.reusable.yml@v1
+    uses: ufal/atrium-project/.github/workflows/pre-commit.reusable.yml@0ba471dfb305c6fc035687923c138d2b57433bd5  # v1

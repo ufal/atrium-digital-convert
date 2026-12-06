@@ -15,8 +15,9 @@ To re-vendor:
 
 1. Copy the files from atrium-nlp-enrich (same relative paths).
 2. Run ``python3 tests/test_vendored_teitok_parity.py`` and paste its output over
-   ``VENDORED`` below.
-3. Commit the copies and the new pins together.
+   ``VENDORED`` below; set ``ADOPTED["commit"]`` to the nlp-enrich commit the files came from
+   (``git -C ../atrium-nlp-enrich rev-parse HEAD``) and ``ADOPTED["release"]`` to its first release.
+3. Commit the copies and the new pins together (atrium-project docs/shared_components.md).
 
 When an atrium-nlp-enrich checkout sits next to this repo (``../atrium-nlp-enrich``),
 the copies are also compared with it byte for byte. That check is skipped when the
@@ -25,6 +26,7 @@ checkout is absent (CI). A copy kept under another path here names its nlp-enric
 """
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -32,18 +34,28 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NLP_ENRICH = REPO_ROOT.parent / "atrium-nlp-enrich"
 
+#: The owner revision the copies were taken from (atrium-project#82): 328da74, atrium-nlp-enrich's
+#: v2.0.0-beta (2026-11-28). Only the writer's sample (`data_samples/TEITOK/CTX000000002.teitok.xml`)
+#: changed since afc5aaf (2026-11-25): it was made again for #84's decision 1 (#50). "release" is the
+#: nlp-enrich release that first carries it.
+ADOPTED = {
+    "owner": "atrium-nlp-enrich",
+    "commit": "328da74640e285cabb9698078dcb57cf6a258250",
+    "release": "v2.0.0-beta",
+}
+
 VENDORED = {
-    "api_util/teitok_read.py": "861be1187ee130a2251b475325eab1785e6a50d1fb363ebe161407e2f498c280",
-    "api_util/flexiconv_convert.py": "4b9d8ba14628cf0f85fb402b35c5778aca9ce808f639d0b68e4b13ef3e83b654",
-    "api_util/bbox_scale.py": "3bc5669f72bbabb63fb8c5e1e8d9bf9ad8ed920cf603102a25b5271b55b7ab3b",
-    "requirements_flexiconv.txt": "b89e439836318f6322192f3cf658ea2f95741b015849b575ad8d8f32074580f8",
+    "api_util/teitok_read.py": "801daba6a37138561d1bcdf65895cf9bbbffea6826705bf91cf616da78479c47",
+    "api_util/flexiconv_convert.py": "e7152923d1b9cf8a04c54442774aa4d5adda4cc44d7e3852771a3bb831b4ed9b",
+    "api_util/bbox_scale.py": "a3198dfdb8ab9dad0688139678514f4cdea86d066bc6a12c814f7e24937011f4",
+    "requirements_flexiconv.txt": "f2b35e605c8e4483762150ddb0417a5bde280d06682c4713a6e0620ce3458c59",
     "tests/test_flexiconv_convert.py": "9c35b68b5e414df303a81a9b055524a40e7c16473eeacdfbaea9c97841d33401",
     "tests/fixtures/teitok/flexiconv/alto.teitok.xml": "78a816383999f644e3c96834a2dc85e73f545c1672e94676b4190de607e0430a",
     "tests/fixtures/teitok/flexiconv/hocr.teitok.xml": "6269e0fc38b17bcc092c9bbd1c0980e6d4c6a4475b4f1d84207deb86cb0ad885",
     "tests/fixtures/teitok/flexiconv/md.teitok.xml": "fac1588e979eb0273938a584fe8446e1bc22f380908572372fc8092617a088e1",
     "tests/fixtures/teitok/flexiconv/page.teitok.xml": "b5749dfd7ee4317d62a6f5771b44479d202f5db3545a9dec0b741e2e03138190",
     "tests/fixtures/teitok/flexiconv/txt.teitok.xml": "178a152004ce337819e0ad0c08680a8b5d686911558d21ddef99e35ca9501e35",
-    "tests/fixtures/teitok/writer/CTX000000002.teitok.xml": "ac775d849aae7178eca2192748b5e508b71e92802282bfbad2f3969f8b40024e",
+    "tests/fixtures/teitok/writer/CTX000000002.teitok.xml": "e146875825c6100b7e2ae7a7b8a36134e122168dbc319b728baa7f62a4989185",
 }
 
 #: Copies kept under another path than in atrium-nlp-enrich: the writer's released sample
@@ -71,6 +83,14 @@ def test_vendored_copy_matches_a_sibling_nlp_enrich_checkout(rel):
     if not upstream.is_file():
         pytest.skip("no ../atrium-nlp-enrich checkout next to this repo")
     assert _digest(REPO_ROOT / rel) == _digest(upstream), f"{rel} drifted from atrium-nlp-enrich"
+
+
+def test_adopted_names_an_immutable_owner_revision():
+    assert ADOPTED["owner"] == NLP_ENRICH.name
+    assert re.fullmatch(r"[0-9a-f]{40}", ADOPTED["commit"]), (
+        "a full commit SHA, not a branch or a short SHA"
+    )
+    assert re.fullmatch(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", ADOPTED["release"])
 
 
 def test_the_writer_is_not_vendored():

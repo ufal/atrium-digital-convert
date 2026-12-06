@@ -1,0 +1,161 @@
+# Formats and what the docproc holds
+
+Every input format, how it is recognised and read, and which layout cues reach which docproc field. The output is
+docproc ([schemas/docproc/](../../schemas/docproc/README.md)), not the record; the development dict behind the
+Markdown view keeps the older record-shaped names (`lines[].group_id`, `style`, `tables[]`), listed last in the table
+below.
+
+## Formats
+
+The type is decided by the file's content. The extension only names the file, so a mislabelled
+upload is read as what it is; for plain text it chooses the dialect (`.csv`, `.tsv`, `.json`).
+Each type takes one of two workflows:
+
+* **visual**: a document with pages. Every page gets a text-layer verdict, and a PDF page whose text cannot be
+  used is `needsAtr`, so the whole document goes to the ATR with that page forced. An office document keeps its
+  native text and takes its pages from a LibreOffice rendering (see below); a page of it with no text of its own
+  that shows a picture is `needsAtr` too, as a PDF page without text is. Each picture is a `figure` block: with the
+  forced pages, the pages holding one are the ones for page-classification.
+* **textual**: text with nothing to render, extracted as it is. It has no page geometry and never goes to the
+  ATR, only straight to scoring.
+
+| Input | Workflow | Recognised by                        | Text from                                                                   | `sourceFormat` | Pages                                                | Geometry                             |
+|-------|----------|--------------------------------------|-----------------------------------------------------------------------------|----------------|------------------------------------------------------|--------------------------------------|
+| PDF   | visual   | `%PDF-`                              | `digital_pdf.py` (pdfplumber, pypdfium2)                                    | `pdf-digital`  | PDF pages, named by `/PageLabels` (`i`, `ii`, `A-1`) | exact boxes, points, top-left origin |
+| DOCX  | visual   | ZIP with `word/document.xml`         | `digital_docx.py` (python-docx, lxml)                                       | `docx`         | the rendering's pages                                | boxes measured on the rendering      |
+| DOC   | visual   | OLE2 with a `WordDocument` stream    | headless LibreOffice → DOCX → `digital_docx.py`                             | `doc`          | the rendering's pages (of the DOCX)                  | boxes measured on the rendering      |
+| ODT   | visual   | ZIP, ODF `mimetype`                  | `text_formats.py`, the shared reader (vendored from atrium-ocr-postprocess) | `odt`          | the rendering's pages                                | boxes measured on the rendering      |
+| RTF   | visual   | `{\rtf`                              | `text_formats.py`                                                           | `rtf`          | the rendering's pages                                | boxes measured on the rendering      |
+| ODS   | textual  | ZIP, ODF `mimetype`                  | `text_formats.py`                                                           | `ods`          | one per sheet, labelled by the sheet name            | none                                 |
+| XLSX  | textual  | ZIP with `xl/workbook.xml`           | headless LibreOffice, cs-CZ → ODS → `text_formats.py`                       | `xlsx`         | one per sheet, labelled by the sheet name            | none                                 |
+| XLS   | textual  | OLE2 with a `Workbook`/`Book` stream | headless LibreOffice, cs-CZ → ODS → `text_formats.py`                       | `xls`          | one per sheet                                        | none                                 |
+| TXT   | textual  | text, not one of the below           | `digital_text.py`, with the shared reader's decoding                        | `txt`          | form-feed sections                                   | none                                 |
+| CSV   | textual  | text named `.csv`                    | `digital_text.py` (the standard `csv` module)                               | `csv`          | one                                                  | none                                 |
+| TSV   | textual  | text named `.tsv`/`.tab`             | `digital_text.py`                                                           | `tsv`          | one                                                  | none                                 |
+| JSON  | textual  | text named `.json`                   | `digital_text.py` (the standard `json` module)                              | `json`         | one                                                  | none                                 |
+
+* **`sourceFormat` of a PDF** is `pdf-scanned` when no page's text layer is used (every page needs the ATR),
+  else `pdf-digital`, a mixed PDF too. `txt`, `csv`, `tsv` and `json` are values this repository's schema copy adds
+  to the ATR's list.
+* **Refused with a reason:**
+  * images: `unsupported`, HTTP 415. Images skip digital-convert and go to the ATR;
+  * PPTX, ODP, EPUB, Markdown, JSON Lines, HTML, XML (ALTO, PAGE, hOCR among them), compressed files and any other
+    type: `unsupported`, HTTP 415, which lists the accepted types;
+  * an encrypted file: `encrypted`;
+  * a broken one: `corrupt`. This includes a CSV with a quoting error, a JSON that is not one document, a DOCX
+    table whose rows or cells cannot be read, a PDF that pypdfium2 cannot open or whose pages pypdfium2 and
+    pdfplumber count differently, and a reading the shared reader would only make by skipping content;
+  * a ZIP bomb: `zip_limits_exceeded`.
+* **Office documents: native text on rendered pages** (`office_render.py`, `render_place.py`).
+  * The text is the native reader's. It reads the document as written: headings, notes, tables, tracked changes
+    accepted.
+  * A DOCX is read in full from its XML, including text outside its runs: an equation (Office Math) joins its
+    paragraph as linear text (`x^2`, `a/b`, `√x`); a SmartArt diagram's node text and a chart's titles, axis
+    titles, series names and text categories follow their anchor paragraph, as a text box does. A chart's numbers
+    are not read: the rendering draws them. Comments stay out, as in the rendering. An embedded OLE object (an
+    Equation 3.0 formula, a pasted workbook) has no text in the XML; it counts among the page's graphics. A table
+    in a header, footer or note gives its cells' text as lines of that region, without a table block.
+  * The pages are LibreOffice's rendering of the document, read by the light PDF engine. The rendering is made from
+    a copy with the tracked changes accepted (DOCX and ODT; a DOC from its converted DOCX), because LibreOffice
+    draws deletions.
+  * Each native line is matched word by word to the rendering, in reading order, and cut where the rendering breaks
+    it. A line of the docproc is therefore a visual line of the native text, with the box of its rendered words
+    (`measured`).
+  * A native line the rendering does not show, such as hidden text or a text box with no size, keeps its text on
+    the page of the line before it, with `bboxPrecision: absent`. It is never dropped.
+  * Each page then gets the PDF page's decode verdicts as flags, but its text is what the XML holds: a layer that
+    does not decode never sends an office page to the ATR. What does is the PDF rule (atrium-project#84 decision
+    3): a page with **no text of its own that shows a picture**, that is no line outside its running header and
+    footer, and at least one picture (24 pt or more, not a repeated logo, or a drawing). Such a page is `needsAtr`,
+    routed `atr`, and the whole document goes to the ATR, as the rendered PDF: a scan pasted into a report is the
+    usual case. Its `textLayer` stays the rendering's. A page of a table, a chart or a text box alone keeps its
+    text (they are the page's own text); a rule, a page border or a repeated logo sends no page; a page with nothing
+    on it is `empty`. ODT and RTF follow the same rule; their headers and footers are not read.
+  * Each picture a page shows is a `figure` block after its text and table blocks (decision 6): a raster image of
+    the rendering, or a DOCX's chart, SmartArt diagram, shape or OLE object. A drawing is boxed on the rendering:
+    its size comes from the DOCX (`wp:extent`, a VML shape's style, an OLE object's original size), and the box is
+    the rendering's image of that size (an OLE preview) or the vector paths of that size nearest its anchor, on the
+    anchor's page or the page before. A drawing not found keeps no box, and the paradata count it
+    (`figures_without_box`). A figure block has no `lines`, `content` or `imageRef`.
+  * Text inside a picture on a page with text (a photo of a page beside a paragraph, a caption paragraph under a
+    scan) is not read: the page keeps its text, and its figure block puts it among the pages for
+    page-classification.
+  * The rendered PDF is what the ATR and page-classification read for an office document: page-classification
+    takes PDFs only, and the page numbers of both must be the docproc's. It comes back as `rendered_pdf` from
+    `/reformat` whenever one of them reads it: a page is forced to the ATR or holds a figure block. The command
+    line writes it then with `--rendered-out`.
+  * The paradata name it for every office document by SHA-512 in `result`, as `rendered-pdf` with `stored: false`
+    (a stand-in name; decision 5): the docproc is built on it, whether or not anything reads it. A rerun lays the
+    pages out the same, so the docproc does not change, but the PDF's own bytes may differ: a later step uses the
+    bytes handed over, never a re-render.
+* **The textual workflow: extracted as it is.**
+  * A TXT keeps its physical lines; a blank line ends a paragraph (one block).
+  * A CSV or TSV row is one line of its non-empty cells joined by a tab, the header row and every column included
+    (the shared reader would keep only a `text` column).
+  * A JSON gives every string value, in document order, one block each. Keys, numbers, booleans and null are
+    structure.
+  * The decoding is the shared reader's: BOM, UTF-8, then the archive's code pages (cp1250 first). Undecodable bytes
+    become U+FFFD and stay for scoring to judge.
+  * A line longer than `MAX_LINE_CHARS` (1000) is wrapped at a word boundary, as ocr-postprocess's own text path
+    does. Each wrap is a `split` in the paradata `limits` and in `limits_applied`.
+  * Decode flags (`decode:garbled`) stay on the lines, but a textual page never needs the ATR.
+* **No geometry is fabricated.** The textual workflow's docproc pages carry no size and their blocks no `bbox`, as
+  the schema allows for flow documents.
+* **Spreadsheets: every cell, as the sheet displays it.** In AMČR's sheets the numbers and dates are the content.
+  * A row's non-empty cells become one line, joined by a tab, as a CSV row does: text, numbers, dates, times,
+    percentages, currency, booleans, and a formula as its cached result.
+  * An ODS stores the text each cell displayed, and that text is read. A typed cell without it keeps its stored
+    value (`1.5`, `2021-03-15`), counted in the note `ods_values_as_stored`.
+  * An XLSX or XLS stores raw values and number formats, and how they read depends on the viewer's locale. So
+    LibreOffice displays the sheet in cs-CZ (`SPREADSHEET_LOCALE` in `api_util/digital_legacy.py`, set in the run's
+    throw-away profile) and the ODS it makes is read: `12`, `1,50`, `12 345`, `25 %`, `15.3.2021`, `13:30`, `PRAVDA`.
+    The digit groups' no-break space is read as a space. The paradata name the locale (`spreadsheet_locale`).
+  * Every sheet is read, hidden ones too, and each sheet is one block, so a consumer keeps a sheet together. A
+    repeated cell or row past `ATRIUM_TEXT_INGEST_ODF_REPEAT_CAP` fails the conversion rather than dropping content.
+    Spreadsheet cell grids are a follow-up.
+* **The shared reader.** ODT, ODS and RTF, and an XLSX or XLS as the ODS LibreOffice makes of it, go through
+  atrium-ocr-postprocess's reader (the hub's "one document reader"), not a second fork.
+  `tests/test_vendored_reader_parity.py` pins the copy by its SHA-256. The para-drift workflow
+  compares it with ocr-postprocess's `test` head, and the hub's `scripts/revendor_shared.sh`
+  refreshes it.
+* **LibreOffice** (conversion and rendering):
+  * LibreOffice runs headless, with a private, throw-away profile and a time limit
+    (`LIBREOFFICE_TIMEOUT_S`). `LIBREOFFICE_BIN` names the binary (default: `soffice` or
+    `libreoffice` on `PATH`).
+  * The paradata name the original file by its SHA-512, so the run describes the file that
+    was uploaded, not the converted or rendered one. `sourceFormat` is the original's.
+  * LibreOffice is listed among the run's components with its version, as a fact.
+  * A spreadsheet's conversion sets the profile's locale (cs-CZ, above); a rendering sets none.
+  * Without LibreOffice an office document, an XLSX or an XLS fails with `dependency_missing` (HTTP 501, CLI exit
+    2). PDF, ODS and the text-only inputs still work.
+* **The OCR-layer census of a PDF** (pypdfium2) decides whether a page's text layer is a prior OCR run. It fails
+  closed: without pypdfium2 a PDF fails with `dependency_missing` (HTTP 501, CLI exit 2), and a page whose census
+  cannot be taken keeps its words and goes to the ATR (`none`, `needsAtr`, its reason naming the census). Until
+  v2.0.2-beta such a page passed as born-digital text.
+
+## What the docproc holds
+
+| Layout cue                | PDF (light engine)                                     | DOCX, DOC                                                          | ODT / RTF                | ODS / XLSX / XLS | TXT / CSV / TSV / JSON                     | docproc field (development dict)                                         |
+|---------------------------|--------------------------------------------------------|--------------------------------------------------------------------|--------------------------|------------------|--------------------------------------------|--------------------------------------------------------------------------|
+| Pages                     | PDF pages, named by `/PageLabels`                      | the rendering's pages                                              | the rendering's pages    | sheets           | form-feed sections (TXT); one              | `pages[].pageNumber`, routing (`pages[]`: `page`, `page_index`)          |
+| Text blocks / paragraphs  | vertical gaps, per column                              | one per paragraph and page, one per table cell                     | paragraph, table cell    | sheet            | paragraph (TXT), file, string value (JSON) | `blocks[]` with `lines[]` (`lines[].group_id`)                           |
+| Lines                     | visual lines                                           | visual lines of the native text                                    | the same                 | rows             | physical lines, rows; wrapped at 1000      | `blocks[].lines[]`                                                       |
+| Reading order             | words, columns (column-major), headers first           | document order; text boxes, SmartArt and charts after their anchor | document order           | row order        | file order                                 | `readingOrder` (`lines[]` order)                                         |
+| Headings                  | font size against the body size; bold body-size titles | outline level, then style name (`Heading N`, `Nadpis N`)           | —                        | —                | —                                          | `type: heading`, `level` (`style.heading_level`)                         |
+| Bold / italic             | font name                                              | run → character style → paragraph style                            | —                        | —                | —                                          | — (`style.bold` / `.italic`)                                             |
+| Running header / footer   | margin lines repeated across pages, page numbers       | each section's header and footer                                   | —                        | —                | —                                          | `type: header` / `footer` (`style.region`)                               |
+| Footnotes                 | —                                                      | footnotes and endnotes                                             | —                        | —                | —                                          | `type: footnote` (`style.region = footnote`)                             |
+| Tables                    | ruled tables                                           | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
+| Bounding boxes, page size | exact, points, top-left origin                         | measured on the rendering, points                                  | the same                 | none             | none                                       | block and line `bbox`, `bboxPrecision`, page `width`/`height` (`canvas`) |
+| Graphics                  | pictures 24 pt or more, not a repeated logo            | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
+| Untrustworthy text        | mojibake, unmapped glyphs, no text layer, prior OCR    | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
+| A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | page `needsAtr`, `needsAtrReason`; routing `atr`                         |
+
+* **The engine.** The light engine uses `requirements_digital.txt`: permissive licences, no models, no network, no
+  OCR. (The opt-in Docling engine is on the `research` branch since 2.1.0-beta.)
+* **Coordinates.** A PDF's boxes are on the displayed page: the origin is the top-left corner of the CropBox, after
+  /Rotate, in 1/72 inch × UserUnit, and `userUnit` is written when it is not 1. They are checked against pdfium's
+  rendering of rotated, cropped and offset pages.
+* **Output gate.** A docproc is never written if it fails any of these:
+  * the proposal schema (`schemas/docproc/document.atrium-proposal.schema.json`);
+  * the seed digest check.

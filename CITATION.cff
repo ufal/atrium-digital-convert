@@ -1,22 +1,33 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "ATRIUM's LLM enricher: local (multi-GPU) and remote (OpenRouter/Ollama) semantic enrichment for archival text"
-version: "0.9.0"
-date-released: "2026-10-01"
+title: "ATRIUM digital-convert"
+abstract: >-
+  digital-convert reads born-digital documents, files made on a computer such as PDFs and office
+  documents, and writes their text and layout as an ATRIUM document record, to which later ATRIUM
+  tools add their results. It assesses the text layer of every page, so that pages without usable text
+  can be sent to text recognition.
+keywords:
+  - "born-digital documents"
+  - "document conversion"
+  - "text extraction"
+  - "text-layer assessment"
+  - "digital archives"
+version: "2.0.2-beta"
+date-released: "2026-12-04"
 authors:
   - family-names: "Lutsai"
     given-names: "Kateryna"
     orcid: https://orcid.org/0009-0002-4773-2797
+    affiliation: "Charles University, Faculty of Mathematics and Physics, Institute of Formal and Applied Linguistics"
+  - family-names: "Novák"
+    given-names: "David"
+    orcid: https://orcid.org/0000-0001-6592-6291
+    affiliation: "Czech Academy of Sciences, Institute of Archaeology, Prague"
   - family-names: "Straňák"
     given-names: "Pavel"
     orcid: https://orcid.org/0000-0002-6895-8536
-  - family-names: "Novák"
-    given-names: "David"
-    orcid: https://orcid.org/0009-0005-8722-0245
-  - family-names: "Křivánková"
-    given-names: "Dana"
-    orcid: https://orcid.org/0000-0001-5718-9447
-repository-code: "https://github.com/ufal/atrium-llm-enrich"
+    affiliation: "Charles University, Faculty of Mathematics and Physics, Institute of Formal and Applied Linguistics"
+repository-code: "https://github.com/ufal/atrium-digital-convert"
 license: "MIT"
 references:
   - type: standard
@@ -25,15 +36,29 @@ references:
       - family-names: "Lutsai"
         given-names: "Kateryna"
         orcid: https://orcid.org/0009-0002-4773-2797
+        affiliation: "Charles University, Faculty of Mathematics and Physics, Institute of Formal and Applied Linguistics"
+      - family-names: "Novák"
+        given-names: "David"
+        orcid: https://orcid.org/0000-0001-6592-6291
+        affiliation: "Czech Academy of Sciences, Institute of Archaeology, Prague"
       - family-names: "Straňák"
         given-names: "Pavel"
         orcid: https://orcid.org/0000-0002-6895-8536
-      - family-names: "Novák"
-        given-names: "David"
-        orcid: https://orcid.org/0009-0005-8722-0245
+        affiliation: "Charles University, Faculty of Mathematics and Physics, Institute of Formal and Applied Linguistics"
       - family-names: "Křivánková"
         given-names: "Dana"
         orcid: https://orcid.org/0000-0001-5718-9447
+        affiliation: "Czech Academy of Sciences, Institute of Archaeology, Prague"
+      - family-names: "Spáčil"
+        given-names: "David"
+        orcid: https://orcid.org/0009-0002-8856-2501
+        affiliation: "Czech Academy of Sciences, Institute of Archaeology, Brno"
+      - family-names: "Harasim"
+        given-names: "Ronald"
+      - family-names: "Pajdla"
+        given-names: "Petr"
+      - family-names: "Lečbychová"
+        given-names: "Olga"
     version: "1.0"
     date-released: "2026-09-25"
     repository-code: "https://github.com/ufal/atrium-project"

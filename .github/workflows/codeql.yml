@@ -1,4 +1,4 @@
-# atrium-llm-enrich — CodeQL static analysis
+# atrium-digital-convert — CodeQL static analysis
 #
 # Thin caller for ufal/atrium-project's codeql.reusable.yml (#18, T3). Was a
 # ~44-line standalone workflow; five near-identical copies differed only by an
@@ -9,8 +9,6 @@
 name: CodeQL
 
 on:
-  push:
-    branches: [test, main]
   pull_request:
     branches: [test, main]
   schedule:
@@ -35,4 +33,4 @@ jobs:
       security-events: write
       actions: read
       contents: read
-    uses: ufal/atrium-project/.github/workflows/codeql.reusable.yml@v1
+    uses: ufal/atrium-project/.github/workflows/codeql.reusable.yml@0ba471dfb305c6fc035687923c138d2b57433bd5  # v1

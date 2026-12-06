@@ -16,8 +16,6 @@
 name: Workflow Policy Lint
 
 on:
-  push:
-    branches: [test, main]
   pull_request:
     branches: [test, main]
 
@@ -30,4 +28,7 @@ permissions:
 
 jobs:
   workflow-lint:
-    uses: ufal/atrium-project/.github/workflows/workflow-lint.reusable.yml@v1
+    uses: ufal/atrium-project/.github/workflows/workflow-lint.reusable.yml@0ba471dfb305c6fc035687923c138d2b57433bd5  # v1
+    with:
+      require-sha-pins: true
+      hub-ref: 0ba471dfb305c6fc035687923c138d2b57433bd5
