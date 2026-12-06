@@ -164,6 +164,29 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   major version; the per-page assessment continues on the `research` branch
   ([parked features](docs/reference/parked.md)).
 
+## On the `research` branch
+
+What left this tool's releases in 2.1.0-beta is on the
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research), which has no CI, images or releases
+([CONTRIBUTING](CONTRIBUTING.md#the-research-branch) says how it is kept in step):
+
+- **The Docling engine** (`--engine docling`): [`api_util/digital_docling.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/digital_docling.py),
+  [`requirements_digital_docling.txt`](https://github.com/ufal/atrium-digital-convert/blob/research/requirements_digital_docling.txt), the `digital-docling` image target and
+  compose profile, `DOCLING_ARTIFACTS_PATH`, and its [sample docprocs](https://github.com/ufal/atrium-digital-convert/tree/research/data_samples/docproc/docling).
+- **The direct Markdown converters** with their Tesseract fallback: [`api_util/pdf_to_md.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/pdf_to_md.py),
+  [`api_util/docx_to_md.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/docx_to_md.py), [`requirements_docmd.txt`](https://github.com/ufal/atrium-digital-convert/blob/research/requirements_docmd.txt) and
+  `doc_to_visual_md.py --legacy` and `--ocr`.
+- **The document-type and decision-model tools** (#8, parked with atrium-project#83):
+  [`tools/decide_documents.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/decide_documents.py),
+  [`tools/build_document_types.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/build_document_types.py), `decision_client.py`,
+  [`decisions/`](https://github.com/ufal/atrium-digital-convert/tree/research/decisions), `DECISION_*`.
+- **The benchmark tools:** [`bench_compare.py`](https://github.com/ufal/atrium-digital-convert/blob/research/bench_compare.py), [`eval_metrics.py`](https://github.com/ufal/atrium-digital-convert/blob/research/eval_metrics.py),
+  [`sample_stratify.py`](https://github.com/ufal/atrium-digital-convert/blob/research/sample_stratify.py) and the [benchmark page](https://github.com/ufal/atrium-digital-convert/blob/research/docs/evaluation/benchmark.md).
+- **The samples report and the Phase 0 probes** (#5): [`tools/samples_report.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/samples_report.py),
+  [`digital_born/`](https://github.com/ufal/atrium-digital-convert/tree/research/digital_born).
+
+`POST /describe` and `--describe` stay in 2.1.0-beta, deprecated, and go at the next major version (above).
+
 ## Documentation
 
 | For                 | To                                                         | Read                                                               |

@@ -43,6 +43,9 @@ quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 o
 | `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                                                                            |
 | `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).                                                           |
 
+The Docling engine's docprocs (`docproc/docling/`) are on the
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research/data_samples/docproc/docling) since 2.1.0-beta, with the engine.
+
 The `reports/describe/` answers come from the per-page assessment, parked during the AMČR pilot and deprecated in
 2.1.0-beta ([parked features](../docs/reference/parked.md)). Until v2.0.0-beta `/describe` could also call page-classification
 and ocr-postprocess; the answers made that way (`stages/`, `all/`) are no longer committed: page-classification
