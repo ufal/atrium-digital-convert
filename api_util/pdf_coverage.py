@@ -4,7 +4,7 @@ api_util/pdf_coverage.py — how much of a PDF page its images cover (atrium-dig
 The light engine (`api_util/digital_pdf.py`) asks this about one kind of page only: a page
 whose text is nothing but its running header or footer. When images cover most of such a page,
 it is a scan that the PDF's producer numbered or stamped, and its content has no text layer.
-`tools/samples_report.py` measures the same signal on every page of a run.
+`tools/samples_report.py`, on the `research` branch, measures the same signal on every page of a run.
 
 Image coverage is the share of a page's crop box under the union of its image objects. They are
 read with pypdfium2 down to `FORM_DEPTH` levels of Form XObjects (the depth of the light engine's

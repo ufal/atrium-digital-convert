@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 #: Dockerfile stage -> the program its ENTRYPOINT runs, as a path in the image.
 STAGES = {
     "digital": "/app/api_util/digital_to_json.py",
-    "digital-docling": "/app/api_util/digital_to_json.py",
 }
 
 

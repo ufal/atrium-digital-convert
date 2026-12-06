@@ -53,8 +53,8 @@ The service and the command line take the same inputs and give the same results:
 | the seed (read only)               | the `document_json` part                                     | `--document-json`                                 |
 | the run's paradata                 | `paradata`, a `CreateAction` in the answer                   | a file, with `--paradata-dir`                     |
 
-Only the command line has the opt-in Docling engine (`--engine docling`, a local build); the service image runs
-the light engine. Every difference, and why: [docs/usage.md](docs/usage.md#the-command-line-and-the-service).
+Both run the same light engine. Every difference, and why:
+[docs/usage.md](docs/usage.md#the-command-line-and-the-service).
 
 ## Quick start
 
@@ -151,7 +151,7 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
-  columns of short lines), footnotes are not marked, and Docling's own table cells keep doubled letters. Unruled
+  columns of short lines), and footnotes are not marked. Unruled
   tables of three or more columns, letter-spaced captions and doubled letters are repaired
   ([the AMČR samples](docs/evaluation/amcr-samples.md)).
 - **Office documents, XLSX and XLS need LibreOffice; a PDF needs pypdfium2.** The images carry both. Without them a
@@ -160,9 +160,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **A sheet displays in cs-CZ.** An XLSX does not say how its numbers and default dates read, so LibreOffice shows
   it as a Czech sheet does (decimal comma, `15.3.2021`, `PRAVDA`), and the paradata name the locale
   (`spreadsheet_locale`).
-- **The Docling engine is opt-in.** It reads PDF only and needs torch and its models (`--engine docling`, the
-  locally built `digital-docling` image); a GPU is optional. Text it reads that no line holds keeps Docling's own
-  box. The default light engine needs none of this ([usage](docs/usage.md#convert-a-file-on-the-command-line)).
+- **`/describe` is deprecated.** It is parked during the pilot, deprecated in 2.1.0-beta and removed at the next
+  major version; the per-page assessment continues on the `research` branch
+  ([parked features](docs/reference/parked.md)).
 
 ## Documentation
 
@@ -178,7 +178,6 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 |                     | see the API contract                                       | [service/openapi.json](service/openapi.json)                       |
 |                     | set every option                                           | [docs/configuration.md](docs/configuration.md)                     |
 | judging the results | see what the AMČR samples showed                           | [docs/evaluation/amcr-samples.md](docs/evaluation/amcr-samples.md) |
-|                     | see the document-understanding benchmark (after the pilot) | [docs/evaluation/benchmark.md](docs/evaluation/benchmark.md)       |
 | changing the code   | understand the text layers, `needsAtr` and the routes      | [docs/how-it-works.md](docs/how-it-works.md)                       |
 |                     | see what is parked during the pilot                        | [docs/reference/parked.md](docs/reference/parked.md)               |
 |                     | set up, test, release; find the history                    | [docs/development.md](docs/development.md)                         |
@@ -192,8 +191,7 @@ Terms used across the tools are explained in the
 
 The code is MIT ([LICENSE](LICENSE)). It reads PDFs with pdfplumber/pdfminer.six and pypdfium2, office files with
 python-docx and lxml (and the reader shared with atrium-ocr-postprocess), the legacy formats through
-[LibreOffice](https://www.libreoffice.org/) (MPL-2.0), and, opt-in, [Docling](https://github.com/docling-project/docling);
-the service runs on FastAPI and uvicorn, and [flexiconv](https://github.com/ufal/flexiconv) is an optional TEITOK
+[LibreOffice](https://www.libreoffice.org/) (MPL-2.0); the service runs on FastAPI and uvicorn, and [flexiconv](https://github.com/ufal/flexiconv) is an optional TEITOK
 adapter (MIT). The inventory of components and their licences is [para_config.txt](para_config.txt). Each run lists
 the components it used, each with its own licence or terms. No licence of an output is computed: the rights in an
 output follow the source document ([docs/reference/paradata.md](docs/reference/paradata.md)). Cite with

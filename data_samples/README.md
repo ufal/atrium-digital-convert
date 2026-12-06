@@ -39,13 +39,12 @@ quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 o
 | Folder                                    | File per document     | What it is                                                                                                                                                                      |
 |-------------------------------------------|-----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `docproc/light/`                          | `<doc>.docproc.json`  | The CLI's docproc (`atr/docproc-json`), light engine: lines with their positions, tables, every page's verdict and its routing.                                                 |
-| `docproc/docling/`                        | `<doc>.docproc.json`  | The same with `--engine docling` (Docling's layout and table models), for comparison; made with v2.0.0-beta, so its caption on page 4 of `CTX000000004` is still letter-spaced. |
 | `markdown/full/`, `standard/`, `minimal/` | `<doc>.<detail>.md`   | The document as Markdown at three levels of detail. A page without usable text carries a `<!-- NEEDS_OCR: … -->` cue.                                                           |
 | `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                                                                            |
 | `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).                                                           |
 
-The `reports/describe/` answers come from the per-page assessment, parked during the AMČR pilot
-([parked features](../docs/reference/parked.md)). Until v2.0.0-beta `/describe` could also call page-classification
+The `reports/describe/` answers come from the per-page assessment, parked during the AMČR pilot and deprecated in
+2.1.0-beta ([parked features](../docs/reference/parked.md)). Until v2.0.0-beta `/describe` could also call page-classification
 and ocr-postprocess; the answers made that way (`stages/`, `all/`) are no longer committed: page-classification
 1.9.10-beta and ocr-postprocess 1.12.1-beta returned a 1.0 record that carried a calculated licence, which record
 schema 2.0 removed. Git history up to `v1.4.7-beta` keeps them.
@@ -61,7 +60,6 @@ Then, for each `X` in `data_samples/pdf/`:
 
 ```bash
 python3 api_util/digital_to_json.py X.pdf --docproc-out data_samples/docproc/light/X.docproc.json
-python3 api_util/digital_to_json.py X.pdf --engine docling --docproc-out data_samples/docproc/docling/X.docproc.json
 python3 api_util/doc_to_visual_md.py X.pdf --detail full --output data_samples/markdown/full/X.full.md
 curl -F file=@X.pdf -F markdown=true http://localhost:8000/reformat       # this service on port 8000
 ```

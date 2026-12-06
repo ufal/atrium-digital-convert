@@ -18,7 +18,7 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   are not named.
 * **Config**: the settings only, `engine` and on the service `endpoint`; never a file's name or path (decision 1:
   the original is the `original` input, by SHA-512).
-* **Parameters**: the engine (`light`, `docling`), the workflow (`visual`, `textual`); for the visual workflow, the
+* **Parameters**: the engine (`light`), the workflow (`visual`, `textual`); for the visual workflow, the
   smallest picture counted (`graphic_min_side_pt`: 24) and, when a DOCX drawing could not be boxed on the
   rendering, how many (`figures_without_box`); for an office document, the pinned LibreOffice export options
   (`render`); for an XLSX or XLS, the locale LibreOffice displayed its cells in (`spreadsheet_locale`: `cs-CZ`).
@@ -33,7 +33,7 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
 Where it is:
 
 * **The service.** Every `/reformat` response carries `paradata`: the run's RO-Crate `CreateAction`
-  (`atrium_rocrate.action_from_paradata`), program `digital-convert`, and so does the parked `/describe`.
+  (`atrium_rocrate.action_from_paradata`), program `digital-convert`, and so does the parked, deprecated `/describe`.
 * **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss-<8 hex digits of the run_uuid>_digital-convert.json`
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
 

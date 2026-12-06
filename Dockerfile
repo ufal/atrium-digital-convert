@@ -101,7 +101,7 @@ USER atrium
 # Roman, Arial and Courier New; Carlito for Calibri; Caladea for Cambria; DejaVu as the
 # fallback), all with the Czech letters, so a rendering breaks lines and pages close to the
 # author's. No hyphenation dictionary is installed, so LibreOffice never hyphenates a word the
-# native text has whole. The opt-in heavy engine is its own stage below.
+# native text has whole.
 # ---------------------------------------------------------------------------
 FROM base AS digital
 
@@ -127,42 +127,6 @@ USER atrium
 # (`/bin/sh tool_script.sh`) runs as given: that is how Galaxy starts a tool's container, in the
 # job's own working directory, where the old relative `python api_util/digital_to_json.py` failed. It ends in os.execv,
 # so the program is PID 1.
-ENTRYPOINT ["python", "/app/container_entrypoint.py", "/app/api_util/digital_to_json.py"]
-CMD ["--help"]
-
-
-# ---------------------------------------------------------------------------
-# Digital-born converter, heavy engine — built on demand, NOT published
-#
-#   docker build --target digital-docling -t atrium-digital-convert-digital-docling .
-#   docker run --rm -v "$PWD:/data" atrium-digital-convert-digital-docling \
-#       /data/report.pdf --engine docling --docproc-out /data/report.docproc.json
-#
-# `--engine docling` (api_util/digital_docling.py): Docling's layout and table models
-# decide reading order, headings, furniture and tables on complex PDFs; the light
-# engine's lines keep their geometry. Not in docker.yml's build-targets on purpose: a
-# torch image of several GB on every push, for an opt-in engine.
-#
-# The model weights are downloaded HERE, at build time — the build needs the Hugging
-# Face Hub, the running container does not — into /opt/docling-models, which
-# DOCLING_ARTIFACTS_PATH names. TableFormer's weights are CDLA-Permissive-2.0
-# (requirements_digital_docling.txt); a run's paradata list them with those terms.
-#
-# Declared before `api` so that an untargeted `docker build` still builds the last
-# stage, `api`.
-# ---------------------------------------------------------------------------
-FROM digital AS digital-docling
-
-USER root
-COPY requirements_digital_docling.txt ./
-RUN pip install -r requirements_digital_docling.txt \
-    && docling-tools models download layout tableformer -o /opt/docling-models \
-    && chown -R atrium:0 /opt/docling-models /home/atrium \
-    && chmod -R g=u /opt/docling-models /home/atrium
-ENV DOCLING_ARTIFACTS_PATH=/opt/docling-models
-USER atrium
-
-# The same entry point as `digital`.
 ENTRYPOINT ["python", "/app/container_entrypoint.py", "/app/api_util/digital_to_json.py"]
 CMD ["--help"]
 
