@@ -14,9 +14,10 @@ Two operations, one converter:
   TSV, JSON, extracted as they are, without page geometry, never the ATR. No record: ocr-postprocess builds it from the docproc. It calls NO
   other service: in the AMČR deployment Temporal chains the stages (atrium-digital-convert#1,
   30 September).
-* ``POST /describe`` — parked (not part of the pilot): the same conversion, then a per-page
-  assessment (``api_util/digital_report.py``) of what the converter read. It calls no other
-  service either (since v2.0.0-beta).
+* ``POST /describe`` — parked (not part of the pilot) and deprecated in 2.1.0-beta, removed at the
+  next major version: the same conversion, then a per-page assessment
+  (``api_util/digital_report.py``) of what the converter read. It calls no other service either
+  (since v2.0.0-beta).
 
 The common contract (atrium-project#32/#53/#55/#71): ``/health``, ``/ready``, ``/info`` with every
 setting of ``tool_limits.py``; typed responses documented in the committed
@@ -169,9 +170,7 @@ class ReaderInfo(BaseModel):
     origin: str = Field(
         description="`source.origin`: `digital-born-pdf`, `digital-born-docx`, `digital-born-odt`, ..."
     )
-    engine: str = Field(
-        description="The structural engine: `light` (the only one in the service image)."
-    )
+    engine: str = Field(description="The structural engine: `light`, the only one.")
     pages: int = Field(description="Pages read.")
     conversion: Optional[Dict[str, Any]] = Field(
         description="DOC/XLS only: how LibreOffice converted the original (`tool`, `from`, `to`, `seconds`); else null."
@@ -537,7 +536,7 @@ def _convert(
         program=PROGRAM,
         config={
             "endpoint": endpoint,
-            **d2j.run_config(upload.name, "light", markdown=markdown, describe=describe),
+            **d2j.run_config(upload.name, markdown=markdown, describe=describe),
         },
         paradata_dir=None,
         config_dir=_PARA_CONFIG_DIR,
@@ -732,6 +731,7 @@ async def reformat(
 
 @app.post(
     "/describe",
+    deprecated=True,
     response_model=None,
     responses={
         200: {
@@ -751,7 +751,8 @@ async def describe(
     include_text: bool = Form(True, description="Include each page's text in `pages[].text`."),
 ):
     """Convert a born-digital document and assess every page (§4.2). Parked: not part of the
-    pilot (atrium-project#84, H11).
+    pilot (atrium-project#84, H11). Deprecated in 2.1.0-beta and removed at the next major version;
+    the per-page assessment continues on the `research` branch.
 
     For each page, from what the converter itself read: whether its text layer can be used,
     whether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,

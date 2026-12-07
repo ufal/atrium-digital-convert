@@ -3,7 +3,7 @@
 
 Sends born-digital documents (PDF, DOCX, ODT, RTF, DOC; ODS, XLSX, XLS, TXT, CSV, TSV, JSON) to a
 running digital-convert service, POST /reformat, and prints one row per page of the docproc layout
-(atr/docproc-json, release 2.0.1-beta): its route (`text-layer`, `atr` or `empty`), its text-layer
+(atr/docproc-json, release 2.1.0-beta): its route (`text-layer`, `atr` or `empty`), its text-layer
 verdict, its lines, and why it needs the ATR when it does. A document with any page routed `atr`
 goes to text recognition as a whole. The ATRIUM record is built from the docproc by ocr-postprocess.
 

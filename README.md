@@ -21,9 +21,10 @@ coding agents** (Claude Code, Codex, Gemini/Antigravity). The design follows a s
 - **Skill contract** 📜 - [`SKILL.md`](SKILL.md) tells the agent when and how to use it: text-layer verdicts,
   page routes, refusals and what to do about each.
 
-For the command-line converter, the evaluation tools and the full project documentation, see the
-[`test`](https://github.com/ufal/atrium-digital-convert/tree/test) branch; this branch carries only what the
-skill needs.
+For the command-line converter and the full project documentation, see the
+[`test`](https://github.com/ufal/atrium-digital-convert/tree/test) branch; the Docling engine, the evaluation tools and
+the decision-model tools are on the [`research`](https://github.com/ufal/atrium-digital-convert/tree/research) branch.
+This branch carries only what the skill needs.
 
 ### Table of contents 📑
 

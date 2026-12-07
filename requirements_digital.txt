@@ -1,5 +1,5 @@
 # requirements_digital.txt — the LIGHT stack of the born-digital -> atrium_document JSON
-# converter (api_util/digital_to_json.py, --engine light, the default): PDF and DOCX through
+# converter (api_util/digital_to_json.py, the light engine): PDF and DOCX through
 # this repository's readers, ODT/ODS/XLSX/RTF through the vendored shared reader
 # (text_formats.py: stdlib + lxml), DOC/XLS through headless LibreOffice (a system package,
 # installed by the Dockerfile's `digital` stage, not by pip).
@@ -7,14 +7,11 @@
 # This is exactly what the Dockerfile's `digital` stage (ghcr.io/ufal/atrium-digital-convert-digital)
 # installs, and the `api` stage builds on it.
 #
-# The opt-in heavy engine (--engine docling: Docling's layout and table models, torch) is
-# requirements_digital_docling.txt, which includes this file.
-#
 # Changed 2026-09-25: `docling` and `docx2python` are no longer here. Nothing shipped
 # imported either, yet the `digital` image installed both — docling alone pulls torch and
-# CUDA libraries, several GB for a converter that runs pdfplumber and python-docx. Docling
-# moved to requirements_digital_docling.txt; docx2python was never used and is gone (its
-# para_config.txt row too). The Phase-0 probes in digital_born/ that use them say so.
+# CUDA libraries, several GB for a converter that runs pdfplumber and python-docx. The opt-in
+# Docling engine is on the `research` branch since 2.1.0-beta; docx2python was never used and is
+# gone (its para_config.txt row too).
 #
 # ── LICENCES: PERMISSIVE-ONLY, BY CHOICE ──────────────────────────────────────
 # The stack below is permissive (MIT, BSD-3-Clause, Apache-2.0) on purpose: the image
@@ -33,7 +30,7 @@
 # detectable (2.0 pt within a paragraph vs 34.0 pt between them). Its `top`/`bottom`
 # are already the top-left-origin convention $defs/bbox requires, so no conversion
 # step — and `y0`/`y1` are the bottom-up pair that must NOT be written.
-pdfplumber    # MIT — char/word/line bboxes, font, size, matrix. Already a docmd-stack dep.
+pdfplumber    # MIT — char/word/line bboxes, font, size, matrix.
 # pdfplumber's own dependency, listed because the converter calls it directly: page labels
 # (/PageLabels, e.g. roman front matter) and the text render mode that marks an OCR layer
 # (invisible text over a page image), neither of which pdfminer exposes. Apache-2.0 /
@@ -43,19 +40,16 @@ pypdfium2     # Apache-2.0 — page labels + OCR-layer census (api_util/digital_
 # PyMuPDF is DELIBERATELY ABSENT, not merely unpinned.
 #
 # It is AGPL-3.0 (or commercial), and the image would carry it to every deployment
-# (above). Structure is the light engine's own
-# or, opt-in, Docling's (requirements_digital_docling.txt), so PyMuPDF's only unique
+# (above). Structure is the light engine's own, so PyMuPDF's only unique
 # contribution would be precise span geometry — which pdfplumber supplies under MIT. Before this file was corrected it listed `pymupdf`
 # as an ACTIVE dependency a few lines above a commented-out copy of itself marked
-# "DO NOT UNCOMMENT WITHOUT THE REVIEW BELOW", so the licence trap the plan, the
-# digest and digital_born/README.md all describe as avoided was still declared.
+# "DO NOT UNCOMMENT WITHOUT THE REVIEW BELOW", so the licence trap the plan and the
+# digest describe as avoided was still declared.
 #
-# If the A/B in digital_born/README.md ever shows deltas that matter (rotated text,
-# CID fonts, multi-column), the AGPL question goes to the maintainers WITH THE
-# NUMBERS ATTACHED — and to para_config.txt in the same change. It does not come
-# back as an uncommented line. `pip install pymupdf` in a scratch venv is enough to
-# run the comparison; digital_born/probe_pdf_geometry.py skips that engine cleanly
-# when it is not installed.
+# If the A/B of the Phase 0 probes (digital_born/, on the `research` branch) ever shows deltas
+# that matter (rotated text, CID fonts, multi-column), the AGPL question goes to the maintainers
+# WITH THE NUMBERS ATTACHED — and to para_config.txt in the same change. It does not come
+# back as an uncommented line.
 #
 # pymupdf   # AGPL-3.0 — imports as `fitz`. Read the paragraph above before touching this.
 
