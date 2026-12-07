@@ -1959,3 +1959,23 @@ Documentation only; no code, test or configuration change.
 * **The sync at each tag:** the pull request carries this repository's script, rehearsed with this branch standing in
   for `v2.1.0-beta`.
 * **Not pushed.**
+
+## 2026-12-07 — #5, #9: the user's answers before the meeting with Dana (12-08)
+
+* **Decided (the user, 12-07):**
+  * **Office documents:** the field reports uploaded to AMČR now are office documents, and this repository has met
+    only invented ones, so real samples are needed: the formats in use and about 15 reports, kept private. Asked
+    through David Novák.
+  * **Limits:** originals over 3,500 pages are unrealistic; `MAX_UPLOAD_MB` stays at 250. Open: `MAX_PAGES` is
+    2,000, so a report of 2,001–3,500 pages is refused today.
+  * **Missing Czech letters:** search matters; how often it happens is asked of Dana before a remedy is chosen.
+* **Drafted for the meeting:** plans drawn as vectors (asked of David too), text inside pictures and office
+  documents in detail. PDFs OCR'd before upload go to David instead. After the user's review, also: how often
+  letters are lost and pages are rotated or cropped, and how typical the reports read by the ATR in full are.
+* **Posted (the user, 12-07):** the questions for Dana at 19:36
+  ([comment](https://github.com/ufal/atrium-digital-convert/issues/5#issuecomment-7493760158)); the list for David on
+  atrium-project#84 at 19:44.
+* **Found:** `docs/evaluation/amcr-samples.md` names the removed `OCR_LAYER_DOCUMENT_SHARE` (line 24), and its counts
+  on lines 20–22 are the 1.x results re-sorted, not a v2 run; both are fixed with the re-run of the 15 PDFs.
+* **Logs:** Status lines in plans 5 and 9; "Where it stands — 2026-12-07" in 5.
+* **Not pushed.**
