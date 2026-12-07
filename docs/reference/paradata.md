@@ -36,6 +36,8 @@ Where it is:
   (`atrium_rocrate.action_from_paradata`), program `digital-convert`, and so does the parked, deprecated `/describe`.
 * **The command line.** `--paradata-dir DIR` writes `YYMMDD-HHmmss-<8 hex digits of the run_uuid>_digital-convert.json`
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
+* **The samples.** The paradata of the runs that made the docprocs in `data_samples/docproc/light/` are in
+  `data_samples/paradata/` ([data_samples/README.md](../../data_samples/README.md)).
 
 Neither the docproc nor the paradata carry a run's history inside the output: no time stamp, no producer id, no
 path in the docproc.
