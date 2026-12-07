@@ -12,8 +12,7 @@ Every setting is an environment variable. [`.env.example`](../.env.example) is t
 | `BOLD_HEADING_MAX_SHARE`                                  | 0.25                    | bold body-size titles are headings up to this share of bold text; 0 = off                                                              |
 | `MAX_LINE_CHARS`                                          | 1000                    | text-only inputs and spreadsheet rows: longer lines are wrapped, each wrap a `split` in the paradata; 0 = never                        |
 | `LIBREOFFICE_BIN`, `LIBREOFFICE_TIMEOUT_S`                | `soffice`, 120 s        | DOC/XLS/XLSX conversion and the rendering of every office document (DOCX, DOC, ODT, RTF)                                               |
-| `DOCLING_ARTIFACTS_PATH`                                  | unset                   | Docling's model directory (`--engine docling`)                                                                                         |
 
 The full table of limits, with what happens over each one, is in
 [the runbook's limits](../service/README.md#limits). `GET /info` reports the value in force.
-[Parked features](reference/parked.md) describes `/describe`.
+[Parked features](reference/parked.md) describes `/describe`, deprecated in 2.1.0-beta.

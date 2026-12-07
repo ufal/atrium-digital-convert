@@ -12,8 +12,10 @@ images. Deploying and operating the service, with every error and limit, is in
 - [Run the Docker images](#run-the-docker-images)
 - [The command line and the service](#the-command-line-and-the-service): where the two differ, and why
 
-The per-page assessment (`/describe`, `--describe`) and the document-type research tools are parked during the AMČR
-pilot; they are described in [parked features](reference/parked.md).
+The per-page assessment (`/describe`, `--describe`) is parked during the AMČR pilot and deprecated in 2.1.0-beta
+([parked features](reference/parked.md)). The document-type and decision-model tools, the Docling engine, the older
+direct Markdown converters with their Tesseract fallback, and the benchmark tools are on the
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research).
 
 ## Set up a checkout
 
@@ -27,17 +29,15 @@ pip install -r service/requirements.txt          # + the web server (FastAPI, uv
 Optional:
 
 ```bash
-pip install -r requirements_digital_docling.txt  # the heavy PDF engine (--engine docling): Docling + torch
 apt-get install libreoffice-writer-nogui libreoffice-calc-nogui   # every office document and XLSX/XLS (or set LIBREOFFICE_BIN)
 pip install -r requirements_flexiconv.txt        # flexiconv adapter (MIT; api_util/flexiconv_convert.py)
-pip install -r requirements_docmd.txt            # deprecated direct Markdown converters (--legacy, --ocr), outside the pipeline
 ```
 
 Without LibreOffice a DOCX, DOC, ODT, RTF, XLSX or XLS fails with `dependency_missing`; PDFs, ODS files and the text
 formats do not need it.
 
-The flexiconv adapter (MIT, `requirements_flexiconv.txt`) is an optional TEITOK adapter of the older Markdown converters
-(`api_util/doc_to_visual_md.py`, `docx_to_md.py`, `pdf_to_md.py`); neither entry point loads it.
+The flexiconv adapter (MIT, `requirements_flexiconv.txt`) is an optional TEITOK adapter beside the Markdown converter
+(`api_util/doc_to_visual_md.py`); neither entry point loads it.
 
 ## Convert a file on the command line
 
@@ -47,7 +47,7 @@ python3 api_util/digital_to_json.py report.odt  --document-json seed.json --out-
 python3 api_util/digital_to_json.py budget.xls  --out-dir out/
 python3 api_util/digital_to_json.py report.docx --out-dir out/ --rendered-out out/report.rendered.pdf
 python3 api_util/digital_to_json.py finds.csv   --out-dir out/
-python3 api_util/digital_to_json.py report.pdf  --engine docling --paradata-dir out/paradata/
+python3 api_util/digital_to_json.py report.pdf  --paradata-dir out/paradata/
 python3 api_util/digital_to_json.py report.pdf  --out-dir out/ --markdown
 ```
 
@@ -56,19 +56,20 @@ python3 api_util/digital_to_json.py report.pdf  --out-dir out/ --markdown
 | `--docproc-out` (`--out`) | where to write the docproc (default `<out-dir>/<doc_id>.docproc.json`)                                                                                               |
 | `--document-json`         | the AMČR seed, read only: its `doc_id` names the output, its `source.sha512` is checked                                                                              |
 | `--doc-id`                | override the doc_id derived from the file name (a seed's doc_id always wins)                                                                                         |
-| `--engine`                | `light` (default) or `docling` (PDF only, needs `requirements_digital_docling.txt` and its models)                                                                   |
 | `--rendered-out`          | also write an office document's rendered PDF (DOCX, DOC, ODT, RTF) when the ATR or page-classification reads it; the paradata name it either way, not stored         |
 | `--paradata-dir`          | also write the run's paradata record (the original read, the docproc written, by SHA-512)                                                                            |
 | `--markdown [PATH]`       | also write the document as annotated Markdown, as `/reformat`'s `markdown=true` (default `<doc_id>.md` beside the docproc)                                           |
 
 `--markdown` runs the service's own code (`service/describe.py`), so a file gives the same Markdown on both sides.
-`--describe` and its options belong to the parked per-page assessment ([parked features](reference/parked.md)).
+`--describe` and its options belong to the parked per-page assessment, deprecated in 2.1.0-beta
+([parked features](reference/parked.md)).
 
 ### Exit codes
 
 * `0`: the docproc was written (and the views asked for).
 * `2` (from argparse): an unknown option or option value.
-* `2`: a dependency is missing (a reader, Docling's models, LibreOffice for an office document or an XLS), with advice.
+* `2`: a dependency is missing (a reader, LibreOffice for an office document or an XLS, pypdfium2 for a PDF), with
+  advice.
 * `3`: an input this converter does not take. That means an unsupported type (an image among them), an old
   binary Office type it cannot convert, or a seed whose `source.sha512` does not match. It also means a
   `--document-json` seed that cannot be opened (`invalid_record`: not UTF-8 JSON, not an object, a newer
@@ -92,7 +93,7 @@ curl -F file=@report.pdf -F document_json=@seed.json -F markdown=true http://loc
 | Endpoint                         | Does                                                                                                 | Calls other services                                              |
 |----------------------------------|------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
 | `POST /reformat`                 | file (+ seed) → `docproc`, Markdown on request, `paradata`                                           | **never**                                                         |
-| `POST /describe` (parked)        | the per-page assessment ([parked features](reference/parked.md))                                     | **never**                                                         |
+| `POST /describe` (deprecated)    | the per-page assessment, parked ([parked features](reference/parked.md))                             | **never**                                                         |
 | `GET /info`, `/health`, `/ready` | the ATRIUM service contract: identity, limits, readers, LibreOffice availability                     | —                                                                 |
 
 The command line gives every result of `/reformat`: the docproc, the rendered PDF and `--markdown` (above). Where
@@ -109,7 +110,6 @@ attached to every release.
 |-------------------|-----------------------------------------------|-------------------------------------------------------------------------------------------|
 | `api`             | `ghcr.io/ufal/atrium-digital-convert-api`     | **the production image**: `/reformat` (light engine + LibreOffice + FastAPI)              |
 | `digital`         | `ghcr.io/ufal/atrium-digital-convert-digital` | the converter's command line (published, never pinned)                                    |
-| `digital-docling` | built locally                                 | the heavy PDF engine, with Docling's models downloaded at build time                      |
 
 The tag is the release **without** its leading `v` (`2.0.0-beta` for `v2.0.0-beta`); the target is
 part of the image name.
@@ -118,13 +118,12 @@ The batch image passes its arguments to `api_util/digital_to_json.py` (`docker r
 --docproc-out /data/report.docproc.json`). Its entry point, the hub-canonical `container_entrypoint.py`, names
 `api_util/digital_to_json.py` by its absolute path: a first argument that names a shell or Python runs that program
 instead (`docker run IMAGE /bin/sh job.sh`), so a job script can run in the image. Only those interpreters run: an
-input file that happens to be executable is still converted, as `digital-docling` does too.
+input file that happens to be executable is still converted.
 
 ```bash
 docker compose --profile api up                                     # the service on :8000
 docker compose --profile digital run --rm digital-convert-digital \
     /data/report.pdf --docproc-out /data/report.docproc.json
-docker build --target digital-docling -t atrium-digital-convert-digital-docling .
 ```
 
 * **Image contents.** [`.github/production-image.json`](../.github/production-image.json) declares
@@ -157,6 +156,5 @@ a broken package, and seeds that match, mismatch or cannot be opened.
 | A seed that cannot be opened       | exit 3, `invalid_record`                                                                                       | 422 `invalid_record`                                              | the same                                                               |
 | The doc_id                         | from the file name; `--doc-id` overrides it; a seed's wins                                                     | from the upload's name; a seed's wins                             | the same derivation; `--doc-id` is for a pipeline driver               |
 | Markdown                           | `--markdown`, the `full` profile; others with `api_util/json_to_md.py --detail`                                | `markdown=true`, the `full` profile                               | the same                                                               |
-| The engine                         | `light`, or `--engine docling` (a local build)                                                                 | `light`                                                           | differs: Docling is not in the image                                   |
 | Limits                             | `MAX_PAGES`, `LIBREOFFICE_TIMEOUT_S`, `MAX_LINE_CHARS`; `MAX_UPLOAD_MB` in the readers                         | all, and the upload itself, `MAX_CONCURRENT_JOBS`                 | differs: the service bounds what it accepts                            |
 | Paradata                           | a file, with `--paradata-dir`                                                                                  | the answer's `paradata`, a `CreateAction`; config adds `endpoint` | the same parameters and counts                                         |

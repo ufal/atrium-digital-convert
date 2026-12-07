@@ -3,7 +3,7 @@
   "info": {
     "title": "ATRIUM digital-convert API",
     "description": "Born-digital documents (PDF, DOCX, DOC, ODT, RTF, ODS, XLSX, XLS, TXT, CSV, TSV, JSON) into docproc (atr/docproc-json), the layout ocr-postprocess builds the record from, and a per-page assessment of whether each page's text can be used as it is.",
-    "version": "2.0.1-beta",
+    "version": "2.0.2-beta",
     "x-atrium-service": "atrium-digital-convert",
     "x-atrium-service-previous": "atrium-llm-enrich"
   },
@@ -245,7 +245,7 @@
     "/describe": {
       "post": {
         "summary": "Describe",
-        "description": "Convert a born-digital document and assess every page (§4.2). Parked: not part of the\npilot (atrium-project#84, H11).\n\nFor each page, from what the converter itself read: whether its text layer can be used,\nwhether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,\n`htr`, `none`). It calls no other service: a page's type and the quality of its text are\nthe pipeline's own steps (page-classification, ocr-postprocess).",
+        "description": "Convert a born-digital document and assess every page (§4.2). Parked: not part of the\npilot (atrium-project#84, H11). Deprecated in 2.1.0-beta and removed at the next major version;\nthe per-page assessment continues on the `research` branch.\n\nFor each page, from what the converter itself read: whether its text layer can be used,\nwhether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,\n`htr`, `none`). It calls no other service: a page's type and the quality of its text are\nthe pipeline's own steps (page-classification, ocr-postprocess).",
         "operationId": "describe",
         "requestBody": {
           "content": {
@@ -346,7 +346,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     }
   },
@@ -1424,7 +1425,7 @@
           "engine": {
             "type": "string",
             "title": "Engine",
-            "description": "The structural engine: `light` (the only one in the service image)."
+            "description": "The structural engine: `light`, the only one."
           },
           "pages": {
             "type": "integer",

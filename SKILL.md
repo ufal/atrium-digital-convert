@@ -7,7 +7,7 @@ description: Reads born-digital documents (PDF, DOCX, DOC, ODT, RTF; ODS, XLSX, 
 
 This skill gives agents access to the **ATRIUM digital-convert** service: the first step of the ATRIUM route for
 born-digital files. It reads a document's own text instead of running text recognition on it, and says, page by
-page, whether that text can be used. It writes the **docproc layout** (`atr/docproc-json`, release 2.0.1-beta); the
+page, whether that text can be used. It writes the **docproc layout** (`atr/docproc-json`, release 2.1.0-beta); the
 ATRIUM document record is built from it by ocr-postprocess. It follows a **server-client** design: a FastAPI
 server (in `service/`) does the conversion, and a zero-dependency client script (`scripts/atrium_convert.py`) is
 the only thing the agent calls directly.

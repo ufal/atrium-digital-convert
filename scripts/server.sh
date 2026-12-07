@@ -20,7 +20,7 @@
 # Environment:
 #   ATRIUM_DC_PORT  - port to serve on (default: 8000)
 #   ATRIUM_DC_URL   - health-check target (default: http://localhost:$ATRIUM_DC_PORT)
-#   ATRIUM_VERSION  - image tag to run (default: this branch's release, e.g. 2.0.1-beta)
+#   ATRIUM_VERSION  - image tag to run (default: this branch's release, e.g. 2.1.0-beta)
 
 set -euo pipefail
 

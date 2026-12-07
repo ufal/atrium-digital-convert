@@ -4,7 +4,7 @@
 
 [tool]
 program = digital-convert
-version = v2.0.1-beta
+version = v2.0.2-beta
 repository_fallback = https://github.com/ufal/atrium-digital-convert
 
 [components]
@@ -44,15 +44,6 @@ text_formats = MIT          ; conditional ; ODT/ODS/XLSX/RTF reader, text decodi
 # its version, as a fact (api_util/digital_to_json.record_run).
 libreoffice  = MPL 2.0      ; conditional ; DOC -> DOCX and XLS -> XLSX conversion; office documents rendered to PDF for their pages (api_util/digital_legacy.py, api_util/office_render.py)
 #
-# Heavy engine (`--engine docling`, requirements_digital_docling.txt; PDF only; a local
-# build, never in the service image). The two model rows are the weights Docling downloads,
-# licensed separately from its MIT code. TableFormer's weights are CDLA-Permissive-2.0,
-# which places no terms on Results, the output of a computation over the data.
-docling              = MIT                 ; conditional ; heavy PDF engine: layout + table structure
-docling-parse        = MIT                 ; conditional ; Docling's PDF backend
-docling-layout-heron = Apache-2.0          ; conditional ; layout model weights (docling-project/docling-layout-heron)
-docling-tableformer  = CDLA-Permissive-2.0 ; conditional ; table-structure model weights (docling-project/docling-models)
-#
 # ── flexiconv (optional; api_util/flexiconv_convert.py, vendored from nlp-enrich) ─
 # MIT: its LICENSE file (since v0.3.11) and, from the pinned v0.3.12, its pyproject.toml say so, and
 # `pip show` reports MIT (atrium-project#6, ufal/flexiconv#1). It asks to be cited: its CITATION.cff.
@@ -61,10 +52,6 @@ docling-tableformer  = CDLA-Permissive-2.0 ; conditional ; table-structure model
 # log_component("flexiconv")), so the row never enters a run's component list here. Converting is
 # nlp-enrich's api_flexiconv.sh, which logs it.
 flexiconv   = MIT     ; conditional ; flexiconv document -> TEITOK converter (api_util/flexiconv_convert.py)
-# (#8, atrium-project#83) The decision models of the offline tools/decide_documents.py, served at
-# POST /v1/systemone and called through decision_client.py (vendored from page-classification): Clef,
-# Clef-Flash (Cloudflare) and Strands Decider 2B, all Apache-2.0. No image and no service run them.
-decision_model = Apache-2.0 ; conditional ; decision models (Clef, Clef-Flash, Strands Decider 2B) for the #8 experiments
 #
 # PyMuPDF is intentionally NOT listed and not used: it is AGPL-3.0, and every born-digital run
 # would list it. See requirements_digital.txt before adding it.
