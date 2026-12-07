@@ -1968,9 +1968,10 @@ Documentation only; no code, test or configuration change.
     through David Novák.
   * **Limits:** originals over 3,500 pages are unrealistic; `MAX_UPLOAD_MB` stays at 250. Open: `MAX_PAGES` is
     2,000, so a report of 2,001–3,500 pages is refused today.
+  * **Missing Czech letters:** search matters; how often it happens is asked of Dana before a remedy is chosen.
 * **Drafted for the meeting (not posted):** plans drawn as vectors (asked of David too), text inside pictures and
-  office documents in detail. PDFs OCR'd before upload go to David instead. Missing Czech letters, rotated or
-  cropped pages, and covers and dividers wait for the user's review.
+  office documents in detail. PDFs OCR'd before upload go to David instead. After the user's review, also: how
+  often letters are lost and pages are rotated or cropped, and how typical the reports read by the ATR in full are.
 * **Found:** `docs/evaluation/amcr-samples.md` names the removed `OCR_LAYER_DOCUMENT_SHARE` (line 24), and its counts
   on lines 20–22 are the 1.x results re-sorted, not a v2 run; both are fixed with the re-run of the 15 PDFs.
 * **Logs:** Status lines in plans 5 and 9; "Where it stands — 2026-12-07" in 5.
