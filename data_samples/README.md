@@ -42,6 +42,7 @@ quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 o
 | `markdown/full/`, `standard/`, `minimal/` | `<doc>.<detail>.md`   | The document as Markdown at three levels of detail. A page without usable text carries a `<!-- NEEDS_OCR: … -->` cue.                                                           |
 | `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                                                                            |
 | `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).                                                           |
+| `paradata/`                               | one per docproc       | The paradata 3.0 file of each `docproc/light/` run: the PDF as `original` and the docproc as `atr/docproc-json`, by SHA-512.                                                    |
 
 The Docling engine's docprocs (`docproc/docling/`) are on the
 [`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research/data_samples/docproc/docling) since 2.1.0-beta, with the engine.
@@ -62,7 +63,7 @@ python3 data_samples/pdf/make_synthetic_pdfs.py
 Then, for each `X` in `data_samples/pdf/`:
 
 ```bash
-python3 api_util/digital_to_json.py X.pdf --docproc-out data_samples/docproc/light/X.docproc.json
+python3 api_util/digital_to_json.py X.pdf --docproc-out data_samples/docproc/light/X.docproc.json --paradata-dir data_samples/paradata
 python3 api_util/doc_to_visual_md.py X.pdf --detail full --output data_samples/markdown/full/X.full.md
 curl -F file=@X.pdf -F markdown=true http://localhost:8000/reformat       # this service on port 8000
 ```
