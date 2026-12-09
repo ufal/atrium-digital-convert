@@ -184,25 +184,38 @@ def test_routing_says_nothing_but_the_route(fixtures):
 def test_each_picture_is_a_figure_block_without_an_image(fixtures):
     """Decision 6: each picture a page shows is a `figure` block with its `bbox`, no `lines`, no
     `content` and no `imageRef` (answer 12), after the page's text blocks; with the forced pages,
-    the pages holding one are page-classification's (decision 4). A page of text holds none."""
-    docproc = _docproc(fixtures / "image_only.pdf")
-    assert docproc_writer.figure_pages(docproc) == [2]
-    page = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    the pages holding one are page-classification's (decision 4). A page of text holds none.
+    stamped_scan.pdf's third page has an image over half the page: a picture, `source:raster` (#5)."""
+    docproc = _docproc(fixtures / "stamped_scan.pdf")
+    assert docproc_writer.figure_pages(docproc) == [3]
+    page = next(p for p in docproc["pages"] if p["pageNumber"] == 3)
     figures = [b for b in page["blocks"] if b["type"] == "figure"]
     assert len(figures) == 1 and page["blocks"][-1] is figures[0]
-    assert set(figures[0]) == {"id", "type", "bbox", "readingOrder", "confidence"}
+    assert set(figures[0]) == {"id", "type", "bbox", "readingOrder", "confidence", "flags"}
+    assert figures[0]["flags"] == ["source:raster"]
     assert [b["readingOrder"] for b in page["blocks"]] == list(range(len(page["blocks"])))
     assert docproc_writer.figure_pages(_docproc(fixtures / "minimal.pdf")) == []
     assert docproc_writer.figures_without_box(docproc) == 0
 
 
+def test_a_full_page_image_is_no_figure_but_its_page_still_goes_to_the_atr(fixtures):
+    """#5 (12-08): an image covering more than FIGURE_MAX_PAGE_SHARE of its page is a background or
+    a full-page scan, not a picture. The scanned page of image_only.pdf has no `figure` block any
+    more, yet it still has no text layer, so it is routed `atr` and forced: page-classification
+    still reads it, with the forced pages (decision 4)."""
+    docproc = _docproc(fixtures / "image_only.pdf")
+    assert docproc_writer.figure_pages(docproc) == []
+    page = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    assert (page["blocks"], page["textLayer"], page["needsAtr"]) == ([], "none", True)
+
+
 def test_the_mixed_pdf_sends_only_its_picture_page_to_the_atr(fixtures):
     """scan_page.pdf, the E2E lane's mixed case: the scanned page needs the ATR, the text pages
-    keep their text layer."""
+    keep their text layer. The scan covers its page: no `figure` block (#5), the page is forced."""
     docproc = _docproc(fixtures / "scan_page.pdf")
     routing = docproc["metadata"]["routing"]["pages"]
     assert [r["route"] for r in routing] == ["text-layer", "atr", "text-layer"]
-    assert docproc_writer.figure_pages(docproc) == [2]
+    assert docproc_writer.figure_pages(docproc) == []
 
 
 def test_a_textual_input_holds_no_figure(fixtures):

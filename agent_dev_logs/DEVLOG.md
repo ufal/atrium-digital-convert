@@ -14,7 +14,7 @@
 > tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
 > research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
 > experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
-> Latest entry: 2026-12-06 (before 2.1.0-beta: the resurrected test removed, the moved parts named; not pushed)._
+> Latest entry: 2026-12-09 (atrium-project#84 Q23: the job crate through `/reformat`; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -1979,3 +1979,64 @@ Documentation only; no code, test or configuration change.
   on lines 20–22 are the 1.x results re-sorted, not a v2 run; both are fixed with the re-run of the 15 PDFs.
 * **Logs:** Status lines in plans 5 and 9; "Where it stands — 2026-12-07" in 5.
 * **Not pushed.**
+
+## 2026-12-09 — #5: Dana's review of the samples (12-08), for 2.1.0-beta
+
+* **Asked (the user, 12-08/09):** Dana's notes on the demo samples (4 PDFs, private) and the meeting's answers:
+  one photo is one picture; no logos or backgrounds as pictures (a 3 % floor, a 90 % ceiling); images closer than
+  10 pt merged on every page; text inside pictures kept only when long and not a batch of letters and numbers, a
+  figure-only page keeping its three longest lines; doubled letters of a shadowed font fixed with a note in the
+  output; only the damaged pages re-read, a page losing letters among them; tables low priority; PDFs only.
+* **Found:** each raster of 24 pt or more was its own figure, a PDF's vector drawings were only counted, text inside
+  pictures was never filtered, `_overprints` missed shadows offset by more than half a narrow letter and left no
+  note in the docproc, and lost-letter pages stayed `digital` (#9 point 3).
+* **Built:** `api_util/digital_graphics.py` (members, groups, drawing sheets, repeats, sizes; the text rule),
+  called from `extract_pdf` after the furniture passes, so a picture never decides a page's text layer; the shadow
+  and letter-pair rules in `_overprints` and `_undouble`, with `DigitalLine.repairs`; the lost-letter rule in
+  `assess_page`; four settings (`LOST_LETTER_WORD_SHARE`, `FIGURE_MIN_PAGE_SHARE`, `FIGURE_MAX_PAGE_SHARE`,
+  `FIGURE_MERGE_GAP_PT`); the figure flags and the line flag in the writer; the rules and their counts in the
+  paradata `parameters`, as the overprint rule's are. No schema change: Block and Line `flags` are an open
+  vocabulary.
+* **Tests:** four synthetic fixtures (`shadow_heading.pdf`, `split_picture.pdf`, `vector_plan.pdf`,
+  `logo_title.pdf`; manifest regenerated), `tests/test_digital_graphics.py`; the lost-letter tests and the two
+  figure tests whose full-page scans are no figures any more rewritten. Fast lane: 980 passed, 6 skipped,
+  with fastapi installed; `ruff check` clean, the touched files `ruff format`ted; `atrium_openapi.py check` current.
+* **Checked on the demo zip:** locally, outputs in the scratchpad only (see `plans/5.plan.md`).
+* **Docs:** `docs/reference/formats.md`, `docs/how-it-works.md`, `docs/reference/paradata.md`,
+  `docs/configuration.md`, `.env.example`, `service/README.md`, `docs/evaluation/amcr-samples.md`, `README.md`,
+  the `v2.1.0-beta` row of `CONTRIBUTING.md`.
+* **Not pushed.**
+
+## 2026-12-09 — atrium-project#84 Q23: the job crate through `/reformat`
+
+* **Asked (the user, 12-08/09):** every service operation that returns paradata takes and returns the hub's job
+  crate (one block per service, merged into `paradata/<distribution>`). `/describe` stays parked.
+* **Found (#35's checks):** the re-vendored modules read `ATRIUM_PARADATA_JOB` and `ATRIUM_PARADATA_JOB_ON_RERUN`,
+  and `service/openapi.json` lacked the new reason code. So the env contract, the API contract and the docker smoke
+  failed.
+* **Done (not pushed):**
+  * `/reformat` takes `paradata_job` (a form part, checked before the conversion) and returns it with the call's run
+    in digital-convert's block.
+    * A part that is not a job crate gets 422 `invalid_paradata_job`.
+    * A re-run under `ATRIUM_PARADATA_JOB_ON_RERUN=fail` gets 409, which the operation declares.
+    * `service/openapi.json` is re-exported. `/describe` is unchanged.
+  * The command line joins the job crate with `--paradata-dir`. A command-line run and a call on the same original
+    are one step (the hub's follow-up keys a re-run on the record type and the inputs), so the later replaces the
+    earlier.
+  * `scripts/revendor_shared.sh` is removed: a stale copy covering 9 of the 27 shared files. The hub's
+    `scripts/revendor_shared.sh` replaces it.
+  * `.env.example` documents the two variables.
+  * Docs:
+    * `service/README.md`: the field, the answer, the errors and the setting. Its "What a page shows" paragraph
+      was still #9's (no vector figures in a PDF) and now says what #5 does;
+    * `docs/reference/paradata.md`;
+    * the CONTRIBUTING `v2.1.0-beta` row.
+* **Tests:** `tests/test_paradata_job.py`, 9 cases:
+  * the answer, and the unchanged answer without the part;
+  * the re-run policy (other settings on the same original replace; `fail` gives 409);
+  * a part that is not a job crate, refused before the conversion;
+  * `/describe` takes no part;
+  * the command line joins the job crate, and a call then replaces its run (the same docproc);
+  * a run without a paradata file joins none.
+  * The fast lane gives 1025 passed, 6 skipped.
+* **Not pushed;** the pins move after the hub merges.

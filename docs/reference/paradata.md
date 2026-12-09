@@ -24,8 +24,18 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   (`render`); for an XLSX or XLS, the locale LibreOffice displayed its cells in (`spreadsheet_locale`: `cs-CZ`).
   For the visual workflow, the rule that reads a glyph painted twice or more once (`overprint`:
   `min_overlap` 0.5 of the narrower box, `size_ratio` 1.15) and, when it left copies out, how many
-  (`overprinted_glyphs`; issue #5). When a page without text was found blank (routed `empty`), the render that
-  decided it (`blank_page`: `render_dpi`, `ink_level`; D29).
+  (`overprinted_glyphs`; issue #5); since 2.1.0-beta the rule also names its shadow and letter-pair parts
+  (`overprint.shadow`, `overprint.pairs`), and the lines a copy was left out of are counted (`doubled_glyph_lines`).
+  When a page without text was found blank (routed `empty`), the render that decided it (`blank_page`:
+  `render_dpi`, `ink_level`; D29). For a PDF since 2.1.0-beta (#5, 12-08): the picture rule (`pictures`: the
+  merge gap, the drawing-sheet frame, the page shares, the smallest side, the text share of a background) and
+  the rule for text inside pictures (`figure_text`); how many pictures the document shows (`spatial_images_num`)
+  and, when not zero, how many images were merged into another's picture (`images_merged`), the groups left out as
+  logos, backgrounds, repeats or text backgrounds (`figures_dropped_small`, `figures_dropped_background`,
+  `figures_dropped_repeated`, `figures_dropped_under_text`), the lines of text inside pictures left out
+  (`figure_text_lines_dropped`) and the figure-only pages (`figure_only_pages`); and the lost-letter rule
+  (`lost_letters`: `word_share`, `min_words`). These are rules of the reading, not limits: nothing is cut that the
+  rule does not name, and `limits` stays for splits.
 * **Limits**: the splits the output rests on: `max_line_chars` when lines of a textual input were wrapped.
 * **A failed conversion** writes no docproc, and its paradata say `action_status: failed` with the error. On the
   command line a failure after the docproc is written (the rendered PDF, the Markdown) leaves the docproc on disk.
@@ -38,6 +48,12 @@ Where it is:
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
 * **The samples.** The paradata of the runs that made the docprocs in `data_samples/docproc/light/` are in
   `data_samples/paradata/` ([data_samples/README.md](../../data_samples/README.md)).
+* **The document's job crate** (atrium-project#84 Q23): one file per document with every tool's runs, one block
+  per service, which the hub merges into each stored distribution's paradata. `/reformat` takes it as
+  `paradata_job` and returns it with its run added ([service/README.md](../../service/README.md)). On the command
+  line, a run with `--paradata-dir` adds its record to the job crate `ATRIUM_PARADATA_JOB` names; a run without it
+  writes no paradata and joins none. A command line and a service call on the same original and seed are one step,
+  so the later replaces the earlier (`ATRIUM_PARADATA_JOB_ON_RERUN`: `replace`, `keep` or `fail`).
 
 Neither the docproc nor the paradata carry a run's history inside the output: no time stamp, no producer id, no
 path in the docproc.

@@ -39,6 +39,11 @@
     "note": "text page + image-only page + blank page — G1 needs_ocr; the blank page `blank` (D29)",
     "sha256": "7acef68b9931450e209e43ac7842cbc1f7f44ee929ab34ff90861cf9274c8e34"
   },
+  "logo_title.pdf": {
+    "bytes": 1042,
+    "note": "a title over a full-page background image, a corner logo — no picture (#5, 12-08)",
+    "sha256": "dad18cbb5a18c15dffa26094333feb36a30558f09f3569a5d43558fd652c1dc5"
+  },
   "minimal.docx": {
     "bytes": 4455,
     "note": "heading + 2 paragraphs + 2x2 table + explicit page break",
@@ -114,10 +119,20 @@
     "note": "text page, a page of one scanned picture, text page — the mixed PDF: only the picture page needs the ATR (#84 H4, H6)",
     "sha256": "61ac6a4d650dfd71182182bdc00555fd15d0bcc3299ce9dbc39a0ecac80d6f14"
   },
+  "shadow_heading.pdf": {
+    "bytes": 1148,
+    "note": "a heading over a drop shadow 3.2 pt off, a doubled header font as letter pairs, real double letters — each glyph read once (#5, 12-08)",
+    "sha256": "c3373e9bda015bf3d0e9598c6e8b89ffc4c5e989581629311a6e989cba97de02"
+  },
   "small_caps.pdf": {
     "bytes": 1847,
     "note": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
     "sha256": "022d59f64cbf6599bff69d6f3495e0f639d3bec8f4a6a015acef2a92d845907a"
+  },
+  "split_picture.pdf": {
+    "bytes": 1363,
+    "note": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend in the photo — two pictures, the label left out (#5, 12-08)",
+    "sha256": "ae7bc0c69f06ea3ded531a5e0359783219bc5806b1cca9e3f3e1651794e4addb"
   },
   "stamped_scan.pdf": {
     "bytes": 1623,
@@ -136,7 +151,12 @@
   },
   "unmapped.pdf": {
     "bytes": 912,
-    "note": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5)",
+    "note": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5, again since 12-08)",
     "sha256": "7ceecd3ee2e2821404d2398f399be4d25e24525ceaf55b64274091731177b470"
+  },
+  "vector_plan.pdf": {
+    "bytes": 1480,
+    "note": "a vector plan over most of the page, every word inside: labels left out, the title and the three longest lines kept (#5, 12-08)",
+    "sha256": "81243075a9a5bd6032303ea027367fe95ed61089da3c9e5fe40a9274ca085967"
   }
 }

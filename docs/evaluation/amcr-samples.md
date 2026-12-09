@@ -39,9 +39,10 @@ the following about the collection, and the converter handles each point as stat
   pages). One report loses every ř, ě, č and ů this way on the rest of its pages. In the 1.x runs `/describe`
   sent a page to OCR when at least `ROUTE_DAMAGED_WORD_SHARE` (5 %) of the words of its body text were damaged
   (29 pages, a median of 19 % of their words), and the record flagged such pages itself. Docling recovers none
-  of them. Since v2 (#9, point 3) a page whose words only lose letters is not sent to the ATR: its lines carry
-  the decode flag `decode:garbled` in docproc, and ocr-postprocess scores them like any other line. The setting
-  is gone; a `garbled` page that does not decode at all still goes to the ATR.
+  of them. From v2 (#9, point 3) such a page stayed `digital`, its lines (each under 15 %, so without a decode
+  flag) left to ocr-postprocess's scoring. Since 2.1.0-beta (Dana's review, 12-08: only the damaged pages are
+  re-read, and a page missing letters is damaged) it is `garbled` and goes to the ATR again when at least
+  `LOST_LETTER_WORD_SHARE` (5 %) of its body words lose a letter, two words or more; the page alone.
 * **A page number over a scan.** A scanned page that Acrobat numbered has a text layer: the number. The page is
   `none` when its only text is furniture and its images cover at least `FURNITURE_ONLY_IMAGE_COVERAGE` of it (2
   pages: a drawing and a photograph). 36 pages of another report carry a running header over figures covering
@@ -75,6 +76,22 @@ the following about the collection, and the converter handles each point as stat
   * unruled tables were read column by column. At least three lines with the same three or more segments, aligned
     within half a font size, with short cells (three words on average, or a third of them numbers), are now a
     table, read row by row with its grid like a ruled one.
+* **Dana's review of the demo samples (12-08), in 2.1.0-beta** (four small reports of the zip, run locally;
+  synthetic fixtures in the tests):
+  * one picture saved as several images (5–47 tiles on a page) was that many figures. Images and drawings within
+    10 pt of each other are now one picture (`FIGURE_MERGE_GAP_PT`): 5 and 8 tiles become one figure each in one
+    report, 25–47 tiles become two or three per page in another;
+  * corner logos (0.8–1.3 % of a page) and full-page scans and backgrounds were figures. A picture under 3 % or
+    over 90 % of its page is none (`FIGURE_MIN_PAGE_SHARE`, `FIGURE_MAX_PAGE_SHARE`); the small photos of 5–7 %
+    stay;
+  * plans drawn as vectors had no figure at all. Curves and diagonal lines are drawings now; a drawing sheet's
+    frame (two pages of one report, 950–1,560 curves each) is one picture, and its title block above the frame
+    stays text;
+  * the labels inside plans and graphs were text. A line inside a picture is kept only when it is long and reads
+    as words; a figure-only page keeps its three longest lines;
+  * a shadowed header font doubled its narrow letters ("Hostiivice"). A shadow is now found by the one offset
+    every letter shares with it, and letter pairs whose copies overlap are read once; the line is flagged
+    `repair:doubled-glyphs`.
 * **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
   lines), footnotes (the light engine finds none in the 15; Docling 0–12 per document), and Docling's own cell
   text, which keeps doubled glyphs.
