@@ -10,11 +10,13 @@ startup, naming the variable (``atrium_limits.LimitConfigError``). ``.env.exampl
 checks that they agree.
 
 What happens over each limit — refused (with the HTTP status), or a policy threshold — is said
-beside it. Two entries are POLICY thresholds rather than size caps
-(``FURNITURE_ONLY_IMAGE_COVERAGE``, ``BOLD_HEADING_MAX_SHARE``): they are declared here all the
-same, because a value a deployment may change and a client must be able to read back is exactly
-what ``/info`` ``limits`` is for. ``ROUTE_DAMAGED_WORD_SHARE`` (#5, 10-22) is gone: words that lose
-letters route nothing since atrium-digital-convert#9. ``STAGE_TIMEOUT_S`` and ``ROUTE_TRASH_SHARE``
+beside it. Six entries are POLICY thresholds rather than size caps
+(``FURNITURE_ONLY_IMAGE_COVERAGE``, ``BOLD_HEADING_MAX_SHARE``, ``LOST_LETTER_WORD_SHARE``,
+``FIGURE_MIN_PAGE_SHARE``, ``FIGURE_MAX_PAGE_SHARE``, ``FIGURE_MERGE_GAP_PT``): they are declared here all the same, because
+a value a deployment may change and a client must be able to read back is exactly what ``/info``
+``limits`` is for. ``ROUTE_DAMAGED_WORD_SHARE`` (#5, 10-22) went with atrium-digital-convert#9
+(11-13); since 2.1.0-beta (#5, 12-08) ``LOST_LETTER_WORD_SHARE`` sends a page losing letters to the
+ATR again, the page alone. ``STAGE_TIMEOUT_S`` and ``ROUTE_TRASH_SHARE``
 are gone since v2.0.0-beta: ``/describe`` calls no other tool, so it waits for no stage and has no
 quality verdict to route by. ``RENDER_TEXT_COVERAGE`` is gone since v2.0.0-beta too: an office
 page is not judged by how much of its rendering the text covers; it goes to the ATR when it has no
@@ -73,6 +75,32 @@ BOLD_HEADING_MAX_SHARE = limit(
     "BOLD_HEADING_MAX_SHARE", 0.25, unit="share", kind=float, minimum=0, maximum=1
 )
 
+#: POLICY. A PDF page whose lines decode but whose body words lose a letter to a glyph without a
+#: Unicode mapping (U+FFFD, a font without /ToUnicode) in at least this share, and in at least two
+#: words, is re-read by the ATR: its text layer is `garbled`, ``needs_ocr`` (atrium-digital-convert#5,
+#: 12-08: only the damaged pages, and a page missing letters is damaged). 0 switches it off.
+LOST_LETTER_WORD_SHARE = limit(
+    "LOST_LETTER_WORD_SHARE", 0.05, unit="share", kind=float, minimum=0, maximum=1
+)
+
+#: POLICY. A PDF page's pictures (atrium-digital-convert#5, 12-08: images and drawings close together
+#: merged into one picture, its box their union) cover at least this share of the page; a smaller one
+#: is a corner logo and gets no `figure` block. Judged after merging, so a picture cut into tiles stays.
+FIGURE_MIN_PAGE_SHARE = limit(
+    "FIGURE_MIN_PAGE_SHARE", 0.03, unit="share", kind=float, minimum=0, maximum=1
+)
+
+#: POLICY. A PDF picture covering more than this share of its page is a background or a full-page
+#: scan, not a picture: no `figure` block (the page's text layer is judged as before: a scan under an
+#: OCR layer still goes to the ATR).
+FIGURE_MAX_PAGE_SHARE = limit(
+    "FIGURE_MAX_PAGE_SHARE", 0.90, unit="share", kind=float, minimum=0, maximum=1
+)
+
+#: POLICY. PDF images and drawings closer than this (pt) on a page are one picture: a photo or a plan
+#: saved as tiles is one `figure` block, its box their union (atrium-digital-convert#5, 12-08).
+FIGURE_MERGE_GAP_PT = limit("FIGURE_MERGE_GAP_PT", 10.0, unit="pt", kind=float, minimum=0)
+
 #: Characters in one line of a text-only input (TXT, CSV, TSV, JSON) or a spreadsheet row, which
 #: have no visual lines. A longer line is wrapped at a word boundary into lines of at most this
 #: length, as atrium-ocr-postprocess's text path does (``text_formats.wrap_line``, the same
@@ -98,6 +126,10 @@ LIMITS = LimitSet(
     LIBREOFFICE_TIMEOUT_S,
     FURNITURE_ONLY_IMAGE_COVERAGE,
     BOLD_HEADING_MAX_SHARE,
+    LOST_LETTER_WORD_SHARE,
+    FIGURE_MIN_PAGE_SHARE,
+    FIGURE_MAX_PAGE_SHARE,
+    FIGURE_MERGE_GAP_PT,
     MAX_LINE_CHARS,
     ODF_REPEAT_CAP,
 )

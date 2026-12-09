@@ -119,8 +119,9 @@ def test_the_collections_come_from_the_vocabulary_registry():
         ("minimal.pdf", [("digital", "nlp"), ("digital", "nlp")]),
         ("garbled.pdf", [("garbled", "ocr")]),
         # page 2 decodes, but 2 of its 10 words lose a letter (U+FFFD): routed `ocr` by #5 (10-22),
-        # left to scoring since atrium-digital-convert#9 (11-13).
-        ("unmapped.pdf", [("garbled", "ocr"), ("digital", "nlp")]),
+        # left to scoring by atrium-digital-convert#9 (11-13), `garbled` again since #5's 12-08
+        # review (`LOST_LETTER_WORD_SHARE`).
+        ("unmapped.pdf", [("garbled", "ocr"), ("garbled", "ocr")]),
     ],
 )
 def test_the_report_over_the_fixtures(tmp_path, fixture, expected):

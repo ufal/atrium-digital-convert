@@ -173,10 +173,14 @@ def test_a_shadowed_heading_in_a_pdf_is_read_once_and_counted(tmp_path):
         d2j.docproc_bytes(docproc),
     )
     run.finalize()
-    assert run.record["parameters"]["overprint"] == {
-        "min_overlap": digital_pdf.OVERPRINT_MIN_OVERLAP,
-        "size_ratio": digital_pdf.OVERPRINT_SIZE_RATIO,
-    }
+    overprint = run.record["parameters"]["overprint"]
+    assert (overprint["min_overlap"], overprint["size_ratio"]) == (
+        digital_pdf.OVERPRINT_MIN_OVERLAP,
+        digital_pdf.OVERPRINT_SIZE_RATIO,
+    )
+    assert overprint["shadow"]["min_run"] == digital_pdf.SHADOW_MIN_RUN
+    assert overprint["pairs"]["min_pairs"] == digital_pdf.DOUBLED_MIN_PAIRS
+    assert run.record["parameters"]["doubled_glyph_lines"] == 1
     assert run.record["parameters"]["overprinted_glyphs"] == len("HostiviceSadova")
 
 

@@ -37,6 +37,33 @@ Each type takes one of two workflows:
 * **`sourceFormat` of a PDF** is `pdf-scanned` when no page's text layer is used (every page needs the ATR),
   else `pdf-digital`, a mixed PDF too. `txt`, `csv`, `tsv` and `json` are values this repository's schema copy adds
   to the ATR's list.
+* **A PDF page for the ATR** (`needsAtr`, routed `atr`): no text layer, a prior OCR layer (invisible text), a
+  layer that does not decode (`garbled`: mojibake, or lines over 15 % unmapped glyphs), and since 2.1.0-beta a page
+  whose body words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two
+  words or more; `garbled`, reason `lost letters: …`). Only the damaged pages are flagged; the whole document goes
+  to the ATR with them forced. A page of a mixed PDF that is born-digital keeps its text.
+* **A PDF's pictures** (`digital_graphics.py`, since 2.1.0-beta, #5):
+  * Raster images and vector drawings (curves, diagonal lines, filled shapes; never rules, borders, table grids
+    or white boxes) that overlap or lie within `FIGURE_MERGE_GAP_PT` (10 pt) of each other are **one picture**,
+    on every page, its `bbox` the union of theirs: a photo or a plan saved as tiles is one `figure` block. A
+    drawing sheet (an unfilled frame over 30 % of the page holding 50 curves and diagonal lines or more) is one
+    picture with everything inside its frame.
+  * A picture covering less than `FIGURE_MIN_PAGE_SHARE` (3 %) of its page is a corner logo, one covering more
+    than `FIGURE_MAX_PAGE_SHARE` (90 %) a background or a full-page scan: neither is a `figure` block (the
+    scan's page still goes to the ATR by its text layer). Neither is a picture under 24 pt either way, one
+    repeated at the same place on several pages (a logo in the running header), or one at least a quarter
+    covered by text (a watermark, a text box).
+  * A `figure` block's `flags` say what it is made of (`source:raster`, `source:vector`, `source:mixed`) and how
+    many images it merges (`images:<n>`, when more than one).
+* **Text inside a PDF's pictures** (since 2.1.0-beta, #5): a line whose centre lies in a picture is written only
+  when it is long (20 characters or more) and reads as words (words of three letters or more with a vowel make at
+  least half of it). Labels, dimensions, axis ticks and codes are left out; titles, legends and captions stay. On
+  a figure-only page (its pictures cover half of it or more and hold 80 % of its text or more) the three longest
+  lines inside pictures stay anyway: a plan's title block. The figure block counts the lines left out
+  (`labels-dropped:<n>`); running headers and footers and ruled tables are never left out.
+* **Doubled letters** (since 2.1.0-beta, #5): a glyph painted twice (a text shadow, fake bold, a doubled header
+  font: "eexxaammppllee") is read once, including a shadow offset by more than half a narrow letter and letter
+  pairs whose copies overlap. The line carries the flag `repair:doubled-glyphs`.
 * **Refused with a reason:**
   * images: `unsupported`, HTTP 415. Images skip digital-convert and go to the ATR;
   * PPTX, ODP, EPUB, Markdown, JSON Lines, HTML, XML (ALTO, PAGE, hOCR among them), compressed files and any other
@@ -147,8 +174,8 @@ Each type takes one of two workflows:
 | Footnotes                 | —                                                      | footnotes and endnotes                                             | —                        | —                | —                                          | `type: footnote` (`style.region = footnote`)                             |
 | Tables                    | ruled tables                                           | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
 | Bounding boxes, page size | exact, points, top-left origin                         | measured on the rendering, points                                  | the same                 | none             | none                                       | block and line `bbox`, `bboxPrecision`, page `width`/`height` (`canvas`) |
-| Graphics                  | pictures 24 pt or more, not a repeated logo            | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
-| Untrustworthy text        | mojibake, unmapped glyphs, no text layer, prior OCR    | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
+| Graphics                  | images and drawings merged, 3-90 % of the page         | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
+| Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
 | A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | page `needsAtr`, `needsAtrReason`; routing `atr`                         |
 
 * **The engine.** The light engine uses `requirements_digital.txt`: permissive licences, no models, no network, no

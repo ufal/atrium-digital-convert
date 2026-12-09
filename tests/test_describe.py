@@ -125,10 +125,10 @@ def test_include_text_false_leaves_the_text_out():
     assert all("text" not in page for page in body["pages"])
 
 
-def test_lost_letters_are_counted_and_route_nothing():
-    """atrium-digital-convert#9 point 3 (11-13): a page that decodes but loses letters stays
-    `digital`, unflagged; the report still counts its damaged words. (#5 flagged and routed it to
-    OCR from 10-22.)"""
+def test_lost_letters_are_counted_and_send_the_page_to_ocr():
+    """#5 (12-08): a page that decodes but loses letters in 2 of its 10 words is `garbled`, flagged
+    and routed to OCR (`LOST_LETTER_WORD_SHARE`); the report counts its damaged words. (#5 did so
+    from 10-22, #9 point 3 kept it `digital` from 11-13.)"""
     page = _describe("unmapped.pdf")["pages"][1]
-    assert (page["text_layer"], page["needs_atr"], page["route"]) == ("digital", False, "nlp")
+    assert (page["text_layer"], page["needs_atr"], page["route"]) == ("garbled", True, "ocr")
     assert (page["layout"]["words"], page["layout"]["damaged_words"]) == (10, 2)

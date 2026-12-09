@@ -26,7 +26,15 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   rendering could not box is a ``figure`` without a ``bbox``.
 * **lines** -- every text block carries its ``lines[]``: the text, the measured box, its
   ``bboxPrecision`` (``measured`` or ``absent``), and the decode verdict as ``flags``
-  (``decode:garbled``, ``decode:inverted``: ``atrium_vocab.DECODE_FLAGS``; D18 rule 2).
+  (``decode:garbled``, ``decode:inverted``: ``atrium_vocab.DECODE_FLAGS``; D18 rule 2). A line whose
+  glyphs were painted twice and read once (a text shadow, fake bold, a doubled header font) also
+  carries ``repair:doubled-glyphs`` (#5): how the text was read, not a verdict on it.
+* **figures of a PDF** (``digital_graphics``, #5) -- images and drawings close together are one
+  picture, its ``bbox`` their union; corner logos, backgrounds and full-page scans are none. Its
+  ``flags`` say what it is made of (``source:raster``, ``source:vector``, ``source:mixed``), how
+  many images it merges (``images:<n>``, when more than one), and how many lines of text inside it
+  were left out (``labels-dropped:<n>``: labels, dimensions, codes; a figure-only page keeps its
+  three longest lines).
 * **routing** -- ``metadata.routing.pages[]`` lists every page: ``page``, ``route``
   (``text-layer``, ``atr``, ``empty``) and ``text_layer`` (whether the page's text layer is
   used), and nothing else (atrium-project#84 decision 6: the ``graphics`` and ``tables`` counts of
@@ -81,6 +89,10 @@ ROUTE_EMPTY = "empty"
 
 #: digital-convert's decode verdicts, as line flags (`atrium_vocab.DECODE_FLAGS`).
 DECODE_FLAGS: Tuple[str, ...] = ("decode:garbled", "decode:inverted")
+
+#: How the light engine repaired a line's text, as line flags (`DigitalLine.repairs`, #5): a note
+#: on how it was read, not a verdict on it.
+REPAIR_FLAG_PREFIX = "repair:"
 
 #: `sourceFormat` per input kind (`digital_to_json.sniff()`).
 SOURCE_FORMATS: Dict[str, str] = {
@@ -152,9 +164,26 @@ def _line(line: DigitalLine, place: Callable[[Sequence[float]], List[float]]) ->
         out["bboxPrecision"] = "absent"
     if line.lang and len(line.lang) == 2 and line.lang.isalpha():
         out["language"] = line.lang.lower()
+    flags = []
     if line.decode and "decode:" + line.decode in DECODE_FLAGS:
-        out["flags"] = ["decode:" + line.decode]
+        flags.append("decode:" + line.decode)
+    flags.extend(REPAIR_FLAG_PREFIX + repair for repair in line.repairs)
+    if flags:
+        out["flags"] = flags
     return out
+
+
+def _figure_flags(picture: PagePicture) -> List[str]:
+    """A PDF picture's flags (#5): what it is made of, how many images it merges, and how many lines
+    of text inside it were left out. None for an office document's drawings."""
+    flags = []
+    if picture.source:
+        flags.append(f"source:{picture.source}")
+    if picture.images > 1:
+        flags.append(f"images:{picture.images}")
+    if picture.labels_dropped:
+        flags.append(f"labels-dropped:{picture.labels_dropped}")
+    return flags
 
 
 def _block_type(lines: Sequence[DigitalLine]) -> Tuple[str, Optional[int]]:
@@ -262,6 +291,9 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
             figure["bbox"] = [round(float(v), 3) for v in place(picture.bbox)]
         figure["readingOrder"] = n
         figure["confidence"] = 1.0
+        flags = _figure_flags(picture)
+        if flags:
+            figure["flags"] = flags
         blocks.append(figure)
 
     out: Dict[str, Any] = {"pageNumber": page.page_index}

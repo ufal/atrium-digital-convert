@@ -44,9 +44,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import AbstractSet, Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
+from api_util import digital_graphics
 from api_util.digital_ir import (
     REGION_FOOTER,
     REGION_HEADER,
+    REPAIR_DOUBLED_GLYPHS,
     TABLE_GROUP_PREFIX,
     TEXT_LAYER_BLANK,
     TEXT_LAYER_DIGITAL,
@@ -58,6 +60,7 @@ from api_util.digital_ir import (
     DigitalPage,
     DigitalTable,
     PageFrame,
+    PagePicture,
     font_flags,
     in_table,
     is_inverted,
@@ -108,6 +111,28 @@ SMALL_CAPS_RISE_RATIO = 0.15
 #: repeated in three columns sits at three places and stays.
 OVERPRINT_MIN_OVERLAP = 0.5
 OVERPRINT_SIZE_RATIO = 1.15
+
+#: A text shadow whose copy is offset by more than half a narrow glyph ("i", "l", "1": Dana's
+#: doubled header font, #5 12-08) overlaps its glyph by less than `OVERPRINT_MIN_OVERLAP`. A shadow
+#: moves every glyph the same way, so such a pair is still one glyph when the copy sits at most
+#: `SHADOW_MAX_OFFSET` font sizes away, still overlapping its glyph, and at least `SHADOW_MIN_RUN`
+#: pairs of at least `SHADOW_MIN_CHARS` different characters on the page share that offset (to 0.1
+#: pt). On one baseline (less than `SHADOW_MIN_RISE` of the size apart) the copy must overlap at
+#: least `SHADOW_MIN_OVERLAP` of the narrower glyph: letters side by side ("ll", "ss"), even set
+#: tight, overlap less, and each letter pair sits at its own advance, not at one shared offset.
+SHADOW_MAX_OFFSET = 0.3
+SHADOW_MIN_RISE = 0.02
+SHADOW_MIN_OVERLAP = 0.25
+SHADOW_MIN_RUN = 3
+SHADOW_MIN_CHARS = 2
+
+#: A word read as letter pairs, each letter followed by a copy that overlaps it ("eexxaammppllee",
+#: #5 12-08): a shadow painted beside its glyph rather than over it. At least `DOUBLED_MIN_PAIRS`
+#: pairs of one letter or digit each, of at least two different characters, every copy overlapping
+#: its glyph by at least `DOUBLED_MIN_OVERLAP` of its width, is read once ("example"). Letters side
+#: by side do not overlap, so "Hall", "Mississippi" and "1100" stay as they are.
+DOUBLED_MIN_PAIRS = 3
+DOUBLED_MIN_OVERLAP = 0.1
 
 #: Letter-spaced text (#5): a caption or a map label set with wide tracking ("F 1 2 - ř ez R 0 3")
 #: falls apart into one word per letter, because every gap is wider than the word-gap tolerance.
@@ -209,6 +234,9 @@ class _Unit:
     spanning: bool = False
     #: `REGION_HEADER` / `REGION_FOOTER` once `_mark_furniture` has judged it furniture.
     region: Optional[str] = None
+    #: An unruled table's segments, row by row (`_table_unit`): inside a picture such a "table" is
+    #: the picture's labels, and is read as its segments again (`_figure_text`).
+    cells: List["_Unit"] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -245,6 +273,27 @@ def _one_glyph(a: _Glyph, b: _Glyph) -> bool:
     )
 
 
+def _shadow_offset(a: _Glyph, b: _Glyph) -> Optional[Tuple[float, float]]:
+    """The offset of the later-painted of two characters of one text and direction from the
+    earlier, to 0.1 pt, when they may be a glyph and its shadow (`SHADOW_*`); else None."""
+    small, large = min(a.size, b.size), max(a.size, b.size)
+    if small <= 0 or large > OVERPRINT_SIZE_RATIO * small:
+        return None
+    first, last = (a, b) if a.index < b.index else (b, a)
+    dx, dy = last.x0 - first.x0, last.top - first.top
+    reach = SHADOW_MAX_OFFSET * large
+    if abs(dx) > reach or abs(dy) > reach:
+        return None
+    across = min(a.x1, b.x1) - max(a.x0, b.x0)
+    narrow = min(a.x1 - a.x0, b.x1 - b.x0)
+    if abs(dy) < SHADOW_MIN_RISE * large:
+        if narrow <= 0 or across < SHADOW_MIN_OVERLAP * narrow:
+            return None
+    elif across <= 0:
+        return None
+    return round(dx, 1), round(dy, 1)
+
+
 def _overprints(chars: Sequence[Dict[str, Any]]) -> Tuple[Set[int], Set[int]]:
     """The characters a later copy of the same glyph paints over: `(drop, kept)`, by `id()`.
 
@@ -257,7 +306,9 @@ def _overprints(chars: Sequence[Dict[str, Any]]) -> Tuple[Set[int], Set[int]]:
     content-stream order, and the copy painted last is the one seen, so it stays and every earlier
     copy goes: of three or more, only the last. `drop` holds the copies to leave out, `kept` the
     characters that stay and had a copy. Distinct places stay distinct: a header repeated in three
-    columns, "ll", "__", an accent over its letter (another text).
+    columns, "ll", "__", an accent over its letter (another text). A shadow offset by more than
+    half a narrow glyph is caught by its offset instead (`_shadow_offset`): at least
+    `SHADOW_MIN_RUN` pairs on the page with one offset.
 
     Sorted by text, direction, top and x0, a character is compared only with the later ones of
     its text that start above its bottom, and on its own line only until one starts right of it.
@@ -289,6 +340,7 @@ def _overprints(chars: Sequence[Dict[str, Any]]) -> Tuple[Set[int], Set[int]]:
             line_end[k] = line_end[k + 1]
     painted_over: Set[int] = set()
     painted_last: Set[int] = set()
+    shadows: Dict[Tuple[float, float], List[Tuple[int, int, str]]] = defaultdict(list)
     for at, glyph in enumerate(glyphs):
         k = at + 1
         while k < len(glyphs):
@@ -302,10 +354,19 @@ def _overprints(chars: Sequence[Dict[str, Any]]) -> Tuple[Set[int], Set[int]]:
             if other.top == glyph.top and other.x0 > glyph.x1:
                 k = line_end[k]  # the rest of this line lies further right
                 continue
+            pair = (min(glyph.index, other.index), max(glyph.index, other.index), glyph.text)
             if _one_glyph(glyph, other):
-                painted_over.add(min(glyph.index, other.index))
-                painted_last.add(max(glyph.index, other.index))
+                painted_over.add(pair[0])
+                painted_last.add(pair[1])
+            offset = _shadow_offset(glyph, other)
+            if offset is not None:
+                shadows[offset].append(pair)
             k += 1
+    for pairs in shadows.values():
+        if len(pairs) >= SHADOW_MIN_RUN and len({text for _, _, text in pairs}) >= SHADOW_MIN_CHARS:
+            for first, last, _ in pairs:
+                painted_over.add(first)
+                painted_last.add(last)
     return (
         {id(chars[i]) for i in painted_over},
         {id(chars[i]) for i in painted_last - painted_over},
@@ -340,6 +401,7 @@ def _extract_words(page: Any, dropped: Optional[List[int]] = None) -> List[Dict[
     from pdfplumber.utils import extract_words  # noqa: PLC0415  (optional dependency)
 
     chars = page.chars
+    order = {id(char): index for index, char in enumerate(chars)}
     drop, doubled = _overprints(chars)
     if drop:
         chars = [char for char in chars if id(char) not in drop]
@@ -352,7 +414,44 @@ def _extract_words(page: Any, dropped: Optional[List[int]] = None) -> List[Dict[
         extra_attrs=["fontname", "size"],
         return_chars=True,
     )
-    return [_finish_word(word, doubled) for word in _merge_split_words(words)]
+    out = []
+    for word in _merge_split_words(words):
+        left = _undouble(word, order)
+        if left and dropped is not None:
+            dropped[0] += left
+        out.append(_finish_word(word, doubled))
+    return out
+
+
+def _undouble(word: Dict[str, Any], order: Mapping[int, int]) -> int:
+    """Read a word of overlapping letter pairs once (`DOUBLED_*`, "eexxaammppllee" → "example"), in
+    place, keeping of each pair the copy painted last; marks it `repaired`. Returns the copies left
+    out (0 when the word is not such a word)."""
+    chars = list(word.get("chars") or [])
+    if len(chars) < 2 * DOUBLED_MIN_PAIRS or len(chars) % 2:
+        return 0
+    texts = [str(char.get("text") or "") for char in chars]
+    if not all(len(text) == 1 and text.isalnum() for text in texts):
+        return 0
+    if len(set(texts[0::2])) < 2:
+        return 0
+    kept: List[Dict[str, Any]] = []
+    for first, second in zip(chars[0::2], chars[1::2], strict=True):
+        if first.get("text") != second.get("text"):
+            return 0
+        width = min(
+            float(first["x1"]) - float(first["x0"]), float(second["x1"]) - float(second["x0"])
+        )
+        overlap = min(float(first["x1"]), float(second["x1"])) - max(
+            float(first["x0"]), float(second["x0"])
+        )
+        if width <= 0 or overlap < DOUBLED_MIN_OVERLAP * width:
+            return 0
+        kept.append(max(first, second, key=lambda char: order.get(id(char), 0)))
+    word["chars"] = kept
+    word["text"] = "".join(str(char.get("text") or "") for char in kept)
+    word["repaired"] = True
+    return len(chars) - len(kept)
 
 
 def _baseline(word: Dict[str, Any]) -> float:
@@ -611,15 +710,19 @@ def _finish_word(word: Dict[str, Any], doubled: AbstractSet[int] = frozenset()) 
     A word set in two fonts takes the font most of its characters carry ("Jičín" with its `č`
     in a second subset is in the first font, and bold only if most of it is). Its size stays
     pdfplumber's, the first character's. It is `overprinted` when more than half of its
-    characters are in `doubled` (`_overprints`' kept copies): fake bold or a shadow, read as
-    bold. The characters themselves are dropped.
+    characters are in `doubled` (`_overprints`' kept copies) or it was read as letter pairs
+    (`_undouble`): fake bold or a shadow, read as bold. It is `repaired` when any of its characters
+    had a copy left out, which its line reports (`DigitalLine.repairs`). The characters themselves
+    are dropped.
     """
     chars = word.pop("chars", None) or []
     fonts = Counter(str(char.get("fontname") or "") for char in chars)
     if fonts:
         word["fontname"] = fonts.most_common(1)[0][0]
     word["inverted"] = any(is_inverted(char.get("matrix")) for char in chars)
-    word["overprinted"] = 2 * sum(1 for char in chars if id(char) in doubled) > len(chars)
+    copies = sum(1 for char in chars if id(char) in doubled)
+    word["overprinted"] = 2 * copies > len(chars) or bool(word.get("repaired"))
+    word["repaired"] = bool(word.get("repaired")) or copies > 0
     word["text"] = unmapped_to_replacement(str(word.get("text", "")))
     return word
 
@@ -751,6 +854,7 @@ def _line_from_words(words: List[Dict[str, Any]], page_label: str) -> DigitalLin
         inverted=any(w.get("inverted") for w in words),
         vertical=any(w.get("vertical") for w in words),
         bold_share=round(bold_chars / chars, 3) if chars else 0.0,
+        repairs=[REPAIR_DOUBLED_GLYPHS] if any(w.get("repaired") for w in words) else [],
         words=[
             (
                 str(w["text"]),
@@ -993,6 +1097,7 @@ def _table_unit(block: List[List[_Unit]], label: str, counter: List[int]) -> _Un
         x1=max(u.x1 for u in segs),
         bottom=max(u.bottom for u in segs),
         table=(grid, lines),
+        cells=segs,
     )
 
 
@@ -1400,6 +1505,111 @@ def _bold_titles(document: DigitalDocument, body: float, level: int) -> None:
                 line.heading_level = level
 
 
+# ── pictures (atrium-digital-convert#5, 12-08) ───────────────────────────────
+
+
+def _strokes(
+    page: Any, tables: Sequence[_Unit], keep_vectors: bool
+) -> List[digital_graphics.Member]:
+    """A PDF page's vector-drawing strokes, without the rules of its ruled `tables`; none for an
+    office document's rendering (`keep_vectors`), whose drawings `digital_ir.page_pictures` finds."""
+    if keep_vectors:
+        return []
+    try:
+        return digital_graphics.drawing_members(
+            page, [(u.x0, u.top, u.x1, u.bottom) for u in tables if u.table is not None]
+        )
+    except Exception as exc:
+        raise _open_error(exc) from exc
+
+
+def _text_boxes(units: Sequence[_Unit]) -> List[Tuple[float, float, float, float]]:
+    """The boxes of a page's text: its words, and its table cells' lines."""
+    boxes: List[Tuple[float, float, float, float]] = []
+    for unit in units:
+        if unit.table is not None:
+            boxes.extend(tuple(line.bbox) for line in unit.table[1] if line.bbox)  # type: ignore[misc]
+        else:
+            boxes.extend(
+                (float(w["x0"]), float(w["top"]), float(w["x1"]), float(w["bottom"]))
+                for w in unit.words
+            )
+    return boxes
+
+
+def _pictures(
+    document: DigitalDocument,
+    pages: List[Tuple[DigitalPage, List[_Unit]]],
+    strokes: List[List[digital_graphics.Member]],
+) -> None:
+    """Each page's pictures (`DigitalPage.pictures`, `digital_graphics`), and on a `digital` page the
+    text inside them (`_figure_text`); what the rules did goes to `document.picture_stats`.
+
+    After the furniture passes, so that what a page's pictures hold never decides its text layer:
+    a plan page keeps its verdict whatever text inside the plan is left out."""
+    stats: Counter = Counter()
+    candidates = [
+        (
+            page.width,
+            page.height,
+            digital_graphics.page_candidates(
+                page.width, page.height, page.image_boxes, page_strokes, _text_boxes(units)
+            ),
+        )
+        for (page, units), page_strokes in zip(pages, strokes, strict=True)
+    ]
+    kept = digital_graphics.keep_pictures(candidates, stats=stats)
+    for (page, units), pictures in zip(pages, kept, strict=True):
+        page.pictures = pictures
+        if pictures and page.text_layer == TEXT_LAYER_DIGITAL:
+            units[:] = _figure_text(page, units, pictures, stats)
+    document.picture_stats = {key: int(value) for key, value in sorted(stats.items()) if value}
+
+
+def _figure_text(
+    page: DigitalPage, units: List[_Unit], pictures: List[PagePicture], stats: Counter
+) -> List[_Unit]:
+    """A page's units with the text inside its pictures left out where it is not long and words.
+
+    A body segment whose centre lies in a picture stays only when `digital_graphics.keeps_figure_text`
+    holds for it: titles, legends and captions do, labels, dimensions and codes do not. On a
+    figure-only page (`digital_graphics.figure_only`) the `FIGURE_TEXT_KEEP_LONGEST` longest segments
+    inside pictures stay anyway (a plan's title block). An unruled "table" inside a picture is the
+    picture's labels lined up: it is judged as its segments. Running headers and footers and ruled
+    tables stay as they are. Each picture counts the lines it lost (`labels_dropped`)."""
+
+    def held(unit: _Unit) -> Optional[int]:
+        return digital_graphics.holder((unit.x0, unit.top, unit.x1, unit.bottom), pictures)
+
+    expanded: List[_Unit] = []
+    for unit in units:
+        if unit.table is not None and unit.cells and unit.region is None and held(unit) is not None:
+            expanded.extend(unit.cells)
+        else:
+            expanded.append(unit)
+    body = [u for u in expanded if u.table is None and u.region is None]
+    inside = {id(u): held(u) for u in body}
+    within = [u for u in body if inside[id(u)] is not None]
+    if not within:
+        return expanded
+    keep = {id(u) for u in within if digital_graphics.keeps_figure_text(u.text)}
+    chars_in = sum(len(u.text.strip()) for u in within)
+    chars_all = sum(len(u.text.strip()) for u in body)
+    if digital_graphics.figure_only(page.width, page.height, pictures, chars_in, chars_all):
+        stats["figure_only_pages"] += 1
+        longest = sorted(within, key=lambda u: (-len(u.text.strip()), u.top, u.x0))
+        keep.update(id(u) for u in longest[: digital_graphics.FIGURE_TEXT_KEEP_LONGEST])
+    out: List[_Unit] = []
+    for unit in expanded:
+        index = inside.get(id(unit))
+        if index is not None and id(unit) not in keep:
+            pictures[index].labels_dropped += 1
+            stats["figure_text_lines_dropped"] += 1
+            continue
+        out.append(unit)
+    return out
+
+
 # ── entry point ───────────────────────────────────────────────────────────────
 
 
@@ -1414,7 +1624,11 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
     """Layer A for PDF. Returns pages in reading order, lines not yet normalised (Layer B).
 
     With `keep_vectors` (an office document's rendering) each page also keeps the boxes of its vector
-    paths (`DigitalPage.vector_boxes`), from which its drawings are boxed (`digital_ir.page_pictures`)."""
+    paths (`DigitalPage.vector_boxes`), from which its drawings are boxed (`digital_ir.page_pictures`).
+    Without it (a PDF), each page's pictures are found as it is read (`_pictures`,
+    `digital_graphics`: images and drawings close together are one picture; logos and backgrounds
+    are none), and the text inside them is read only where it is long and reads as words
+    (`_figure_text`, #5)."""
     try:
         import pdfplumber  # noqa: PLC0415  (optional dependency, imported on use)
     except ImportError as exc:
@@ -1435,6 +1649,8 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
         raise _open_error(exc) from exc
 
     staged: List[Tuple[DigitalPage, List[_Unit]]] = []
+    # Each page's vector-drawing strokes (`digital_graphics.drawing_members`), for its pictures.
+    strokes: List[List[digital_graphics.Member]] = []
     table_counter = [0]
     overprinted = [0]
     with pdf:
@@ -1485,6 +1701,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 # rendering shows nothing at all becomes `blank` afterwards (`_mark_blank`, D29).
                 current.text_layer = TEXT_LAYER_NONE
                 staged.append((current, []))
+                strokes.append(_strokes(page, [], keep_vectors))
                 page.close()
                 continue
             n_text, n_invisible = counts[index]
@@ -1499,6 +1716,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 current.text_layer = TEXT_LAYER_DIGITAL
 
             table_units, words = _extract_tables(page, words, label, table_counter)
+            strokes.append(_strokes(page, table_units, keep_vectors))
             flat = [w for w in words if not w.get("vertical")]
             segments = [seg for line in _cluster_lines(flat) for seg in _segments(line)]
             unruled, segments = _unruled_tables(segments, label, table_counter)
@@ -1525,6 +1743,8 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
     _mark_furniture(staged)
     _mark_furniture_only(path, staged)
     _mark_blank(path, staged)
+    if not keep_vectors:
+        _pictures(document, staged, strokes)
 
     for page, units in staged:
         headers = sorted(
