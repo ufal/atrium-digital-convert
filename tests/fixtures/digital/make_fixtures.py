@@ -130,6 +130,18 @@ fixture keeps its bytes:
                       categories, on one page. LibreOffice draws the equations as curves; the
                       SmartArt and chart text are words of the rendering, which the native text
                       now covers.
+
+Added 2026-12-09 for Dana's review of the AMČR samples (atrium-digital-convert#5, 12-08); every
+earlier fixture keeps its bytes:
+
+    shadow_heading.pdf  a heading with a grey drop shadow 3.2 pt off (its narrow letters came out
+                        doubled), a doubled header font read as letter pairs ("oobbddoobbnnee"),
+                        and real double letters that stay.
+    split_picture.pdf   a photo saved as four tiles, a second photo apart, a small logo and an
+                        icon; a label and a legend inside the tiled photo, a caption below it.
+    vector_plan.pdf     a plan drawn as vectors over most of the page: 6 pt labels, a title, a
+                        coordinate line and an object number inside it, nothing outside.
+    logo_title.pdf      a title page: a large title over a full-page background image, a corner logo.
 """
 
 from __future__ import annotations
@@ -1755,6 +1767,112 @@ def sample_xlsx() -> bytes:
 
 # ── driver ───────────────────────────────────────────────────────────────────
 
+# ── PDF: Dana's review of the AMČR samples (atrium-digital-convert#5, 2026-12-08) ──────────
+
+
+def _image_at(x: float, y: float, w: float, h: float) -> bytes:
+    """Draw /Im1 with its lower-left corner at (x, y), scaled to w x h pt."""
+    return f"q {w} 0 0 {h} {x} {y} cm /Im1 Do Q".encode("ascii")
+
+
+def shadow_heading_pdf() -> bytes:
+    """Letters doubled by a shadowed font (#5, 12-08; CTX200802472 p. 201 in Dana's review).
+
+    Line 1 is a 20 pt bold heading with a grey drop shadow 3.2 pt down and right, painted first. Its
+    wide letters overlap their shadow by more than half and were read once already; its narrow ones
+    ("i", "l") overlap by less and came out doubled. The offset every letter shares with its shadow
+    reads them once. Line 2 is a doubled header font: each letter followed by a copy 0.8 of a letter
+    to its right, on its baseline ("oobbddoobbnnee"), read letter pair by letter pair. Every letter of
+    "obdobne" is 556/1000 em wide in Helvetica, so the pairs stay pairs. Line 3 is body text with real
+    double letters ("Hall", "Mississippi", "1100") that stays as it is.
+    """
+    shadow = (
+        b"0.6 g\n" + _text_at(75.2, 696.8, [b"Hostivice ilustrace"], font="F2", size=20) + b"\n0 g"
+    )
+    heading = _text_at(72, 700, [b"Hostivice ilustrace"], font="F2", size=20)
+    first = _text_at(72, 640, [b"obdobne"], size=20)
+    copy = _text_at(80.9, 640, [b"obdobne"], size=20)
+    body = _text_at(72, 580, [b"Hall a Mississippi 1100, Ottawa a Tallinn."], size=12)
+    return _build_pdf_ex([b"\n".join([shadow, heading, first, copy, body])])
+
+
+def split_picture_pdf() -> bytes:
+    """One photo as four tiles, and what else a page draws (#5, 12-08: "1 photo = 1 image").
+
+    The photo is four 100 x 80 pt tiles 2 pt apart: one picture of four images. A second photo
+    stands 56 pt to the right: a picture of its own. A 30 pt logo in the top corner covers 0.2 % of
+    the page: under FIGURE_MIN_PAGE_SHARE, no picture. A 16 pt icon is no picture at any share.
+    Inside the tiled photo are a label ("A1", left out) and a legend line long and in words (kept);
+    the caption below the photo and the paragraph above it are the page's text.
+    """
+    tiles = [_image_at(x, y, 100, 80) for x in (72, 174) for y in (400, 482)]
+    parts = [
+        _text_at(72, 700, [b"Zprava o vyzkumu. Na obrazku jsou sondy a profily."]),
+        *tiles,
+        _image_at(330, 420, 150, 120),
+        _image_at(540, 740, 30, 30),
+        _image_at(40, 40, 16, 16),
+        _text_at(180, 500, [b"A1"], size=8),
+        _text_at(76, 410, [b"Legenda: zlute plochy jsou zahloubene objekty"], size=7),
+        _text_at(72, 380, [b"Obr. 1 Sonda 3, pohled od severu."], size=10),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def vector_plan_pdf() -> bytes:
+    """A plan drawn as vectors (#5, 12-08; CTX202100048 pp. 52-53 in the demo samples).
+
+    A quadrilateral with slanted sides, curves, a polyline and a diagonal line make one drawing over
+    59 % of the page, and every word of the page is inside it: a figure-only page. Its 6 pt labels,
+    dimensions and codes are left out; its title is kept as words, and with it, as the three longest
+    lines, the coordinate line and the object number.
+    """
+    drawing = [
+        b"0.5 w",
+        b"60 120 m 552 140 l 540 700 l 70 680 l h S",
+        b"150 300 m 200 400 250 350 300 450 c S",
+        b"320 250 m 380 300 420 200 480 260 c S",
+        b"100 500 m 160 560 l 220 520 l S",
+        b"400 500 m 500 620 l S",
+    ]
+    labels = [
+        _text_at(x, y, [text], size=6)
+        for x, y, text in (
+            (120, 200, b"A1"),
+            (480, 200, b"B2"),
+            (300, 160, b"15,30"),
+            (260, 600, b"+0,000"),
+            (420, 450, b"S-2"),
+            (110, 420, b"R3"),
+        )
+    ]
+    words = [
+        _text_at(150, 660, [b"Plan sondy 3, situace vykopu a profily"], size=9),
+        _text_at(300, 128, [b"M 1:50 / JTSK 744 123,45 / 1 045 678,90"], size=7),
+        _text_at(250, 520, [b"Obj. 500 a 501"], size=8),
+    ]
+    return _build_pdf_ex([b"\n".join(drawing + labels + words)])
+
+
+def logo_title_pdf() -> bytes:
+    """A title page (#5, 12-08: pictures on title pages that hold none). A large title and a
+    subtitle over a background image that fills the page, and a 40 pt logo in its corner: the
+    background is over FIGURE_MAX_PAGE_SHARE and the logo under FIGURE_MIN_PAGE_SHARE, so the page
+    shows no picture; its text is its own."""
+    return _build_pdf_ex(
+        [
+            b"\n".join(
+                [
+                    FULL_PAGE_IMAGE,
+                    _image_at(60, 720, 40, 40),
+                    _text_at(100, 450, [b"NALEZOVA ZPRAVA"], font="F2", size=36),
+                    _text_at(100, 400, [b"Archeologicky vyzkum v Hostivici, 2019"], size=14),
+                ]
+            )
+        ]
+    )
+
+
 BUILDERS = {
     "minimal.pdf": minimal_pdf,
     "enrichable.pdf": enrichable_pdf,
@@ -1784,6 +1902,10 @@ BUILDERS = {
     "sample.xlsx": sample_xlsx,
     "objects.docx": objects_docx,
     "objects_pages.docx": objects_pages_docx,
+    "shadow_heading.pdf": shadow_heading_pdf,
+    "split_picture.pdf": split_picture_pdf,
+    "vector_plan.pdf": vector_plan_pdf,
+    "logo_title.pdf": logo_title_pdf,
 }
 
 NOTES = {
@@ -1799,7 +1921,7 @@ NOTES = {
     "rich.docx": "title/localized headings, ins/del, footnote, text box, header/footer, 4 pages",
     "bare.docx": "minimal.docx without the document.xml Override — G4 lenient open",
     "font_switch.pdf": "Czech letters from a second font subset mid-word; a Ts superscript (#5)",
-    "unmapped.pdf": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5)",
+    "unmapped.pdf": "codes StandardEncoding leaves undefined → (cid:N) → U+FFFD; both pages garbled: undecodable, lost letters (#5, again since 12-08)",
     "stamped_scan.pdf": "page number over a full-page image → none; text page; half-page image (#5)",
     "headings.pdf": "title, paragraphs and a table of smaller type; an OCR page's ',' — headings (#5)",
     "small_caps.pdf": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
@@ -1815,6 +1937,10 @@ NOTES = {
     "sample.xlsx": "find records: counts, decimals, an area, a share, two dates, a time, a boolean, a formula, a hidden sheet — every cell as displayed (#9)",
     "objects.docx": "an inline and a display equation, a SmartArt of three nodes, a bar chart with titles, series and categories — read from the XML (v2.0.0-beta)",
     "objects_pages.docx": "a ruled header with a logo over six pages: a picture, a table, a chart, a text box, nothing, running text — only the picture page to the ATR, the fifth `empty`; figure blocks on the picture and chart pages (#84 decisions 3, 6)",
+    "shadow_heading.pdf": "a heading over a drop shadow 3.2 pt off, a doubled header font as letter pairs, real double letters — each glyph read once (#5, 12-08)",
+    "split_picture.pdf": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend in the photo — two pictures, the label left out (#5, 12-08)",
+    "vector_plan.pdf": "a vector plan over most of the page, every word inside: labels left out, the title and the three longest lines kept (#5, 12-08)",
+    "logo_title.pdf": "a title over a full-page background image, a corner logo — no picture (#5, 12-08)",
 }
 
 

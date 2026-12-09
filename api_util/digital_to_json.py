@@ -154,6 +154,7 @@ from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine`
     REGION_FOOTNOTE,
     REGION_HEADER,
     REGIONS,
+    REPAIR_DOUBLED_GLYPHS,
     TEXT_LAYER_BLANK,
     TEXT_LAYER_DIGITAL,
     TEXT_LAYER_GARBLED,
@@ -165,6 +166,7 @@ from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine`
     DigitalLine,
     DigitalPage,
     DigitalTable,
+    damaged_body_words,
     font_flags,
     is_inverted,
     missing_dependency,
@@ -304,6 +306,13 @@ GARBAGE_MIN_HITS = 2
 #: mostly unmapped is `garbled`, and a line with a few (the letters outside WinAnsi of a font
 #: without /ToUnicode) keeps them visible as U+FFFD without condemning its page.
 GARBLE_CHAR_SHARE = 0.15
+
+#: The default of `LOST_LETTER_WORD_SHARE` (tool_limits.py): a page whose body words lose a letter
+#: to a glyph without a Unicode mapping (U+FFFD) in at least this share, and in at least
+#: `LOST_LETTER_MIN_WORDS` words, needs the ATR (`_reason_lost_letters`; #5, 12-08). Its lines
+#: decode, each under `GARBLE_CHAR_SHARE`, yet the page's text is missing letters throughout.
+LOST_LETTER_WORD_SHARE = 0.05
+LOST_LETTER_MIN_WORDS = 2
 
 #: The mojibake verdict needs positive evidence the line is Czech read through the wrong
 #: code page, not merely one of the four misread letters — which are ordinary French and
@@ -593,6 +602,35 @@ def _reason_census(page: DigitalPage) -> str:
     )
 
 
+def lost_letter_word_share() -> float:
+    """The effective `LOST_LETTER_WORD_SHARE` (the setting, else the module default)."""
+    try:
+        import tool_limits  # noqa: PLC0415  (repo root)
+    except ImportError:  # pragma: no cover - the repo root is on sys.path when the CLI runs
+        return LOST_LETTER_WORD_SHARE
+    return float(tool_limits.LOST_LETTER_WORD_SHARE.get())
+
+
+def _reason_lost_letters(page: DigitalPage) -> str:
+    """Why a page whose words lose letters goes to the ATR, or "" when it keeps its text.
+
+    Counted on the body text (`damaged_body_words`): a word that lost a letter holds U+FFFD and a
+    letter ("poh\ufffdební"); an unmapped symbol alone (a bullet) is no word. At least
+    `LOST_LETTER_WORD_SHARE` of the words, and at least `LOST_LETTER_MIN_WORDS` of them (one odd glyph
+    on a sparse page sends nothing). 0 switches the rule off."""
+    share = lost_letter_word_share()
+    if share <= 0:
+        return ""
+    damaged, words = damaged_body_words(page)
+    if not words or damaged < LOST_LETTER_MIN_WORDS or damaged < share * words:
+        return ""
+    return (
+        f"lost letters: {damaged} of {words} words ({damaged / words:.0%}) lost a letter to a glyph "
+        f"without a Unicode mapping (U+FFFD), at least {share:.0%} (LOST_LETTER_WORD_SHARE). The page "
+        f"has a text layer; it is missing letters, so the ATR reads the page again."
+    )
+
+
 def _reason_picture_only(page: DigitalPage, pictures: int) -> str:
     """Why a rendered office page goes to the ATR (atrium-project#84 decision 3), or "" when it
     keeps its own text.
@@ -645,9 +683,10 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     any other.
 
     A page whose words lose letters to glyphs without a Unicode mapping (U+FFFD) but which decodes
-    otherwise is not flagged: since atrium-digital-convert#9 (point 3, agreed 11-13) that is a
-    question of text quality, answered by ocr-postprocess's scoring of its lines, not a reason to
-    send the page to the ATR. (#5 flagged it from 10-22, at `ROUTE_DAMAGED_WORD_SHARE`.)
+    otherwise is flagged when at least `LOST_LETTER_WORD_SHARE` of its body words lost one
+    (`_reason_lost_letters`; #5, 12-08: only the damaged pages are re-read, and a page losing
+    letters is damaged). From atrium-digital-convert#9 (point 3, 11-13) until then it was left to
+    ocr-postprocess's scoring; #5 had flagged it from 10-22, at `ROUTE_DAMAGED_WORD_SHARE`.
     """
     reasons: List[str] = []
     if not page.lines:
@@ -675,6 +714,10 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
                 f"characters (a font without /ToUnicode?). The page has a text layer; it does "
                 f"not decode."
             )
+        if page.text_layer == TEXT_LAYER_DIGITAL and not reasons:
+            lost = _reason_lost_letters(page)
+            if lost:
+                reasons.append(lost)
         if page.text_layer == TEXT_LAYER_NONE:
             # The page's content has no text layer that can be trusted: its lines are a page number
             # or a running header, or its census could not be taken. A decode score of them would
@@ -1333,8 +1376,10 @@ def record_run(
     could not be boxed on the rendering is counted in `parameters.figures_without_box`. A visual
     input names the rule by which a glyph painted more than once is read once
     (`parameters.overprint`, #5), and counts the copies the PDF engine left out when there are any
-    (`parameters.overprinted_glyphs`). A text-only input's wrapped lines are `split` notes in
-    `limits` (D13)."""
+    (`parameters.overprinted_glyphs`) and the lines they were left out of (`doubled_glyph_lines`).
+    A PDF also names its picture rules and what they did (`pictures`, `figure_text`,
+    `spatial_images_num` and the counts beside it; #5, 12-08) and the lost-letter rule
+    (`lost_letters`). A text-only input's wrapped lines are `split` notes in `limits` (D13)."""
     from api_util import docproc_writer  # noqa: PLC0415
 
     logger.add_input(ORIGINAL_DISTRIBUTION, **original)
@@ -1379,10 +1424,55 @@ def record_run(
             {
                 "min_overlap": digital_pdf.OVERPRINT_MIN_OVERLAP,
                 "size_ratio": digital_pdf.OVERPRINT_SIZE_RATIO,
+                # 12-08: a shadow offset by more than half a narrow glyph, and letter pairs
+                "shadow": {
+                    "max_offset_em": digital_pdf.SHADOW_MAX_OFFSET,
+                    "min_rise_em": digital_pdf.SHADOW_MIN_RISE,
+                    "min_overlap": digital_pdf.SHADOW_MIN_OVERLAP,
+                    "min_run": digital_pdf.SHADOW_MIN_RUN,
+                    "min_chars": digital_pdf.SHADOW_MIN_CHARS,
+                },
+                "pairs": {
+                    "min_pairs": digital_pdf.DOUBLED_MIN_PAIRS,
+                    "min_overlap": digital_pdf.DOUBLED_MIN_OVERLAP,
+                },
             },
         )
         if document.overprinted_glyphs:
             logger.set_parameter("overprinted_glyphs", document.overprinted_glyphs)
+        doubled_lines = sum(
+            1 for line in document.all_lines() if REPAIR_DOUBLED_GLYPHS in line.repairs
+        )
+        if doubled_lines:
+            logger.set_parameter("doubled_glyph_lines", doubled_lines)
+    if document.workflow != WORKFLOW_TEXTUAL and any(
+        page.pictures is not None for page in document.pages
+    ):
+        # #5 (12-08): a PDF's pictures (images and drawings close together merged, logos and
+        # backgrounds left out) and the text inside them; the rules, and what they did.
+        from api_util import digital_graphics  # noqa: PLC0415
+
+        logger.set_parameter("pictures", digital_graphics.rule())
+        logger.set_parameter("figure_text", digital_graphics.text_rule())
+        stats = document.picture_stats
+        logger.set_parameter("spatial_images_num", int(stats.get("pictures", 0)))
+        for key, name in (
+            ("images_merged", "images_merged"),
+            ("dropped_small", "figures_dropped_small"),
+            ("dropped_background", "figures_dropped_background"),
+            ("dropped_repeated", "figures_dropped_repeated"),
+            ("dropped_under_text", "figures_dropped_under_text"),
+            ("figure_text_lines_dropped", "figure_text_lines_dropped"),
+            ("figure_only_pages", "figure_only_pages"),
+        ):
+            if stats.get(key):
+                logger.set_parameter(name, int(stats[key]))
+    if document.kind == "pdf" and document.workflow != WORKFLOW_TEXTUAL:
+        # #5 (12-08): a page losing letters to unmapped glyphs is re-read by the ATR.
+        logger.set_parameter(
+            "lost_letters",
+            {"word_share": lost_letter_word_share(), "min_words": LOST_LETTER_MIN_WORDS},
+        )
     versions: Dict[str, str] = {}
     if document.rendering is not None:
         from api_util.office_render import CONVERT_TO  # noqa: PLC0415

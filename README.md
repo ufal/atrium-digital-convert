@@ -25,14 +25,16 @@ headings, tables and positions, or need to know which of its pages still need te
 
 Two workflows:
 
-- **Visual.** A PDF page whose text layer does not decode, is an earlier OCR run, or has no text needs the ATR,
-  and the whole document goes through the ATR once, with those pages forced. An office document is read as its own
+- **Visual.** A PDF page whose text layer does not decode or loses letters to unmapped glyphs (5 % of its words or
+  more), is an earlier OCR run, or has no text needs the ATR, and the whole document goes through the ATR once,
+  with those pages forced. An office document is read as its own
   text, in full from its XML (tables, notes, text boxes, equations, SmartArt and chart text included), and placed on
   the pages LibreOffice renders, so it gets page numbers and boxes in pt like a PDF. The PDF rule holds for it too:
   a page with no text of its own (no line outside its running header and footer) that shows a picture, such as a
   pasted scan, needs the ATR; a page of a table, a chart or a text box alone keeps its text, and so does a page of
-  text with a photo. Each picture a page shows (an image of 24 pt or more that is not a repeated logo; a chart,
-  SmartArt diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
+  text with a photo. Each picture a page shows (in a PDF, images and drawings within 10 pt of each other merged
+  into one, between 3 % and 90 % of the page, the short labels and codes inside it left out; a chart, SmartArt
+  diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
   forced pages, the pages holding one are the ones page-classification reads, from the PDF or from an office
   document's rendered PDF.
 - **Textual.** Text with nothing to render: a spreadsheet's rows, a text file's lines, every CSV column, every JSON

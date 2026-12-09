@@ -222,10 +222,19 @@ class DigitalLine:
     #: (`wp:extent`, a VML shape's style, an OLE object's original size); `(0, 0)` when it gives
     #: none. Internal: `page_pictures` finds the drawing on the rendering by it.
     graphic_sizes: List[Tuple[float, float]] = field(default_factory=list)
+    #: The repairs the PDF light engine made to the line's text (`REPAIR_DOUBLED_GLYPHS`: glyphs
+    #: painted twice read once, #5). Written as the docproc line flag `repair:<repair>`, a note on
+    #: how the text was read, never a quality verdict.
+    repairs: List[str] = field(default_factory=list)
 
 
 #: `group_id` prefix of the lines that are table cells (`tbl{n}-r{r}c{c}`), in every adapter.
 TABLE_GROUP_PREFIX = "tbl"
+
+#: `DigitalLine.repairs`: a glyph painted twice or more (a text shadow, fake bold, a doubled
+#: header font: "eexxaammppllee") was read once (`digital_pdf`, #5). The docproc line flag
+#: `repair:doubled-glyphs` says so.
+REPAIR_DOUBLED_GLYPHS = "doubled-glyphs"
 
 
 def in_table(group_id: Optional[str]) -> bool:
@@ -358,6 +367,10 @@ class DigitalPage:
     #: keep_vectors=True)`). Internal: a chart, a SmartArt diagram or a shape is drawn with them, and
     #: `page_pictures` boxes it from them.
     vector_boxes: List[List[float]] = field(default_factory=list)
+    #: The pictures the PDF light engine found on the page (`digital_graphics`: images and vector
+    #: drawings merged, sized, furniture left out; #5), in reading order. None for an office
+    #: document's rendered pages, whose pictures `page_pictures` finds from their drawings.
+    pictures: Optional[List["PagePicture"]] = None
 
     @property
     def has_geometry(self) -> bool:
@@ -420,10 +433,18 @@ RULE_MIN_SHARE = 0.5
 @dataclass
 class PagePicture:
     """One picture a page shows (`page_pictures`): what it is, and its box in the reader's frame of
-    the page it is on, when known (a drawing not found on the rendering has none)."""
+    the page it is on, when known (a drawing not found on the rendering has none).
+
+    A PDF page's pictures (`digital_graphics`, #5) also say what they are made of: `source`
+    (`raster`, `vector` or `mixed`), how many raster `images` were merged into the picture, and how
+    many lines of text inside it were left out (`labels_dropped`). The docproc writes them as the
+    figure block's flags (`source:<kind>`, `images:<n>` when more than one, `labels-dropped:<n>`)."""
 
     kind: str
     bbox: Optional[List[float]] = None
+    images: int = 0
+    source: str = ""
+    labels_dropped: int = 0
 
 
 def _big(box: Sequence[float]) -> bool:
@@ -587,6 +608,10 @@ def page_pictures(document: DigitalDocument) -> List[List[PagePicture]]:
     """The pictures on each page, in page order: what a page shows besides its text
     (atrium-project#84 decisions 3, 6).
 
+    A PDF the light engine read carries them already (`DigitalPage.pictures`, `digital_graphics`:
+    images and vector drawings close together merged into one picture, logos and backgrounds left
+    out; #5). What follows is the rule for an office document's rendered pages.
+
     A raster image drawn on the page (a photo, a scan, a map or plan saved as a picture) is one
     picture, unless it is smaller than `GRAPHIC_MIN_SIDE` or it recurs at the same place on another
     page while covering less than `FURNITURE_GRAPHIC_MAX_SHARE` of it (a logo in the running header
@@ -601,6 +626,9 @@ def page_pictures(document: DigitalDocument) -> List[List[PagePicture]]:
     a picture of the line's page without a box. Pictures are in reading order: by their top edge,
     those without a box last. A page with none holds text only.
     """
+    if document.pages and all(page.pictures is not None for page in document.pages):
+        # A PDF read by the light engine: its pictures are found as it reads (`digital_graphics`).
+        return [list(page.pictures or []) for page in document.pages]
     rasters = _raster_pictures(document)
     claimed: set = set()
     pictures: List[List[PagePicture]] = [[] for _ in document.pages]
@@ -731,6 +759,10 @@ class DigitalDocument:
     #: fake bold; `digital_pdf._overprints`, #5). The run's paradata count them
     #: (`overprinted_glyphs`).
     overprinted_glyphs: int = 0
+    #: What the PDF light engine's picture rules did (`digital_graphics`, #5): pictures kept, images
+    #: merged, groups dropped and why, lines of text inside pictures left out, figure-only pages.
+    #: The run's paradata record them. Empty when no rule ran (an office document, a text input).
+    picture_stats: Dict[str, int] = field(default_factory=dict)
 
     def all_lines(self) -> List[DigitalLine]:
         return [line for page in self.pages for line in page.lines]

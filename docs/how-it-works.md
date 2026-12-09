@@ -49,6 +49,8 @@ digital-convert writes the layout as docproc and no record; ocr-postprocess buil
   `pages[]` says why in `textLayer` (`digital`, `garbled`, `ocr`, `none`):
   * no text layer (a scan, text drawn as curves): `none`;
   * a text layer that does not decode (broken font encodings, replacement characters): `garbled`;
+  * since 2.1.0-beta, a layer that decodes but whose words lose letters to unmapped glyphs, in 5 % of the page's
+    body words or more (`LOST_LETTER_WORD_SHARE`): `garbled` too;
   * a prior OCR run: `ocr`.
   An office page needs the ATR for its objects (above), never for its layer. Those pages are routed `atr` in
   `metadata.routing.pages[]`. An empty page is routed `empty` and is not in
@@ -58,6 +60,11 @@ digital-convert writes the layout as docproc and no record; ocr-postprocess buil
   page needs the ATR, the ATR's docproc is the stored one, so this one is recorded as an intermediate
   (`stored: false`); ocr-postprocess keeps this docproc's exact lines on the other pages when it builds the record
   from both.
+* **Pictures and the text inside them** (a PDF, since 2.1.0-beta; [formats](reference/formats.md)): images and
+  drawings within 10 pt of each other are one picture, a drawing sheet's frame holds one; logos under 3 % of the
+  page and backgrounds over 90 % are none. Text inside a picture is kept only when it is long and reads as words;
+  a figure-only page keeps its three longest lines. A glyph painted twice is read once, and the line says so
+  (`repair:doubled-glyphs`).
 * **The legacy DOC and XLS** are read through LibreOffice: it converts a DOC to DOCX first, which is then rendered
   like any office document, and an XLS, like an XLSX, to ODS. LibreOffice is among the components a run lists, with
   its version, as a fact; see [Paradata and provenance](reference/paradata.md#paradata-and-provenance).

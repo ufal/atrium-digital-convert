@@ -162,16 +162,20 @@ sets it and whether the value came from the environment or the default. A
 malformed value stops the service at startup, naming the variable. `tests/test_limits_contract.py`
 checks this table against `tool_limits.py` and `.env.example`.
 
-| Key (`/info`)                   | Variable                            | Default | Unit    | Over the limit                                                                                                                            |
-|---------------------------------|-------------------------------------|---------|---------|-------------------------------------------------------------------------------------------------------------------------------------------|
-| `max_upload_mb`                 | `MAX_UPLOAD_MB`                     | 250     | MB      | 413 `limit_exceeded` — per part (the file, `document_json`)                                                                               |
-| `max_pages`                     | `MAX_PAGES`                         | 2000    | pages   | 422 `limit_exceeded` — split the document                                                                                                 |
-| `max_concurrent_jobs`           | `MAX_CONCURRENT_JOBS`               | 2       | jobs    | 429 `busy` with `Retry-After`                                                                                                             |
-| `libreoffice_timeout_s`         | `LIBREOFFICE_TIMEOUT_S`             | 120     | s       | 422 `limit_exceeded` — LibreOffice did not convert a DOC/XLS/XLSX, or render an office document, in time                                  |
-| `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured   |
-| `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off                 |
-| `max_line_chars`                | `MAX_LINE_CHARS`                    | 1000    | chars   | a longer line of a text-only input or a spreadsheet row is wrapped; each wrap is a `split` in the paradata `limits`; 0 = never            |
-| `odf_repeat_cap`                | `ATRIUM_TEXT_INGEST_ODF_REPEAT_CAP` | 100     | repeats | the shared reader expands a repeated ODF cell or row at most this often                                                                   |
+| Key (`/info`)                   | Variable                            | Default | Unit    | Over the limit                                                                                                                          |
+|---------------------------------|-------------------------------------|---------|---------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| `max_upload_mb`                 | `MAX_UPLOAD_MB`                     | 250     | MB      | 413 `limit_exceeded` — per part (the file, `document_json`)                                                                             |
+| `max_pages`                     | `MAX_PAGES`                         | 2000    | pages   | 422 `limit_exceeded` — split the document                                                                                               |
+| `max_concurrent_jobs`           | `MAX_CONCURRENT_JOBS`               | 2       | jobs    | 429 `busy` with `Retry-After`                                                                                                           |
+| `libreoffice_timeout_s`         | `LIBREOFFICE_TIMEOUT_S`             | 120     | s       | 422 `limit_exceeded` — LibreOffice did not convert a DOC/XLS/XLSX, or render an office document, in time                                |
+| `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured |
+| `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off               |
+| `lost_letter_word_share`        | `LOST_LETTER_WORD_SHARE`            | 0.05    | share   | policy: a PDF page whose body words lose a letter (U+FFFD) in this share, two words or more, is `garbled` (`needsAtr`); 0 = off         |
+| `figure_min_page_share`         | `FIGURE_MIN_PAGE_SHARE`             | 0.03    | share   | policy: a PDF picture (images and drawings close together merged) covering less of its page is a logo: no `figure` block                |
+| `figure_max_page_share`         | `FIGURE_MAX_PAGE_SHARE`             | 0.9     | share   | policy: a PDF picture covering more of its page is a background or a full-page scan: no `figure` block                                  |
+| `figure_merge_gap_pt`           | `FIGURE_MERGE_GAP_PT`               | 10      | pt      | policy: PDF images and drawings closer than this on a page are one picture, one `figure` block                                          |
+| `max_line_chars`                | `MAX_LINE_CHARS`                    | 1000    | chars   | a longer line of a text-only input or a spreadsheet row is wrapped; each wrap is a `split` in the paradata `limits`; 0 = never          |
+| `odf_repeat_cap`                | `ATRIUM_TEXT_INGEST_ODF_REPEAT_CAP` | 100     | repeats | the shared reader expands a repeated ODF cell or row at most this often                                                                 |
 
 **Large documents** (measured on 15 AMČR excavation reports, up to 156 MB and 529 pages;
 [what they showed](../docs/evaluation/amcr-samples.md)):

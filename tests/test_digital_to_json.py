@@ -1511,15 +1511,18 @@ def test_a_few_unmapped_glyphs_do_not_condemn_a_line_and_mostly_unmapped_ones_do
     assert many.is_undecodable and many.is_garbage
 
 
-def test_unmapped_pdf_flags_the_page_that_does_not_decode_only(digital_fixtures):
+def test_unmapped_pdf_flags_the_page_that_does_not_decode_and_the_page_losing_letters(
+    digital_fixtures,
+):
     """Page 1 does not decode; page 2 decodes but loses letters (2 of its 10 words). #5 flagged
-    page 2 too (10-22); since #9 (11-13) words losing letters are scoring's question, not a reason
-    for the ATR, so page 2 stays `digital` with its text as read."""
+    page 2 from 10-22, #9 left it to scoring from 11-13, and since #5's review of 12-08 it is
+    flagged again (`LOST_LETTER_WORD_SHARE`): only the damaged pages are re-read, and a page missing
+    letters is damaged. Its text stays as read, U+FFFD and all."""
     pytest.importorskip("pdfplumber")
     record = d2j.build_development(str(digital_fixtures / "unmapped.pdf"))
-    assert [p["text_layer"] for p in record["pages"]] == ["garbled", "digital"]
+    assert [p["text_layer"] for p in record["pages"]] == ["garbled", "garbled"]
     assert "over 15% glyphs without a Unicode mapping" in record["pages"][0]["needs_ocr_reason"]
-    assert not record["pages"][1].get("needs_ocr")
+    assert record["pages"][1]["needs_ocr_reason"].startswith("lost letters: 2 of 10 words (20%)")
     assert not any("(cid:" in line["text"] for line in record["lines"])
     assert (
         record["lines"][1]["text"] == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
@@ -1534,17 +1537,42 @@ def _routes(path):
     return {r["page"]: r["route"] for r in docproc["metadata"]["routing"]["pages"]}, docproc
 
 
-def test_a_page_losing_letters_stays_on_its_text_layer(digital_fixtures):
-    """atrium-digital-convert#9 point 3 (11-13): a page whose words lose letters to unmapped glyphs
-    decodes, so it is not routed to the ATR (#5 routed it from 10-22, at a share of 5 %): its lines,
-    with their U+FFFD characters, go to ocr-postprocess's scoring."""
+def test_a_page_losing_letters_goes_to_the_atr(digital_fixtures):
+    """#5 (12-08): a page whose words lose letters to unmapped glyphs is re-read by the ATR, the page
+    alone; its docproc lines keep the text as read, U+FFFD and all."""
     pytest.importorskip("pdfplumber")
     routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
     page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
-    assert (routes[1], routes[2]) == ("atr", "text-layer")
-    assert (page_two["textLayer"], page_two.get("needsAtr", False)) == ("digital", False)
+    assert (routes[1], routes[2]) == ("atr", "atr")
+    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
+    assert "LOST_LETTER_WORD_SHARE" in page_two["needsAtrReason"]
     (line,) = [ln for block in page_two["blocks"] for ln in block.get("lines") or []]
     assert line["text"] == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
+
+
+def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
+    """LOST_LETTER_WORD_SHARE (tool_limits.py): raised over the page's 20 %, or 0, the page keeps its
+    text layer, as it did from #9 (11-13) to #5's review (12-08)."""
+    pytest.importorskip("pdfplumber")
+    for value in ("0.25", "0"):
+        monkeypatch.setenv("LOST_LETTER_WORD_SHARE", value)
+        routes, _ = _routes(digital_fixtures / "unmapped.pdf")
+        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+
+
+def test_one_lost_letter_on_a_sparse_page_sends_nothing():
+    """`LOST_LETTER_MIN_WORDS`: one damaged word on a page of ten is over 5 %, but one odd glyph is
+    not a page missing letters."""
+    body = d2j.DigitalLine(page="1", line=0, text="Zprava o sond\ufffd cislo 3, vrstva mela 30 cm.")
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[body])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (False, "digital")
+    two = d2j.DigitalLine(
+        page="1", line=0, text="Zprava o sond\ufffd cislo 3, vrstva m\ufffdla 30 cm."
+    )
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[two])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (True, "garbled")
 
 
 def test_a_header_that_loses_letters_flags_nothing():
