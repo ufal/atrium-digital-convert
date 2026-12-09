@@ -14,7 +14,7 @@
 > tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
 > research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
 > experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
-> Latest entry: 2026-12-09 (#5: Dana's review of 12-08 built for 2.1.0-beta; not pushed)._
+> Latest entry: 2026-12-09 (atrium-project#84 Q23: the job crate through `/reformat`; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -2006,3 +2006,37 @@ Documentation only; no code, test or configuration change.
   `docs/configuration.md`, `.env.example`, `service/README.md`, `docs/evaluation/amcr-samples.md`, `README.md`,
   the `v2.1.0-beta` row of `CONTRIBUTING.md`.
 * **Not pushed.**
+
+## 2026-12-09 — atrium-project#84 Q23: the job crate through `/reformat`
+
+* **Asked (the user, 12-08/09):** every service operation that returns paradata takes and returns the hub's job
+  crate (one block per service, merged into `paradata/<distribution>`). `/describe` stays parked.
+* **Found (#35's checks):** the re-vendored modules read `ATRIUM_PARADATA_JOB` and `ATRIUM_PARADATA_JOB_ON_RERUN`,
+  and `service/openapi.json` lacked the new reason code. So the env contract, the API contract and the docker smoke
+  failed.
+* **Done (not pushed):**
+  * `/reformat` takes `paradata_job` (a form part, checked before the conversion) and returns it with the call's run
+    in digital-convert's block.
+    * A part that is not a job crate gets 422 `invalid_paradata_job`.
+    * A re-run under `ATRIUM_PARADATA_JOB_ON_RERUN=fail` gets 409, which the operation declares.
+    * `service/openapi.json` is re-exported. `/describe` is unchanged.
+  * The command line joins the job crate with `--paradata-dir`. A command-line run and a call on the same original
+    are one step (the hub's follow-up keys a re-run on the record type and the inputs), so the later replaces the
+    earlier.
+  * `scripts/revendor_shared.sh` is removed: a stale copy covering 9 of the 27 shared files. The hub's
+    `scripts/revendor_shared.sh` replaces it.
+  * `.env.example` documents the two variables.
+  * Docs:
+    * `service/README.md`: the field, the answer, the errors and the setting. Its "What a page shows" paragraph
+      was still #9's (no vector figures in a PDF) and now says what #5 does;
+    * `docs/reference/paradata.md`;
+    * the CONTRIBUTING `v2.1.0-beta` row.
+* **Tests:** `tests/test_paradata_job.py`, 9 cases:
+  * the answer, and the unchanged answer without the part;
+  * the re-run policy (other settings on the same original replace; `fail` gives 409);
+  * a part that is not a job crate, refused before the conversion;
+  * `/describe` takes no part;
+  * the command line joins the job crate, and a call then replaces its run (the same docproc);
+  * a run without a paradata file joins none.
+  * The fast lane gives 1025 passed, 6 skipped.
+* **Not pushed;** the pins move after the hub merges.

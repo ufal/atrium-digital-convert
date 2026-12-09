@@ -48,6 +48,12 @@ Where it is:
   ([`atrium_paradata.py`](../../atrium_paradata.py)).
 * **The samples.** The paradata of the runs that made the docprocs in `data_samples/docproc/light/` are in
   `data_samples/paradata/` ([data_samples/README.md](../../data_samples/README.md)).
+* **The document's job crate** (atrium-project#84 Q23): one file per document with every tool's runs, one block
+  per service, which the hub merges into each stored distribution's paradata. `/reformat` takes it as
+  `paradata_job` and returns it with its run added ([service/README.md](../../service/README.md)). On the command
+  line, a run with `--paradata-dir` adds its record to the job crate `ATRIUM_PARADATA_JOB` names; a run without it
+  writes no paradata and joins none. A command line and a service call on the same original and seed are one step,
+  so the later replaces the earlier (`ATRIUM_PARADATA_JOB_ON_RERUN`: `replace`, `keep` or `fail`).
 
 Neither the docproc nor the paradata carry a run's history inside the output: no time stamp, no producer id, no
 path in the docproc.

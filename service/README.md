@@ -70,11 +70,12 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 
 ### `POST /reformat` (multipart form)
 
-| Field              | Required | Meaning                                                                                                      |
-|--------------------|----------|--------------------------------------------------------------------------------------------------------------|
-| `file`             | yes      | the document                                                                                                 |
-| `document_json`    | no       | the AMČR seed (`doc_id`, `source.sha512`, `filename`, `media_type`), read only; an empty part counts as none |
-| `markdown`         | no       | `true` to also get the document rendered as annotated Markdown (`json_to_md`; a development view)            |
+| Field           | Required | Meaning                                                                                                                                |
+|-----------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `file`          | yes      | the document                                                                                                                           |
+| `document_json` | no       | the AMČR seed (`doc_id`, `source.sha512`, `filename`, `media_type`), read only; an empty part counts as none                           |
+| `markdown`      | no       | `true` to also get the document rendered as annotated Markdown (`json_to_md`; a development view)                                      |
+| `paradata_job`  | no       | the document's job crate (atrium-project#84 Q23), checked before the conversion; returned as `paradata_job` with this call's run added |
 
 The response:
 
@@ -88,6 +89,7 @@ The response:
 | `markdown`       | only with `markdown=true`                                                                                                                                                                                                                                                 |
 | `limits_applied` | the splitting the result rests on: lines of a textual input wrapped at `MAX_LINE_CHARS` (`split`). Nothing is sampled; a limit that would cut content fails the call                                                                                                      |
 | `paradata`       | the call's Process Run Crate `CreateAction` (paradata 3.0, below). No paradata file is written                                                                                                                                                                            |
+| `paradata_job`   | only when one was sent: the job crate with this call's run in digital-convert's block, every other block as sent (below)                                                                                                                                                  |
 
 **The seed.** Read, never written: its `doc_id` names the result, and its `sha512` is compared with the
 uploaded bytes **before anything is read** (for a DOC/XLS, before the LibreOffice conversion). A mismatch is
@@ -101,6 +103,14 @@ AMČR stores it is AMČR's to settle): the docproc's pages and boxes are its. Th
 `parameters`. `graphic_min_side_pt` is the smallest image counted as a picture, and `figures_without_box` counts the
 drawings the rendering could not box, when there are any. `paradataRecord` lists the components used, each with its
 own terms and LibreOffice with its version; no licence of the output is computed.
+
+**`paradata_job`** (atrium-project#84 Q23): the document's job crate, an RO-Crate with one block per service, which
+the hub merges into each stored distribution's paradata. The call adds its `paradata` to digital-convert's block
+(`atrium_service.job_with_action`) and leaves every other block as sent. A part that is not a job crate is refused
+before the conversion (422 `invalid_paradata_job`). A re-run of the conversion on the same original and seed follows
+`ATRIUM_PARADATA_JOB_ON_RERUN`: `replace` (the default) keeps the later run, `keep` the earlier one, and `fail`
+answers 409. A call never reads `ATRIUM_PARADATA_JOB`; the command line adds its run to that file with
+`--paradata-dir`. `/describe` (parked) does not take it.
 
 **The text layer.** Every page in `pages[]` carries the converter's verdict in `textLayer`:
 
@@ -117,13 +127,15 @@ picture goes to the ATR, a pasted scan the usual case. A page of a table, a char
 Its `textLayer` stays the rendering's (`digital` or `none`). A rule, a page border or a repeated logo alone sends no
 page, and a page with nothing on it is `empty`.
 
-**What a page shows.** Each picture is a `figure` block after the page's text and table blocks: a raster image of at
-least 24 pt each way, not counting a logo that recurs at the same place on other pages, and, in a DOCX, each chart,
-SmartArt diagram, shape and embedded object, boxed on the rendering from its size in the DOCX. A figure block has a
+**What a page shows.** Each picture is a `figure` block after the page's text and table blocks. In a PDF, raster
+images and vector drawings (curves and diagonal lines, a chart or a plan) closer than `FIGURE_MERGE_GAP_PT` are one
+picture, and one covering less than `FIGURE_MIN_PAGE_SHARE` or more than `FIGURE_MAX_PAGE_SHARE` of its page (a
+logo, a background, a full-page scan) is not a figure; neither is one under 24 pt either way or a logo that recurs
+at the same place on other pages ([formats](../docs/reference/formats.md)). In a DOCX, each chart, SmartArt
+diagram, shape and embedded object is one, boxed on the rendering from its size in the DOCX. A figure block has a
 `bbox` and no `lines`, `content` or `imageRef`: the docproc holds where a picture is, not the picture
 (atrium-project#84 decision 6). A drawing the rendering cannot box keeps no `bbox`. With the pages routed `atr`, the
-pages holding a figure block are the pages page-classification reads (decision 4). A chart drawn as vectors in a PDF
-is not a figure.
+pages holding a figure block are the pages page-classification reads (decision 4).
 
 ### `POST /describe` (parked, deprecated)
 
@@ -141,10 +153,12 @@ cause in `cause`. Each row gives the status, the cause and what to do.
 
 | Status | `reason`                 | Meaning                                                                                                                                                                                                        | What to do                                                                         |
 |--------|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------|
+| 409    | `invalid_paradata_job`   | the `paradata_job` already holds a run of the conversion on the same inputs, and `ATRIUM_PARADATA_JOB_ON_RERUN` is `fail`                                                                                      | send the job crate as the last step returned it, or change the policy              |
 | 413    | `limit_exceeded`         | a part over `MAX_UPLOAD_MB`                                                                                                                                                                                    | raise `MAX_UPLOAD_MB` for large originals (see Large documents), or split the file |
 | 415    | `unsupported_media_type` | not a type the converter reads, an image among them (`cause`: `unsupported`, `legacy_office_unsupported`; `accepted` lists the types)                                                                          | send a type in `accepted`; an image or a scanned document goes to the ATR          |
 | 422    | `source_digest_mismatch` | the seed's `source.sha512` is not the uploaded file's                                                                                                                                                          | send the file the seed was made for, or a new seed                                 |
 | 422    | `invalid_record`         | `document_json` cannot be opened (not UTF-8 JSON, not an object, a newer schema major)                                                                                                                         | send the seed AMČR made; update this service if the record is newer                |
+| 422    | `invalid_paradata_job`   | the `paradata_job` part is not a job crate (not JSON, not an RO-Crate, or edited outside its blocks)                                                                                                           | send the job crate as the last step returned it                                    |
 | 422    | `limit_exceeded`         | over `MAX_PAGES` or `LIBREOFFICE_TIMEOUT_S`; a repeated ODF cell or row past the repeat cap (`limit.effect` `trimmed`: no content is cut)                                                                      | raise the setting `limit.env` names, or split the document                         |
 | 422    | `null`                   | an empty or broken file (`cause`: `corrupt` — a CSV/JSON that does not parse, a reading that would skip content —, `encrypted`, `zip_limits_exceeded`, `conversion_failed` — a failed conversion or rendering) | repair or decrypt the file `cause` names                                           |
 | 429    | `busy`                   | `MAX_CONCURRENT_JOBS` conversions already running; retry after `Retry-After`                                                                                                                                   | retry after `Retry-After`; raise `MAX_CONCURRENT_JOBS` if memory allows            |
@@ -222,15 +236,16 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 
 ## Configuration (environment)
 
-| Variable                  | Default   | Meaning                                                                                                  |
-|---------------------------|-----------|----------------------------------------------------------------------------------------------------------|
-| `PORT`                    | `8000`    | port the service **binds**, and the one `service/healthcheck.py` probes                                  |
-| `HOST`                    | `0.0.0.0` | bind address; see the note below                                                                         |
-| `GRACEFUL_SHUTDOWN_S`     | `20`      | seconds uvicorn waits for in-flight requests                                                             |
-| `RELOAD`                  | `false`   | filesystem auto-reload — development only                                                                |
-| `LOG_LEVEL`               | `INFO`    | root logger level for the `python -m service.api` start path                                             |
-| `ALLOWED_ORIGINS`         | `*`       | CSV of CORS origins                                                                                      |
-| `LIBREOFFICE_BIN`         | —         | the LibreOffice binary for DOC/XLS/XLSX and the renderings; unset → `soffice` or `libreoffice` on `PATH` |
+| Variable                       | Default   | Meaning                                                                                                  |
+|--------------------------------|-----------|----------------------------------------------------------------------------------------------------------|
+| `PORT`                         | `8000`    | port the service **binds**, and the one `service/healthcheck.py` probes                                  |
+| `HOST`                         | `0.0.0.0` | bind address; see the note below                                                                         |
+| `GRACEFUL_SHUTDOWN_S`          | `20`      | seconds uvicorn waits for in-flight requests                                                             |
+| `RELOAD`                       | `false`   | filesystem auto-reload — development only                                                                |
+| `LOG_LEVEL`                    | `INFO`    | root logger level for the `python -m service.api` start path                                             |
+| `ALLOWED_ORIGINS`              | `*`       | CSV of CORS origins                                                                                      |
+| `LIBREOFFICE_BIN`              | —         | the LibreOffice binary for DOC/XLS/XLSX and the renderings; unset → `soffice` or `libreoffice` on `PATH` |
+| `ATRIUM_PARADATA_JOB_ON_RERUN` | `replace` | a re-run of a step on the same inputs in a `paradata_job`: `keep` the earlier run, `fail` with 409       |
 
 Every limit and setting — `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_LINE_CHARS` and the rest — is
 listed under [Limits](#limits); `.env.example` is the complete ledger.
