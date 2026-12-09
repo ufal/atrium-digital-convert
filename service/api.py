@@ -73,9 +73,11 @@ from tool_limits import (
 # Shared ATRIUM meta-contract helpers (§4). Byte-identical across every service,
 # enforced by para-drift.reusable.yml.
 from .atrium_service import (
+    JOB_PART_DESCRIPTION,
     AtriumHTTPError,
     CreateAction,
     InfoBase,
+    JobCrate,
     LimitNote,
     ServiceState,
     add_cors,
@@ -86,7 +88,9 @@ from .atrium_service import (
     build_info,
     busy,
     error_responses,
+    job_with_action,
     operation_id,
+    parse_job_part,
     parse_record_part,
     read_tool_version,
     read_upload_bounded,
@@ -247,6 +251,14 @@ class ReformatResponse(BaseModel):
             "(`atr/docproc-json`), each by SHA-512; the docproc is `stored: false` when a page needs the ATR (H14). "
             "An office document's rendered PDF is in `result` too, as `rendered-pdf` with `stored: false`."
         )
+    )
+    paradata_job: Optional[JobCrate] = Field(
+        None,
+        description=(
+            "Only when the request sent `paradata_job`: the document's job crate with this call's run added to "
+            "digital-convert's block; every other block is as it was sent (atrium-project#84 Q23). Pass it to the "
+            "next step."
+        ),
     )
 
 
@@ -610,6 +622,15 @@ async def _read_parts(
     return name, data, baseline, raw if baseline is not None else None
 
 
+async def _read_job_part(part: Optional[UploadFile]) -> Optional[Dict[str, Any]]:
+    """The document's job crate a request carries (atrium-project#84 Q23), read and checked before the
+    conversion, or None. Bounded like the upload; one that is not a job crate is refused, 422
+    `invalid_paradata_job`."""
+    if part is None:
+        return None
+    return parse_job_part(await read_upload_bounded(part, MAX_UPLOAD.get(), "paradata_job"))
+
+
 async def _run_blocking(func, *args):
     """Run a blocking conversion in a worker thread, inside a concurrency slot."""
     _require_capacity()
@@ -662,7 +683,7 @@ async def info() -> Dict[str, Any]:
             "model": ReformatResponse,
             "description": "The record, and its Markdown when asked for.",
         },
-        **error_responses(413, 415, 429, 501, 503),
+        **error_responses(409, 413, 415, 429, 501, 503),
     },
 )
 async def reformat(
@@ -676,6 +697,11 @@ async def reformat(
         False,
         description="Also return the document rendered as annotated Markdown (a development view).",
     ),
+    paradata_job: UploadFile = File(
+        None,
+        description=JOB_PART_DESCRIPTION,
+        json_schema_extra={"contentMediaType": "application/json"},
+    ),
 ):
     """Convert a born-digital document into docproc (§4.2; atrium-project#84).
 
@@ -687,9 +713,11 @@ async def reformat(
     pages, the pages holding one are those page-classification reads (decision 4). An office
     document's rendered PDF comes with it when the ATR or page-classification reads it, and the
     paradata name it, not stored, either way (decision 5). A textual input is never routed `atr`.
-    No record is written: ocr-postprocess builds it from the docproc.
+    No record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job
+    crate, atrium-project#84 Q23), checked before the conversion, the call's run comes back in it.
     """
     name, data, baseline, seed_bytes = await _read_parts(file, document_json)
+    job = await _read_job_part(paradata_job)
 
     def work() -> Dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="digital_convert_") as tmp:
@@ -726,7 +754,10 @@ async def reformat(
             result["limits_applied"] = run.limits
             return result
 
-    return await _run_blocking(work)
+    result = await _run_blocking(work)
+    if job is not None:
+        result["paradata_job"] = job_with_action(job, result["paradata"])
+    return result
 
 
 @app.post(
