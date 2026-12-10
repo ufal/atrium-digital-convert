@@ -44,6 +44,7 @@ PICTURE_FIXTURES = (
     "clipped_map.pdf",
     "framed_photos.pdf",
     "photo_plates.pdf",
+    "one_colour.pdf",
     "form_plan.pdf",
     "rotated_clip.pdf",
 )
@@ -494,6 +495,63 @@ def test_photos_shown_through_one_frame_are_two_pictures(fixtures):
         assert _page_text(docproc, page)[0].startswith(f"Obr. {page}:")
     stats = _paradata(fixtures / "framed_photos.pdf", document, docproc)
     assert stats["images_clipped"] == 2 and "figures_dropped_repeated" not in stats
+
+
+def test_an_image_of_one_colour_is_the_fill_it_draws(fixtures):
+    """one_colour.pdf (CTX201006925's section layers, CTX200914045's coloured bars; #5 12-10): an
+    image whose pixels are all one colour, or a stencil mask, draws a filled rectangle and is one.
+    In a drawing it is one of its fills (the picture is vector); alone it is no picture, as a
+    vector fill alone is none; a white one is nothing. A two-tone image stays a picture."""
+    document, docproc = _docproc(fixtures / "one_colour.pdf")
+    (drawing,) = _figures(docproc, 1)
+    assert drawing["flags"] == ["source:vector"]
+    assert drawing["bbox"][2] >= 345, "the grey square beside the curves is one of its fills"
+    assert _figures(docproc, 2) == []
+    (picture,) = _figures(docproc, 3)
+    assert picture["flags"] == ["source:raster"]
+    assert _paradata(fixtures / "one_colour.pdf", document, docproc)["images_one_colour"] == 4
+
+
+def test_a_masked_image_of_one_colour_stays_an_image():
+    """A soft or explicit mask shapes an image: one colour under it draws a shape, not a rectangle
+    (`digital_pdf._masked`). A stencil mask is painted where its bits say: a uniform one is a
+    rectangle."""
+
+    class _Stream:
+        def __init__(self, **attrs):
+            self.attrs = attrs
+
+    assert digital_pdf._masked({"stream": _Stream(SMask=object())})
+    assert digital_pdf._masked({"stream": _Stream(Mask=[0, 0])})
+    assert not digital_pdf._masked({"stream": _Stream(), "imagemask": True})
+
+
+def test_an_image_whose_data_is_too_large_for_one_colour_is_not_decoded():
+    """An image of one colour stores in a few bytes a row (`digital_pdf.ONE_COLOUR_*`): a photo's
+    data, here two bits a pixel, is not decoded to look, and a small image is."""
+
+    class _Image:
+        raw = object()
+
+        def __init__(self, size, encoded):
+            self.size, self.encoded, self.decoded = size, encoded, False
+
+        def get_px_size(self):
+            return self.size
+
+        def get_bitmap(self, render=False):
+            self.decoded = True
+            raise RuntimeError("no bitmap here")
+
+    class _Pdfium:
+        @staticmethod
+        def FPDFImageObj_GetImageDataRaw(raw, buffer, length):
+            return image.encoded
+
+    image = _Image((1000, 800), 200_000)
+    assert digital_pdf._one_colour(image, _Pdfium) is None and not image.decoded
+    image = _Image((200, 154), 339)
+    assert digital_pdf._one_colour(image, _Pdfium) is None and image.decoded
 
 
 def test_an_embedded_drawing_owns_its_text(fixtures):

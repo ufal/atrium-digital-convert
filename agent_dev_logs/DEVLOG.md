@@ -14,7 +14,7 @@
 > tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
 > research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
 > experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
-> Latest entry: 2026-12-10 (#5: the text of pictures kept and labelled, repeats by content; not pushed)._
+> Latest entry: 2026-12-10, second round (#5: Dana's open points and the 15-PDF residues; the cluster job; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -2097,4 +2097,72 @@ Documentation only; no code, test or configuration change.
 * **Docs:** `docs/reference/formats.md`, `docs/how-it-works.md`, `docs/reference/paradata.md`,
   `docs/reference/markdown.md`, `schemas/docproc/README.md`, `service/README.md`, `README.md`,
   `docs/evaluation/amcr-samples.md`, the CONTRIBUTING `v2.1.0-beta` row; `data_samples/` is made again.
+* **Not pushed.**
+
+## 2026-12-10 (second round) — #5: Dana's open points and the residues of the 15-PDF check
+
+* **Asked:**
+  * the user (12-10): solve the remaining problems of the 15 samples and of Dana's notes (12-08);
+  * the user's decisions: lost letters keep 5 % and two words, but count the running header and footer; an image
+    of exactly one colour is a fill (a 95 % share would have dropped 47 raster line drawings and a bitonal scan);
+    headings need a letter; office repeats compare content;
+  * later the same day: a broader cluster job (every page, `/reformat`'s request setups, the settings of the rules,
+    a counts archive and a files archive, the branch fetched first); Dana's pages for quick checks; the zip of the
+    changes and a fuller description for the pull request (atrium-digital-convert#37, `test-digital`).
+* **Found (read-only probes on the 15 PDFs):**
+  * Python 3.11 against 3.13: pdfplumber's grids are the same, but 22 merged positions of 2 tables have their
+    centre on a cell edge, and one bit of the edge (3.12's compensated `sum()`) decides the owner;
+  * ruled tables: the fill share (34 %) left out 12 real tables (CTX201400303 p. 42 "Tabulka 4" and pp. 169–177,
+    CTX201703695 p. 183) and 6 caption boxes; "text in two cells or more" keeps the 12 and drops the 6 and 2 more;
+  * unruled tables: CTX201900002 p. 30's columns are the bands every line leaves free (gutters 6–156 pt, word
+    spaces 2–2.6 pt). Two refinements came from the plan sheets and a catalogue:
+    * columns must line up: real tables in 75 % of their lines or more, plan labels beside a legend in 33 % or
+      less (CTX201303221 p. 377 was a 113 × 3 "table"); and in three lines at least, since two labels of a small
+      block line up by chance (pp. 300, 308);
+    * CTX201703695 pp. 25–57 are a catalogue typed with tab stops: an entry's second line fills 4–5 of 7 columns,
+      a real table's continuation 1–3. Such a line is now a row of its own;
+    * a header whose first cell sits on lines of its own (CTX201006925 pp. 67–69) gave a table with "S01-001 S01"
+      in one cell: a column that mostly holds two runs of text is two columns, and no table starts there;
+    * a header centred over a column split its gutter (CTX201900002 p. 30 lost its header row): a gutter now stays
+      open while any of its bands does;
+  * headings: 31 of 870 hold no letter. Once the catalogue's tables left the body count, CTX201703695's body size
+    became its 9 pt appendix, and 2,200 lines of 11 and 12 pt "headings" (27 % and 14 % of its text) appeared;
+    real heading sizes set 4.3 % of a report's text at most;
+  * fills: 101 images are exactly one colour (stencil masks; flat colours in CTX201006925 and CTX200914045);
+    decoding every image costs 25 s over the 15 (231 JPEG 2000 photos of CTX201800066 alone 11 s), and the one-colour
+    ones take 339 bytes at most;
+  * speed: the 0.01 pt rounding in the cell test, run 30 million times on one report, slowed the 15 from 319 s to
+    426 s.
+* **Built (not pushed), `api_util/digital_pdf.py` unless said:**
+  * `_q`, `_centre`, `_cell_box`: positions to 0.01 pt, each word's and cell's once; `_covering` gives an edge to the
+    first cell in reading order;
+  * `_plausible_table`: `TABLE_MIN_FILLED_CELLS` (2) replaces `TABLE_MIN_FILL`;
+  * `_unruled_tables`, `_unruled_block`, `_narrow`, `_unruled_cells`, `_lined_up`, `_table_unit`: tables by gutters
+    (`UNRULED_*`; `UNRULED_ALIGN_TOLERANCE` new, `UNRULED_MAX_CELL` gone); `_figure_text` reads an unruled table most
+    of whose segments lie on a picture as those segments;
+  * `_one_colour`, `_masked`, `ONE_COLOUR_*`; `digital_graphics.fill_members`: an image of one colour is a fill
+    member; the paradata count `images_one_colour` and name the rule `pictures.one_colour_image`;
+  * `_assign_headings`: a letter, and `HEADING_MAX_SIZE_SHARE` with `HEADING_SECOND_BODY_MIN_CHARS`;
+  * `digital_ir.damaged_page_words` (header and footer counted), `DigitalPage.image_data`, `_raster_pictures` by
+    content; `render_place.place` carries the digests; `digital_to_json.py`, `digital_report.py`: the reason, the
+    report and the paradata (`lost_letters.scope`).
+* **Tests:** fixtures `sparse_matrix`, `photo_list`, `one_colour` (the manifest regenerated); new tests for the
+  photo list, the sparse matrix, the edge owner, a header centred over its column, plan labels beside a legend, a
+  header without its first cell, a catalogue's second line, one-colour images (and the size gate), lost letters in
+  the footer, headings with a letter and a second body, office photos at one place.
+* **Checked on the 15 PDFs** (here; outputs in the scratchpad only):
+  * the docprocs and Markdown are identical on Python 3.11 and 3.13;
+  * against `067456c` (3.11): no text is missing (9 words counted twice there are counted once); CTX202000362 has 76
+    of 83 pages on the ATR (40 more), no other route changes; tables 747 → 798 on 73 pages; pictures 3,807 → 3,793
+    (CTX200914045's coloured bars); headings 870 → 833; 274 s instead of 319 s;
+  * Dana's pages: CTX201400303 p. 42 holds "Tabulka 4" (20 × 31) beside the 12 × 19 table; CTX201900002 p. 30 is
+    15 × 8 with its header; CTX202000362 sends 76 of 83 pages to the ATR;
+  * the command line equals `/reformat` byte for byte in every request setup (the cluster job, run here on 3 and on
+    4 documents).
+* **Residues:** CTX201400303's title pages (the volume title on a decoration image); the 3 % floor (2 pictures);
+  CTX202100048 p. 52's title band; the tab-typed catalogue reads as small tables where 2–3 entries share their
+  wording; CTX201703695's 7 bold titles at its catalogue's size are no headings.
+* **The cluster job** (`digital_born_job.sh`, delivered whole): `test-digital`'s head fetched first; every page,
+  or Dana's alone (`PAGES=dana`); `/reformat` as `markdown`, `amcr` and `bare` with three refusals; 14 settings of
+  the rules; Dana's pages one by one; a counts archive and a files archive.
 * **Not pushed.**

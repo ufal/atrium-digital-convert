@@ -105,7 +105,7 @@ CASES = [
         [
             "NEEDS_OCR: pg_1 (garbled text layer: 1 of 1 lines are over 15% glyphs without a "
             "Unicode mapping",
-            "NEEDS_OCR: pg_2 (lost letters: 2 of 10 words (20%) lost a letter",
+            "NEEDS_OCR: pg_2 (lost letters: 2 of 10 words (20%) on the page, its running header and footer included, lost a letter",
             "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm.",
         ],
         ["(cid:"],

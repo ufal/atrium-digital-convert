@@ -39,8 +39,9 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   images and strokes their clipping path cut or hid (`images_clipped`, `images_clipped_away`, `strokes_clipped`,
   `strokes_clipped_away`), the images whose clip could not be read (`images_clip_unread`), the drawn frames taken
   (`figure_frames`), and the lines that are part of a picture, all kept, by the part they lie on
-  (`figure_text_lines`: `form`, `image`, `drawing`, `sheet`, `frame`); and the lost-letter rule (`lost_letters`:
-  `word_share`, `min_words`). These are rules of the reading, not limits: nothing is cut, and `limits` stays for
+  (`figure_text_lines`: `form`, `image`, `drawing`, `sheet`, `frame`), since 12-10 the images of one colour taken as
+  fills (`images_one_colour`, the rule `pictures.one_colour_image`); and the lost-letter rule (`lost_letters`:
+  `word_share`, `min_words`, and since 12-10 `scope`: the page's words, its running header and footer included). These are rules of the reading, not limits: nothing is cut, and `limits` stays for
   splits.
 * **Limits**: the splits the output rests on: `max_line_chars` when lines of a textual input were wrapped.
 * **A failed conversion** writes no docproc, and its paradata say `action_status: failed` with the error. On the

@@ -166,7 +166,7 @@ from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine`
     DigitalLine,
     DigitalPage,
     DigitalTable,
-    damaged_body_words,
+    damaged_page_words,
     font_flags,
     is_inverted,
     missing_dependency,
@@ -307,10 +307,11 @@ GARBAGE_MIN_HITS = 2
 #: without /ToUnicode) keeps them visible as U+FFFD without condemning its page.
 GARBLE_CHAR_SHARE = 0.15
 
-#: The default of `LOST_LETTER_WORD_SHARE` (tool_limits.py): a page whose body words lose a letter
-#: to a glyph without a Unicode mapping (U+FFFD) in at least this share, and in at least
-#: `LOST_LETTER_MIN_WORDS` words, needs the ATR (`_reason_lost_letters`; #5, 12-08). Its lines
-#: decode, each under `GARBLE_CHAR_SHARE`, yet the page's text is missing letters throughout.
+#: The default of `LOST_LETTER_WORD_SHARE` (tool_limits.py): a page whose words, its running header
+#: and footer included (12-10), lose a letter to a glyph without a Unicode mapping (U+FFFD) in at
+#: least this share, and in at least `LOST_LETTER_MIN_WORDS` words, needs the ATR
+#: (`_reason_lost_letters`; #5, 12-08). Its lines decode, each under `GARBLE_CHAR_SHARE`, yet the
+#: page's text is missing letters throughout.
 LOST_LETTER_WORD_SHARE = 0.05
 LOST_LETTER_MIN_WORDS = 2
 
@@ -614,18 +615,20 @@ def lost_letter_word_share() -> float:
 def _reason_lost_letters(page: DigitalPage) -> str:
     """Why a page whose words lose letters goes to the ATR, or "" when it keeps its text.
 
-    Counted on the body text (`damaged_body_words`): a word that lost a letter holds U+FFFD and a
-    letter ("poh\ufffdební"); an unmapped symbol alone (a bullet) is no word. At least
-    `LOST_LETTER_WORD_SHARE` of the words, and at least `LOST_LETTER_MIN_WORDS` of them (one odd glyph
-    on a sparse page sends nothing). 0 switches the rule off."""
+    Counted on every line of the page, its running header and footer included (`damaged_page_words`;
+    12-10): a word that lost a letter holds U+FFFD and a letter ("poh\ufffdební"); an unmapped symbol
+    alone (a bullet) is no word. At least `LOST_LETTER_WORD_SHARE` of the words, and at least
+    `LOST_LETTER_MIN_WORDS` of them (one odd glyph on a sparse page sends nothing). 0 switches the rule
+    off."""
     share = lost_letter_word_share()
     if share <= 0:
         return ""
-    damaged, words = damaged_body_words(page)
+    damaged, words = damaged_page_words(page)
     if not words or damaged < LOST_LETTER_MIN_WORDS or damaged < share * words:
         return ""
     return (
-        f"lost letters: {damaged} of {words} words ({damaged / words:.0%}) lost a letter to a glyph "
+        f"lost letters: {damaged} of {words} words ({damaged / words:.0%}) on the page, its running "
+        f"header and footer included, lost a letter to a glyph "
         f"without a Unicode mapping (U+FFFD), at least {share:.0%} (LOST_LETTER_WORD_SHARE). The page "
         f"has a text layer; it is missing letters, so the ATR reads the page again."
     )
@@ -683,7 +686,8 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     any other.
 
     A page whose words lose letters to glyphs without a Unicode mapping (U+FFFD) but which decodes
-    otherwise is flagged when at least `LOST_LETTER_WORD_SHARE` of its body words lost one
+    otherwise is flagged when at least `LOST_LETTER_WORD_SHARE` of its words lost one, its running
+    header and footer included (12-10)
     (`_reason_lost_letters`; #5, 12-08: only the damaged pages are re-read, and a page losing
     letters is damaged). From atrium-digital-convert#9 (point 3, 11-13) until then it was left to
     ocr-postprocess's scoring; #5 had flagged it from 10-22, at `ROUTE_DAMAGED_WORD_SHARE`.
@@ -1464,6 +1468,7 @@ def record_run(
             ("dropped_repeated", "figures_dropped_repeated"),
             ("dropped_under_text", "figures_dropped_under_text"),
             ("images_text_background", "images_text_background"),
+            ("images_one_colour", "images_one_colour"),
             ("images_clipped", "images_clipped"),
             ("images_clipped_away", "images_clipped_away"),
             ("images_clip_unread", "images_clip_unread"),
@@ -1485,7 +1490,11 @@ def record_run(
         # #5 (12-08): a page losing letters to unmapped glyphs is re-read by the ATR.
         logger.set_parameter(
             "lost_letters",
-            {"word_share": lost_letter_word_share(), "min_words": LOST_LETTER_MIN_WORDS},
+            {
+                "word_share": lost_letter_word_share(),
+                "min_words": LOST_LETTER_MIN_WORDS,
+                "scope": "the page's words, its running header and footer included",
+            },
         )
     versions: Dict[str, str] = {}
     if document.rendering is not None:

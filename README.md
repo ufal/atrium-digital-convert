@@ -153,8 +153,8 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
-  columns of short lines), and footnotes are not marked. Unruled
-  tables of three or more columns, letter-spaced captions and doubled letters are repaired
+  columns of short lines), and footnotes are not marked. Unruled tables of three or more columns (centred cells,
+  cells that run together, cells of two lines), letter-spaced captions and doubled letters are repaired
   ([the AMČR samples](docs/evaluation/amcr-samples.md)).
 - **Office documents, XLSX and XLS need LibreOffice; a PDF needs pypdfium2.** The images carry both. Without them a
   DOCX, DOC, ODT, RTF, XLSX or XLS, or a PDF, fails with `dependency_missing`, so use the image

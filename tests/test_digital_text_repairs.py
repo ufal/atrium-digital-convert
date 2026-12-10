@@ -329,6 +329,76 @@ def test_what_is_not_an_unruled_table_stays_text(tmp_path, rows, xs):
     assert document.pages[0].tables == []
 
 
+def _built(tmp_path, name):
+    path = tmp_path / name
+    path.write_bytes(mf.BUILDERS[name]())
+    return path
+
+
+def _cells(page):
+    """The table lines of a page by cell (`r{row}c{col}`), in their order."""
+    cells = {}
+    for line in page.lines:
+        if line.group_id and line.group_id.startswith("tbl"):
+            cells.setdefault(line.group_id.rsplit("-", 1)[1], []).append(line.text)
+    return cells
+
+
+def test_a_list_of_photos_without_rules_is_one_table_read_row_by_row(tmp_path):
+    """photo_list.pdf (CTX201900002 p. 30, Dana's review; #5 12-10): centred cells, a cell over 60
+    characters, two cells run together and a cell of two lines are one 6 x 6 table: its columns are
+    the gutters every line leaves free, not the segments' edges."""
+    document, _ = d2j.prepare(str(_built(tmp_path, "photo_list.pdf")))
+    page = document.pages[0]
+    (grid,) = page.tables
+    assert (grid.n_rows, grid.n_cols) == (6, 6)
+    cells = _cells(page)
+    assert [cells[f"r0c{c}"] for c in range(6)] == [
+        ["Foto"],
+        ["Kategorie"],
+        ["Popis"],
+        ["Orientace"],
+        ["Plany"],
+        ["Datum"],
+    ]
+    assert cells["r3c2"] == ["Jizni cast rezu R01 v sonde S01 pred rozsirenim sondy k jihu."]
+    assert cells["r3c3"] == ["pohled od severozapadu"] and cells["r3c4"] == ["R01"], "run together"
+    assert cells["r4c1"] == ["celkovy zaber"] and cells["r4c4"] == ["P02", "R02"], "two lines"
+    assert "r5c4" not in cells and cells["r5c5"] == ["6.10.2017"], "an empty cell"
+    text = [line.text for line in page.lines if not (line.group_id or "").startswith("tbl")]
+    assert text == ["Popis fotografii vyzkumu.", "Vsechny fotografie jsou ulozeny v archivu."]
+
+
+def test_a_sparse_matrix_is_a_table_and_a_box_round_a_caption_is_none(tmp_path):
+    """sparse_matrix.pdf (CTX201400303 p. 42 "Tabulka 4", Dana's review; #5 12-10): a ruled matrix
+    with 25 of its 96 cells filled is a table; a ruled box holding one caption is none."""
+    document, _ = d2j.prepare(str(_built(tmp_path, "sparse_matrix.pdf")))
+    page = document.pages[0]
+    (grid,) = page.tables
+    assert (grid.n_rows, grid.n_cols) == (8, 12)
+    cells = _cells(page)
+    assert cells["r0c0"] == ["Objekt"] and cells["r7c10"] == ["x"]
+    text = [line.text for line in page.lines if not (line.group_id or "").startswith("tbl")]
+    assert text == ["Obr. 3: Sonda S2 od jihu."], "the box is no table"
+
+
+def test_a_merged_position_on_an_edge_has_one_owner_whatever_its_last_bit():
+    """A merged grid position whose centre lies on the edge between two cells goes to the first in
+    reading order, whether the edge came out a bit above or below (Python 3.11 against 3.13, whose
+    `sum()` compensates; CTX201504552 p. 24, CTX200802472 p. 257; #5 12-10)."""
+    from api_util import digital_pdf as P
+
+    class _Row:
+        def __init__(self, bbox):
+            self.bbox = bbox
+
+    rows = [_Row((0, 88.84, 50, 96.96)), _Row((0, 93.3, 50, 100.62)), _Row((0, 96.96, 50, 105.8))]
+    cols = [(0.0, 88.84, 50.0, 105.8)]
+    for edge in (96.96, 96.96 + 1e-13, 96.96 - 1e-13):
+        real = {(0, 0): (0.0, 88.84, 50.0, edge), (2, 0): (0.0, edge, 50.0, 105.8)}
+        assert P._covering(real, cols, rows, 1, 0) == (0, 0)
+
+
 def test_a_ragged_list_is_not_a_table(tmp_path):
     rows = [("Polozka jedna", "1"), ("Druha polozka", "", "x"), ("Treti", "2", "y")]
     stream = b"\n".join(
@@ -339,3 +409,123 @@ def test_a_ragged_list_is_not_a_table(tmp_path):
     )
     document, _ = d2j.prepare(str(_pdf(tmp_path, stream)))
     assert document.pages[0].tables == []
+
+
+def test_a_header_centred_over_short_and_long_cells_heads_its_table(tmp_path):
+    """CTX201900002 p. 30 (#5 12-10): "Popis" is centred over a column whose cells start further
+    left. The first cell ends before the header starts, so the header's gutter splits round it, and
+    a longer cell below fills one part: the gutter stays open, and the header row heads the table."""
+    size = 8
+    rows = [
+        ("Foto", "Kat", "Popis", "Datum"),
+        ("F01", "rez", "Rez R02.", "6.10.2017"),
+        ("F02", "rez", "Jizni cast rezu R01 v sonde S01.", "6.10.2017"),
+        ("F03", "situace", "Situace sondy.", "9.10.2017"),
+    ]
+    xs = (72, 140, 200, 450)
+    stream = b"\n".join(
+        mf._text_at(
+            320 - mf._width(cell, size) / 2 if (r, c) == (0, 2) else xs[c],
+            700 - 14 * r,
+            [cell.encode("latin-1")],
+            size=size,
+        )
+        for r, row in enumerate(rows)
+        for c, cell in enumerate(row)
+    )
+    document, _ = d2j.prepare(str(_pdf(tmp_path, stream)))
+    page = document.pages[0]
+    (grid,) = page.tables
+    assert (grid.n_rows, grid.n_cols) == (4, 4)
+    cells = _cells(page)
+    assert cells["r0c2"] == ["Popis"] and cells["r2c2"] == ["Jizni cast rezu R01 v sonde S01."]
+
+
+def test_a_header_line_without_the_first_cell_starts_no_table(tmp_path):
+    """CTX201006925 pp. 67-69 (#5 12-10): the header's first cell ("SJ" over "Ulozenina") sits on
+    lines of its own, so the header line has no gutter between the first two columns, and a table
+    grown from it holds "S01-001 S01" in one cell, two runs of text a column apart, line after line.
+    No table starts at that line: it starts at the first full row, with every column."""
+    size = 9
+    parts = [
+        mf._text_at(72, 712, [b"SJ"], size=size),
+        *(
+            mf._text_at(x, 700, [t], size=size)
+            for x, t in ((150, b"Sonda"), (250, b"Popis"), (400, b"Datum"))
+        ),
+        mf._text_at(72, 688, [b"Ulozenina"], size=size),
+    ]
+    rows = [
+        ("S01-001", "S01", "beton", "3.3.2010"),
+        ("S01-002", "S01", "pisek", "3.3.2010"),
+        ("S01-003", "S01", "dlazba", "4.3.2010"),
+        ("S02-001", "S02", "beton", "2.3.2010"),
+    ]
+    for r, row in enumerate(rows):
+        parts += [
+            mf._text_at(x, 670 - 14 * r, [t.encode("latin-1")], size=size)
+            for x, t in zip((72, 150, 250, 400), row, strict=True)
+        ]
+    document, _ = d2j.prepare(str(_pdf(tmp_path, b"\n".join(parts))))
+    page = document.pages[0]
+    (grid,) = page.tables
+    assert (grid.n_rows, grid.n_cols) == (4, 4)
+    cells = _cells(page)
+    assert cells["r0c0"] == ["S01-001"] and cells["r0c1"] == ["S01"] and cells["r3c2"] == ["beton"]
+
+
+def test_the_second_line_of_an_entry_typed_with_tabs_is_a_row_of_its_own(tmp_path):
+    """A catalogue typed with tab stops (CTX201703695 pp. 25-57, #5 12-10): an entry's second line
+    has nothing in the first column but text across most of the others. It is a row of its own, so
+    the entry reads in its order; it does not become the second line of every cell above."""
+    entries = [
+        (
+            ("Obj.", "4523", "zkouman z", "1/2,", "jama kulova"),
+            ("rozmery:", "22 cm", "hloubka:", "8 cm"),
+        ),
+        (
+            ("Obj.", "4524", "zkouman z", "1/2,", "jama kulova"),
+            ("rozmery:", "20 cm", "hloubka:", "9 cm"),
+        ),
+        (
+            ("Obj.", "4525", "zkouman z", "1/2,", "jama kulova"),
+            ("rozmery:", "40 cm", "hloubka:", "7 cm"),
+        ),
+    ]
+    xs = (72, 110, 160, 230, 280)
+    parts, y = [], 700
+    for first, second in entries:
+        parts += [
+            mf._text_at(x, y, [t.encode("latin-1")], size=9) for x, t in zip(xs, first, strict=True)
+        ]
+        parts += [
+            mf._text_at(x, y - 11, [t.encode("latin-1")], size=9)
+            for x, t in zip(xs[1:], second, strict=True)
+        ]
+        y -= 24
+    document, _ = d2j.prepare(str(_pdf(tmp_path, b"\n".join(parts))))
+    page = document.pages[0]
+    (grid,) = page.tables
+    assert (grid.n_rows, grid.n_cols) == (6, 5)
+    cells = _cells(page)
+    assert cells["r0c1"] == ["4523"] and cells["r1c1"] == ["rozmery:"] and "r1c0" not in cells
+
+
+def test_labels_scattered_beside_a_legend_are_no_table(tmp_path):
+    """A plan's labels beside its legend leave gutters too (CTX201303221 p. 377, #5 12-10): the
+    first line's label is the plan's right-most, so the others never cross the gutter right of it.
+    They line up in no column, and a column is a table's when at least half of its lines start, end
+    or are centred at one x."""
+    labels = [(260, "205.67"), (80, "12"), (150, "7"), (230, "105"), (110, "3"), (95, "41")]
+    stream = b"\n".join(
+        mf._text_at(x, 700 - 12 * r, [text.encode("latin-1")], size=8)
+        + b"\n"
+        + mf._text_at(400, 700 - 12 * r, [f"{r + 1} - hlina".encode("latin-1")], size=8)
+        + b"\n"
+        + mf._text_at(520, 700 - 12 * r, [f"{r + 7} - pisek".encode("latin-1")], size=8)
+        for r, (x, text) in enumerate(labels)
+    )
+    document, _ = d2j.prepare(str(_pdf(tmp_path, stream)))
+    assert document.pages[0].tables == []
+    texts = [line.text for line in document.pages[0].lines]
+    assert "105" in texts and "3 - hlina" in texts

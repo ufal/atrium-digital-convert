@@ -914,7 +914,9 @@ def test_a_page_whose_census_fails_goes_to_the_atr(digital_fixtures, monkeypatch
 
 def test_layout_frames_are_not_tables(digital_fixtures):
     """A ruled grid round the whole page (sample.pdf's page frames) is not a table: its
-    words stay in the reading-order flow instead of becoming one giant cell each."""
+    words stay in the reading-order flow instead of becoming one giant cell each. Nor is a
+    grid holding text in one cell only (a box round a caption); a sparse matrix is a table
+    however many of its cells are empty (#5, 12-10: Dana's "Tabulka 4")."""
     pytest.importorskip("pdfplumber")
     from api_util import digital_pdf
 
@@ -934,7 +936,19 @@ def test_layout_frames_are_not_tables(digital_fixtures):
         (1, 0): (100.0, 120.0, 300.0, 140.0),
     }
     assert not digital_pdf._plausible_table(small, real, [], area), "no text at all"
-    assert digital_pdf._plausible_table(small, {(0, 0): cell}, [word], area)
+    assert not digital_pdf._plausible_table(small, real, [word], area), "a box round one text"
+    second = {"x0": 110, "x1": 150, "top": 124, "bottom": 136}
+    assert digital_pdf._plausible_table(small, real, [word, second], area), "two cells of three"
+    sparse = {
+        (r, c): (100.0 + 40 * c, 100.0 + 10 * r, 140.0 + 40 * c, 110.0 + 10 * r)
+        for r in range(4)
+        for c in range(5)
+    }
+    marks = [
+        {"x0": 105, "x1": 135, "top": 102, "bottom": 108},
+        {"x0": 265, "x1": 295, "top": 132, "bottom": 138},
+    ]
+    assert digital_pdf._plausible_table(small, sparse, marks, area), "2 of 20 cells: a matrix"
 
 
 def test_an_ocr_layer_pdf_is_converted_with_its_pages_routed_to_the_atr(digital_fixtures, tmp_path):
@@ -1385,6 +1399,61 @@ def test_text_on_a_90_degree_baseline_is_one_word_per_run_read_in_its_direction(
     assert {w["direction"] for w in words} == {"ttb", "btt"}
 
 
+def test_a_heading_holds_a_letter():
+    """A large year, page number or north arrow is no heading, and its size makes no heading level
+    (#5, 12-10: 31 such "headings" in the 15 AMČR reports, "±" on four map pages among them)."""
+    from api_util import digital_pdf
+
+    def line(n, text, size):
+        return d2j.DigitalLine(page="1", line=n, text=text, size=size)
+
+    body = "Tento odstavec je obycejny text zpravy o vyzkumu sondy a jejich vrstev."
+    page = d2j.DigitalPage(
+        page="1",
+        page_index=1,
+        lines=[
+            line(0, "2013", 24.0),
+            line(1, "Úvod", 16.0),
+            line(2, "\u00b1", 16.0),
+            line(3, body, 10.0),
+            line(4, body, 10.0),
+        ],
+    )
+    document = d2j.DigitalDocument(
+        doc_id="d", origin="digital-born-pdf", media_type="application/pdf", pages=[page]
+    )
+    digital_pdf._assign_headings(document)
+    assert [(ln.text, ln.heading_level) for ln in page.lines[:3]] == [
+        ("2013", None),
+        ("Úvod", 1),
+        ("\u00b1", None),
+    ]
+
+
+def test_a_size_that_sets_a_tenth_of_the_text_is_no_heading_size():
+    """A report set in three sizes, its appendix in 9 pt, its catalogue in 11 pt and its prose in
+    12 pt: 9 pt is the body, and 11 and 12 pt set too much of the text for headings, a tenth of it and
+    a page or more (#5, 12-10, `HEADING_MAX_SIZE_SHARE`). The 16 pt title is one."""
+    from api_util import digital_pdf
+
+    def line(n, text, size):
+        return d2j.DigitalLine(page="1", line=n, text=text, size=size)
+
+    appendix = "Fotografie 12: pohled na sondu S2 od jihu, v popredi zakladove zdivo."
+    catalogue = "Obj. 4509 zkouman z 1/2, stredne zretelna jama."
+    prose = "Vyzkum navazal na starsi nalezy z poloh u obce."
+    lines = [line(0, "Nalezova zprava", 16.0)]
+    lines += [line(1 + i, appendix, 9.0) for i in range(120)]
+    lines += [line(200 + i, catalogue, 11.0) for i in range(60)]
+    lines += [line(300 + i, prose, 12.0) for i in range(45)]
+    page = d2j.DigitalPage(page="1", page_index=1, lines=lines)
+    document = d2j.DigitalDocument(
+        doc_id="d", origin="digital-born-pdf", media_type="application/pdf", pages=[page]
+    )
+    digital_pdf._assign_headings(document)
+    assert [ln.text for ln in page.lines if ln.heading_level] == ["Nalezova zprava"]
+
+
 def test_headings_are_judged_on_the_body_text_of_digital_pages():
     """#5: table cells in smaller type, an OCR layer's text and a vertical run never set the
     body size and are never headings; only the title is."""
@@ -1575,8 +1644,10 @@ def test_one_lost_letter_on_a_sparse_page_sends_nothing():
     assert (page.needs_ocr, d2j.text_layer_of(page)) == (True, "garbled")
 
 
-def test_a_header_that_loses_letters_flags_nothing():
-    """Body text only: a running header that lost a letter leaves the page `digital` (#5)."""
+def test_the_running_header_and_footer_count_for_lost_letters():
+    """The page's words, its running header and footer included (#5, 12-10: Dana, every page of
+    CTX202000362, not only its garbled ones). One damaged word in the header is still one odd
+    glyph (`LOST_LETTER_MIN_WORDS`); a header and a footer losing letters send the page."""
     header = d2j.DigitalLine(page="1", line=0, text="Zpr\ufffdva", region=d2j.REGION_HEADER)
     body = d2j.DigitalLine(
         page="1", line=1, text="Zprava o sonde cislo 3, vrstva mela mocnost 30 cm."
@@ -1584,6 +1655,11 @@ def test_a_header_that_loses_letters_flags_nothing():
     page = d2j.DigitalPage(page="1", page_index=1, lines=[header, body])
     d2j.assess_page(page)
     assert (page.needs_ocr, d2j.text_layer_of(page)) == (False, "digital")
+    footer = d2j.DigitalLine(page="1", line=2, text="Kol\ufffdn 2012", region=d2j.REGION_FOOTER)
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[header, body, footer])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (True, "garbled")
+    assert "running header and footer included" in page.needs_ocr_reason
 
 
 def test_a_page_number_over_a_full_page_image_is_none_and_flagged(digital_fixtures):

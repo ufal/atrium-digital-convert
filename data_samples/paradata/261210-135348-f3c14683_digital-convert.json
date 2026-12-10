@@ -6,13 +6,13 @@
   "runner_ref": "",
   "docker_image": "",
   "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
-  "run_id": "261210-083233",
-  "run_uuid": "urn:uuid:5a9cb3bb-fedb-40bf-8e0a-f8e4a0c3d832",
+  "run_id": "261210-135348",
+  "run_uuid": "urn:uuid:f3c14683-8c1a-41eb-99b1-4907fdbd6794",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-12-10T08:32:33.669077+00:00",
-  "end_time": "2026-12-10T08:32:33.835340+00:00",
-  "duration_seconds": 0.166,
+  "start_time": "2026-12-10T13:53:48.504302+00:00",
+  "end_time": "2026-12-10T13:53:48.757412+00:00",
+  "duration_seconds": 0.253,
   "config": {
     "engine": "light"
   },
@@ -46,6 +46,7 @@
       "max_text_share": 0.25,
       "repeated_max_share": 0.5,
       "repeated": "the same image data and strokes at the same place",
+      "one_colour_image": "a filled shape, as a vector fill (a stencil mask or an unmasked image)",
       "clipped": true,
       "rule_max_thickness_pt": 1.5,
       "image_max_text_share": 0.25,
@@ -66,18 +67,18 @@
       "position": "line centre on a part; an embedded drawing's own text objects",
       "written_as": "figure child block (.t0)"
     },
-    "spatial_images_num": 0,
-    "figures_dropped_background": 4,
-    "images_clipped": 4,
+    "spatial_images_num": 3,
+    "images_clipped": 1,
     "lost_letters": {
       "word_share": 0.05,
-      "min_words": 2
+      "min_words": 2,
+      "scope": "the page's words, its running header and footer included"
     }
   },
   "inputs": [
     {
       "name": "original",
-      "sha512": "47f45b4479bf35aa4b4d435b22752f384c2661b4a42fa11e192e4d88eb99fae7870e8012ac4ecce7b493b0ded6eff6e2d0ea4178cf21795090eb95ff932edf7d",
+      "sha512": "327d9c5c01db34d119b46a21163793cc999cf970efb1c6d6dd0f106a8fb3e2ab6984020b4e52012600d348bb39e43be8686a7a448a182cc04dfe5476c330f832",
       "media_type": "application/pdf",
       "stored": true
     }
@@ -85,7 +86,7 @@
   "outputs": [
     {
       "name": "atr/docproc-json",
-      "sha512": "f7056c642ec88b23241bc78f6437bf0f0170c55b17abe7f5cb4b9735a101a201babff97e17e7759cf1ae964d6f94775a7a79404bef3d1332fd48cb01a3cacb11",
+      "sha512": "c19730367e07b229ae85efe020efcf2303a26e2dbedf9816a21664ec924d303890c97fd5691a18f35cebfe72207212d730cee2e1141cc3c99c02f1cfc280dd55",
       "media_type": "application/json",
       "stored": false
     }
@@ -120,7 +121,7 @@
       "docproc_json": 1
     },
     "performance_per_minute": {
-      "docproc_json": 360.874
+      "docproc_json": 237.0511
     }
   },
   "skipped_files_detail": [],

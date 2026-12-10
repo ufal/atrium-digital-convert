@@ -61,6 +61,7 @@ from typing import (
 from api_util import digital_graphics
 from api_util.digital_ir import (
     FIGURE_GROUP_PREFIX,
+    GRAPHIC_MIN_SIDE,
     REGION_FIGURE,
     REGION_FOOTER,
     REGION_HEADER,
@@ -167,20 +168,33 @@ LETTER_SPACING_MAX_SPACE = 1.2
 LETTER_SPACING_GAP_SPREAD = 1.5
 LETTER_SPACING_WORD_GAP = 1.5
 
-#: Unruled tables (#5): a table without rules is a run of lines whose segments (`_segments`) line up
-#: in columns, and the reading-order pass took its columns for page columns, so it was read column by
-#: column. At least `UNRULED_MIN_ROWS` consecutive lines with the same number of segments, at least
-#: `UNRULED_MIN_COLS`, each segment starting or ending within `UNRULED_ALIGN_EM` font sizes of the one
-#: above, no two lines further apart than `UNRULED_MAX_ROW_GAP` line heights, and no cell longer than
-#: `UNRULED_MAX_CELL` characters is a table, read row by row as a ruled one is, when its cells read
-#: as table cells: at most `UNRULED_MAX_WORDS` words a cell on average, or at least
-#: `UNRULED_NUMERIC_SHARE` of them numbers. Page columns of prose hold longer lines; two columns are
-#: never taken for a table, since two columns of short prose lines look like a two-column table.
+#: Unruled tables (#5): a table without rules is a run of lines whose words leave the same vertical
+#: gutters free, and the reading-order pass took its columns for page columns, so it was read column
+#: by column. A block (`_unruled_tables`) grows from a line of at least `UNRULED_MIN_COLS` segments
+#: and two gutters, line by line, while no two lines are further apart than `UNRULED_MAX_ROW_GAP` line
+#: heights and each line leaves every gutter free of words, at least `UNRULED_ALIGN_EM` font sizes
+#: wide (a word space is about a quarter of one): a line that crosses one ends the table above it.
+#: Its columns are the spans between the gutters, each word in the column of its centre: cells that
+#: run together are split, centred cells line up, and a line with nothing in the first column is the
+#: next line of the cells above when it holds text in fewer than half of the columns, else a row of
+#: its own (12-10: in a real table such a line fills 1-3 of 7 columns; the second line of a catalogue
+#: entry typed with tab stops fills 4-5 of 7). The block is a table, read row by row as a ruled one is,
+#: when it has at least `UNRULED_MIN_ROWS` rows with text in two columns or more and at least
+#: `UNRULED_MIN_COLS` columns, every column holds text in at least half of its rows (a ragged list
+#: does not) and lines up: in at least half of its lines, and three, the text starts, ends or is
+#: centred within `UNRULED_ALIGN_TOLERANCE` font sizes of one x, as tab stops and cell alignment place
+#: it and as the labels of a drawing beside its legend are not (12-10: every unruled table of the 15
+#: samples lines up in 75 % of its lines or more, the labels of a plan in 33 % or less). A column
+#: whose lines mostly hold two runs of text a column's gap apart is two columns its first line had no
+#: gutter between: no table starts there. Its cells read as table cells: at most `UNRULED_MAX_WORDS`
+#: words a cell on average, or at least `UNRULED_NUMERIC_SHARE` of them numbers. Page columns of prose
+#: hold longer lines; two columns are never taken for a table, since two columns of short prose lines
+#: look like a two-column table.
 UNRULED_MIN_ROWS = 3
 UNRULED_MIN_COLS = 3
 UNRULED_ALIGN_EM = 0.5
+UNRULED_ALIGN_TOLERANCE = 0.5
 UNRULED_MAX_ROW_GAP = 1.5
-UNRULED_MAX_CELL = 60
 UNRULED_MAX_WORDS = 3.0
 UNRULED_NUMERIC_SHARE = 0.3
 
@@ -203,6 +217,14 @@ FURNITURE_MIN_SHARE = 0.5
 HEADING_SIZE_RATIO = 1.15
 HEADING_MAX_CHARS = 160
 MAX_HEADING_LEVEL = 3
+#: A heading size sets a small part of a document's text. A size that sets `HEADING_MAX_SIZE_SHARE` of
+#: it or more, and at least `HEADING_SECOND_BODY_MIN_CHARS` characters (about a page: a short
+#: document's title can set a tenth of it), is a second body, however large (#5, 12-10). In the 15
+#: AMČR reports a heading size sets 4.3 % at most. One report sets its prose in 12 pt, its catalogue
+#: in 11 pt and an appendix in 9 pt. Once the catalogue's tables left the body count, 9 pt became
+#: the body, and 11 and 12 pt (27 % and 14 % of the text) became "headings" (2,200 lines).
+HEADING_MAX_SIZE_SHARE = 0.1
+HEADING_SECOND_BODY_MIN_CHARS = 2000
 
 #: Bold titles at the body size (`_bold_titles`; `BOLD_HEADING_MAX_SHARE` in tool_limits.py):
 #: within this share of the body size, with at least this share of the characters bold, this
@@ -220,10 +242,12 @@ _LIST_MARKER = re.compile(r"^[\u2022\u2023\u2043\u25aa\u25cf\u25e6\u2013\u2014\-
 #: A title does not end mid-sentence or mid-word.
 _NOT_A_TITLE_END = (",", ";", "-", "\u2010", "\u00ad")
 
-#: A ruled grid covering this share of the page is a frame around it, not a table; a grid
-#: with fewer than this share of its cells holding text is decoration, not data.
+#: A ruled grid covering this share of the page is a frame around it, not a table; one holding text
+#: in fewer than `TABLE_MIN_FILLED_CELLS` of its cells is a box around one text (a caption, a panel).
+#: A sparse matrix (finds by context, most cells empty) is a table however many of its cells are
+#: empty: a share of filled cells turned Dana's "Tabulka 4" away (#5, 12-10).
 TABLE_MAX_PAGE_SHARE = 0.85
-TABLE_MIN_FILL = 0.34
+TABLE_MIN_FILLED_CELLS = 2
 
 #: Share of a page's text objects that must be invisible for it to be an OCR layer —
 #: alto-postprocess's `PDF_OCR_LAYER_MIN_RATIO` default.
@@ -886,10 +910,30 @@ def _line_from_words(words: List[Dict[str, Any]], page_label: str) -> DigitalLin
 # ── tables ────────────────────────────────────────────────────────────────────
 
 
-def _inside(word: Dict[str, Any], box: Sequence[float]) -> bool:
-    cx = (float(word["x0"]) + float(word["x1"])) / 2
-    cy = (float(word["top"]) + float(word["bottom"])) / 2
-    return box[0] <= cx <= box[2] and box[1] <= cy <= box[3]
+def _q(value: float) -> float:
+    """A coordinate to 0.01 pt for the cell tests (`_inside`, `_covering`). pdfplumber places a cell's
+    edge at the mean of the rules it snapped together, and from Python 3.12 on `sum()` adds floats
+    with compensated summation: the edge can move by its last bit between Python versions, and a
+    word or a merged position whose centre lies on it went to another cell (#5, 12-10)."""
+    return round(float(value), 2)
+
+
+def _centre(word: Dict[str, Any]) -> Tuple[float, float]:
+    """A word's centre to 0.01 pt (`_q`), worked out once per word for the cell tests."""
+    return (
+        _q((float(word["x0"]) + float(word["x1"])) / 2),
+        _q((float(word["top"]) + float(word["bottom"])) / 2),
+    )
+
+
+def _cell_box(box: Sequence[float]) -> Tuple[float, float, float, float]:
+    """A cell's box to 0.01 pt (`_q`), worked out once per cell."""
+    return (_q(box[0]), _q(box[1]), _q(box[2]), _q(box[3]))
+
+
+def _inside(centre: Tuple[float, float], box: Tuple[float, float, float, float]) -> bool:
+    """Whether a word's centre (`_centre`) lies in a cell's box (`_cell_box`)."""
+    return box[0] <= centre[0] <= box[2] and box[1] <= centre[1] <= box[3]
 
 
 def _covering(
@@ -900,13 +944,14 @@ def _covering(
     c: int,
 ) -> Optional[Tuple[int, int]]:
     """The real cell whose box holds the centre of grid position (r, c) — the owner of a
-    position pdfplumber reports as `None` because a merged cell covers it."""
+    position pdfplumber reports as `None` because a merged cell covers it. A centre on the edge
+    between two cells goes to the first in reading order, whatever the edge's last bit (`_q`)."""
     if c >= len(col_boxes):
         return None
-    cx = (float(col_boxes[c][0]) + float(col_boxes[c][2])) / 2
-    cy = (float(rows[r].bbox[1]) + float(rows[r].bbox[3])) / 2
+    cx = _q((float(col_boxes[c][0]) + float(col_boxes[c][2])) / 2)
+    cy = _q((float(rows[r].bbox[1]) + float(rows[r].bbox[3])) / 2)
     for key, box in real.items():
-        if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]:
+        if _q(box[0]) <= cx <= _q(box[2]) and _q(box[1]) <= cy <= _q(box[3]):
             return key
     return None
 
@@ -923,14 +968,22 @@ def _plausible_table(
     whole pages and panels: a designed sample (`digital_born/sample.pdf`, on the `research`
     branch) yields a 7x11 "table" covering 100% of its first page with 19 of 77 cells filled,
     which would put the page's prose into cells.
-    A grid that is (nearly) the page, holds no text, or is mostly empty is left to the
-    reading-order pass; its words stay in the flow.
+    A grid that is (nearly) the page (`TABLE_MAX_PAGE_SHARE`), or holds text in fewer than
+    `TABLE_MIN_FILLED_CELLS` of its cells (a box around a caption), is left to the reading-order
+    pass; its words stay in the flow. A sparse matrix is a table (#5, 12-10).
     """
     x0, top, x1, bottom = (float(v) for v in table.bbox)
     if page_area and (x1 - x0) * (bottom - top) >= TABLE_MAX_PAGE_SHARE * page_area:
         return False
-    filled = sum(1 for box in real.values() if any(_inside(w, box) for w in words))
-    return bool(real) and filled >= TABLE_MIN_FILL * len(real)
+    centres = [_centre(w) for w in words]
+    filled = 0
+    for box in real.values():
+        cell = _cell_box(box)
+        if any(_inside(centre, cell) for centre in centres):
+            filled += 1
+            if filled >= TABLE_MIN_FILLED_CELLS:
+                return True
+    return False
 
 
 def _extract_tables(
@@ -949,6 +1002,7 @@ def _extract_tables(
         return [], words
     units: List[_Unit] = []
     remaining = list(words)
+    centres = {id(w): _centre(w) for w in words}
     page_area = float(page.width or 0.0) * float(page.height or 0.0)
     for table in found:
         rows = list(table.rows)
@@ -994,8 +1048,11 @@ def _extract_tables(
                 if owner == (r, c):
                     box = real[owner]
                     cell["bbox"] = [round(v, 3) for v in box]
-                    cell_words = [w for w in remaining if _inside(w, box)]
-                    remaining = [w for w in remaining if not _inside(w, box)]
+                    inside = _cell_box(box)
+                    cell_words, rest = [], []
+                    for w in remaining:
+                        (cell_words if _inside(centres[id(w)], inside) else rest).append(w)
+                    remaining = rest
                     for line_words in _cluster_lines(cell_words):
                         line = _line_from_words(line_words, label)
                         line.group_id = cell["group_id"]
@@ -1019,8 +1076,8 @@ def _unruled_tables(
     segments: List[_Unit], label: str, counter: List[int]
 ) -> Tuple[List[_Unit], List[_Unit]]:
     """Unruled tables among a page's text segments (`UNRULED_*`, #5), as table units of the shape
-    `_extract_tables` gives a ruled one: a `DigitalTable` grid and one line per cell, grouped
-    `tbl{n}-r{r}c{c}`, each cell's box the segment's. Returns the table units and the segments left."""
+    `_extract_tables` gives a ruled one: a `DigitalTable` grid and the lines of each cell, grouped
+    `tbl{n}-r{r}c{c}`. Returns the table units and the segments left."""
     if not segments:
         return [], segments
     rows: List[List[_Unit]] = []
@@ -1039,14 +1096,12 @@ def _unruled_tables(
     taken: set = set()
     i = 0
     while i < len(rows):
-        j = i
-        while j + 1 < len(rows) and _row_continues(rows[j], rows[j + 1]):
-            j += 1
-        block = rows[i : j + 1]
-        if _is_unruled_table(block):
-            units.append(_table_unit(block, label, counter))
+        block, gutters = _unruled_block(rows, i)
+        cells = _unruled_cells(block, gutters) if block else None
+        if cells is not None:
+            units.append(_table_unit(block, cells, label, counter))
             taken.update(id(seg) for row in block for seg in row)
-            i = j + 1
+            i += len(block)
         else:
             i += 1
     return units, [seg for seg in segments if id(seg) not in taken]
@@ -1057,58 +1112,177 @@ def _em(segs: Sequence[_Unit]) -> float:
     return sizes[len(sizes) // 2] or 10.0
 
 
-def _row_continues(above: List[_Unit], below: List[_Unit]) -> bool:
-    """Whether `below` is the next row of a table whose last row is `above`."""
-    if len(above) < 2 or len(above) != len(below):
-        return False
-    tol = UNRULED_ALIGN_EM * _em(above + below)
-    height = max(max(u.bottom - u.top for u in above), 1.0)
-    if min(u.top for u in below) - max(u.bottom for u in above) > UNRULED_MAX_ROW_GAP * height:
-        return False
-    return all(
-        abs(a.x0 - b.x0) <= tol or abs(a.x1 - b.x1) <= tol
-        for a, b in zip(above, below, strict=True)
-    )
+def _narrow(
+    bands: List[Tuple[float, float]], row: Sequence[_Unit], width: float
+) -> List[Tuple[float, float]]:
+    """The parts of `bands` that no word of `row` covers and that stay at least `width` wide."""
+    out: List[Tuple[float, float]] = []
+    words = sorted((float(w["x0"]), float(w["x1"])) for seg in row for w in seg.words)
+    for a, b in bands:
+        cursor = a
+        for x0, x1 in words:
+            if x1 <= cursor or x0 >= b:
+                continue
+            if x0 - cursor >= width:
+                out.append((cursor, x0))
+            cursor = max(cursor, x1)
+        if b - cursor >= width:
+            out.append((cursor, b))
+    return out
+
+
+def _unruled_block(
+    rows: List[List[_Unit]], i: int
+) -> Tuple[List[List[_Unit]], List[Tuple[float, float]]]:
+    """The block of lines from `rows[i]` that leaves the gutters of its first line open (`UNRULED_*`),
+    and those gutters; no block when `rows[i]` has fewer than `UNRULED_MIN_COLS` segments or two
+    gutters."""
+    first = rows[i]
+    if len(first) < UNRULED_MIN_COLS:
+        return [], []
+    width = UNRULED_ALIGN_EM * _em(first)
+    gutters = [[band] for band in _narrow([(first[0].x0, first[-1].x1)], first, width)]
+    if len(gutters) < UNRULED_MIN_COLS - 1:
+        return [], []
+    block = [first]
+    for row in rows[i + 1 :]:
+        above = block[-1]
+        height = max(max(u.bottom - u.top for u in above), 1.0)
+        if min(u.top for u in row) - max(u.bottom for u in above) > UNRULED_MAX_ROW_GAP * height:
+            break
+        # A line joins when it leaves every gutter open: narrower, or split round a word into bands
+        # of which one stays free (a header centred over a column whose cells start further left).
+        # One that crosses a gutter (a footer, a line of prose, a caption) ends the table above it.
+        narrowed = [_narrow(bands, row, width) for bands in gutters]
+        if not all(narrowed):
+            break
+        gutters = narrowed
+        block.append(row)
+    return block, [band for bands in gutters for band in bands]
+
+
+def _lined_up(spans: Sequence[Tuple[float, float]], tolerance: float) -> bool:
+    """Whether at least half of a column's lines (`spans`, the x-extent of each line's words in it),
+    and at least `UNRULED_MIN_ROWS`, start, end or are centred within `tolerance` of one of them
+    (`UNRULED_ALIGN_TOLERANCE`): two labels of a plan line up by chance more easily than three."""
+    need = max(UNRULED_MIN_ROWS, (len(spans) + 1) // 2)
+    for xs in ([a for a, _ in spans], [b for _, b in spans], [(a + b) / 2 for a, b in spans]):
+        if any(sum(1 for y in xs if abs(y - x) <= tolerance) >= need for x in xs):
+            return True
+    return False
 
 
 _NUMERIC_CELL = re.compile(r"^[\d\s.,:;/%+\-–×x()]+$")
 
 
-def _is_unruled_table(block: List[List[_Unit]]) -> bool:
-    if len(block) < UNRULED_MIN_ROWS or len(block[0]) < UNRULED_MIN_COLS:
-        return False
-    cells = [seg.text.strip() for row in block for seg in row]
-    if any(len(cell) > UNRULED_MAX_CELL for cell in cells):
-        return False
-    words = sum(len(cell.split()) for cell in cells) / len(cells)
-    numeric = sum(1 for cell in cells if _NUMERIC_CELL.match(cell)) / len(cells)
-    return words <= UNRULED_MAX_WORDS or numeric >= UNRULED_NUMERIC_SHARE
+def _unruled_cells(
+    block: List[List[_Unit]], gutters: List[Tuple[float, float]]
+) -> Optional[List[List[List[Dict[str, Any]]]]]:
+    """A block's cells, row by row and column by column (the words of each), when it is a table
+    (`UNRULED_*`); else None. A line with nothing in the first column, and text in fewer than half
+    of the columns, continues the row above."""
+    if len(block) < UNRULED_MIN_ROWS:
+        return None
+    bounds = [(a + b) / 2 for a, b in gutters]
+    n_cols = len(bounds) + 1
+    rows: List[List[List[Dict[str, Any]]]] = []
+    spans: List[List[Tuple[float, float]]] = [[] for _ in range(n_cols)]
+    two_runs = [0] * n_cols
+    for line in block:
+        cells: List[List[Dict[str, Any]]] = [[] for _ in range(n_cols)]
+        runs: List[set] = [set() for _ in range(n_cols)]
+        for s, seg in enumerate(line):
+            for word in seg.words:
+                cx = (float(word["x0"]) + float(word["x1"])) / 2
+                c = sum(1 for x in bounds if cx > x)
+                cells[c].append(word)
+                runs[c].add(s)
+        for c, cell in enumerate(cells):
+            if cell:
+                spans[c].append(
+                    (min(float(w["x0"]) for w in cell), max(float(w["x1"]) for w in cell))
+                )
+                two_runs[c] += len(runs[c]) > 1
+        # A line with nothing in the first column is the next line of the cells above, when it holds
+        # text in fewer than half of the columns (a long cell or two wrapped). A line across half of
+        # them or more is a row of its own: the next line of an entry typed with tab stops (12-10).
+        if rows and not cells[0] and 2 * sum(1 for cell in cells if cell) < n_cols:
+            for c in range(n_cols):
+                rows[-1][c].extend(cells[c])
+        else:
+            rows.append(cells)
+    if n_cols < UNRULED_MIN_COLS:
+        return None
+    if sum(1 for row in rows if sum(1 for cell in row if cell) >= 2) < UNRULED_MIN_ROWS:
+        return None
+    if any(2 * sum(1 for row in rows if row[c]) < len(rows) for c in range(n_cols)):
+        return None
+    # A cell holds one run of text a line. A column most of whose lines hold two runs a column's gap
+    # apart (`SEGMENT_GAP_RATIO`) is two columns the first line had no gutter between (a header whose
+    # first cell sits on other lines): no table starts there, and a later line may start one (12-10).
+    if any(2 * two_runs[c] > len(spans[c]) for c in range(n_cols)):
+        return None
+    tolerance = UNRULED_ALIGN_TOLERANCE * _em([seg for line in block for seg in line])
+    if not all(_lined_up(column, tolerance) for column in spans):
+        return None
+    texts = [" ".join(w["text"] for w in cell) for row in rows for cell in row if cell]
+    words = sum(len(text.split()) for text in texts) / len(texts)
+    numeric = sum(1 for text in texts if _NUMERIC_CELL.match(text)) / len(texts)
+    if words > UNRULED_MAX_WORDS and numeric < UNRULED_NUMERIC_SHARE:
+        return None
+    return rows
 
 
-def _table_unit(block: List[List[_Unit]], label: str, counter: List[int]) -> _Unit:
+def _table_unit(
+    block: List[List[_Unit]],
+    rows: List[List[List[Dict[str, Any]]]],
+    label: str,
+    counter: List[int],
+) -> _Unit:
+    """An unruled table as a unit: its grid (every position a cell, an empty one boxed by its
+    column and row), the lines of each cell, and the block's segments (`_Unit.cells`)."""
     number = counter[0]
     counter[0] += 1
     group = f"{TABLE_GROUP_PREFIX}{number}"
+    n_cols = len(rows[0])
     grid = DigitalTable(
-        table_id=f"t{number}", page=label, n_rows=len(block), n_cols=len(block[0]), group_id=group
+        table_id=f"t{number}", page=label, n_rows=len(rows), n_cols=n_cols, group_id=group
     )
+    columns = [[w for row in rows for w in row[c]] for c in range(n_cols)]
+    col_x = [
+        (min(float(w["x0"]) for w in col), max(float(w["x1"]) for w in col)) if col else (0.0, 0.0)
+        for col in columns
+    ]
     lines: List[DigitalLine] = []
-    for r, row in enumerate(block):
-        for c, seg in enumerate(row):
+    for r, row in enumerate(rows):
+        row_words = [w for cell in row for w in cell]
+        top = min(float(w["top"]) for w in row_words)
+        bottom = max(float(w["bottom"]) for w in row_words)
+        for c, cell in enumerate(row):
             gid = f"{group}-r{r}c{c}"
+            if cell:
+                box = (
+                    min(float(w["x0"]) for w in cell),
+                    min(float(w["top"]) for w in cell),
+                    max(float(w["x1"]) for w in cell),
+                    max(float(w["bottom"]) for w in cell),
+                )
+            else:
+                box = (col_x[c][0], top, col_x[c][1], bottom)
             grid.cells.append(
                 {
                     "row": r,
                     "col": c,
                     "is_header": r == 0,
                     "group_id": gid,
-                    "bbox": [round(v, 3) for v in (seg.x0, seg.top, seg.x1, seg.bottom)],
+                    "bbox": [round(v, 3) for v in box],
                 }
             )
-            line = _line_from_words(seg.words, label)
-            line.group_id = gid
-            lines.append(line)
-    segs = [seg for row in block for seg in row]
+            for line_words in _cluster_lines(cell) if cell else []:
+                line = _line_from_words(line_words, label)
+                line.group_id = gid
+                lines.append(line)
+    segs = [seg for line in block for seg in line]
     return _Unit(
         x0=min(u.x0 for u in segs),
         top=min(u.top for u in segs),
@@ -1176,9 +1350,51 @@ def _shown(box: _Box, clip: Optional[_Box]) -> Optional[_Box]:
     return shown if shown[2] > shown[0] and shown[3] > shown[1] else None
 
 
-def _page_graphics(objects: Sequence[Any], pdfium_c: Any) -> _PageGraphics:
-    """A pypdfium2 page's `_PageGraphics` from its objects (forms included, `FORM_DEPTH` deep)."""
-    images: List[Tuple[_Box, Optional[_Box]]] = []
+#: An image of one colour carries nothing but its colour, so a filter that compresses stores it in
+#: a few bytes a row: `_one_colour` decodes an image only when its encoded data takes at most
+#: `ONE_COLOUR_MAX_BITS` bits a pixel, or `ONE_COLOUR_MIN_BYTES` bytes whatever its size (a small
+#: image's headers). In the 15 samples (12-10) the 101 images of one colour take 1 or 339 bytes (0.09
+#: bits a pixel at most) and 99 in 100 of the others more than a quarter of a bit; decoding every
+#: image cost 25 s, up to 170 ms a JPEG 2000 photo, and the gate leaves 0.2 s. An image the gate
+#: passes by is a raster, as before the rule.
+ONE_COLOUR_MAX_BITS = 0.25
+ONE_COLOUR_MIN_BYTES = 1024
+
+
+def _one_colour(obj: Any, pdfium_c: Any) -> Optional[bytes]:
+    """The colour of an image whose pixels are all one colour, as its bitmap's first pixel; None
+    when they are not, when its data is too large for one colour (`ONE_COLOUR_*`), or when it cannot
+    be decoded (#5, 12-10). Row by row, so a photo that gets this far stops at its first row."""
+    try:
+        width, height = (int(v) for v in obj.get_px_size())
+        encoded = int(pdfium_c.FPDFImageObj_GetImageDataRaw(obj.raw, None, 0))
+    except Exception:
+        return None
+    if encoded > max(ONE_COLOUR_MIN_BYTES, ONE_COLOUR_MAX_BITS * width * height / 8):
+        return None
+    try:
+        bitmap = obj.get_bitmap(render=False)
+        width, height = int(bitmap.width), int(bitmap.height)
+        channels, stride = int(bitmap.n_channels), int(bitmap.stride)
+        pixels = memoryview(bitmap.buffer).cast("B")
+    except Exception:
+        return None
+    if width <= 0 or height <= 0:
+        return None
+    first = bytes(pixels[:channels])
+    row = first * width
+    for r in range(height):
+        if bytes(pixels[r * stride : r * stride + width * channels]) != row:
+            return None
+    return first
+
+
+def _page_graphics(objects: Sequence[Any], pdfium_c: Any, page_area: float = 0.0) -> _PageGraphics:
+    """A pypdfium2 page's `_PageGraphics` from its objects (forms included, `FORM_DEPTH` deep). An
+    image that may be a picture (at least `GRAPHIC_MIN_SIDE` both ways, under the page share of a
+    background) carries its colour when it has one only (`_one_colour`)."""
+    images: List[Tuple[_Box, Optional[_Box], Optional[bytes]]] = []
+    max_share = digital_graphics.figure_max_page_share()
     clipped: List[Tuple[_Box, Optional[_Box]]] = []
     forms: Dict[int, Tuple[Any, List[_Box], List[bool]]] = {}
     for obj in objects:
@@ -1205,7 +1421,16 @@ def _page_graphics(objects: Sequence[Any], pdfium_c: Any) -> _PageGraphics:
         shown = _shown(own, clip)
         visible = to_page(obj, shown) if shown is not None else None
         if kind == pdfium_c.FPDF_PAGEOBJ_IMAGE:
-            images.append((to_page(obj, own), visible))
+            placed = to_page(obj, own)
+            w, h = abs(placed[2] - placed[0]), abs(placed[3] - placed[1])
+            colour = None
+            if (
+                w >= GRAPHIC_MIN_SIDE
+                and h >= GRAPHIC_MIN_SIDE
+                and (not page_area or w * h < max_share * page_area)
+            ):
+                colour = _one_colour(obj, pdfium_c)
+            images.append((placed, visible, colour))
         elif clip is not None and (shown is None or shown != own):
             clipped.append((to_page(obj, own), visible))
     drawings = [
@@ -1284,7 +1509,9 @@ def _census(
                     if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
                         n_invisible += 1
                 try:
-                    page_graphics = _page_graphics(objects, pdfium_c)
+                    page_graphics = _page_graphics(
+                        objects, pdfium_c, float(page.get_width()) * float(page.get_height())
+                    )
                 except Exception as exc:  # the census stands; the images keep their placement
                     page_graphics = _PageGraphics([], [], [], f"{type(exc).__name__}: {exc}")
             except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
@@ -1547,8 +1774,18 @@ def _heading_candidate(page: DigitalPage, line: DigitalLine) -> bool:
     )
 
 
+def _has_letter(text: str) -> bool:
+    return any(ch.isalpha() for ch in text)
+
+
 def _assign_headings(document: DigitalDocument) -> None:
     """Heading levels by font size against the document's body size (char-weighted mode).
+
+    A heading holds a letter: a page number, a year, a sheet number or a north arrow ("±") set
+    large is none, and its size makes no heading level (#5, 12-10: 31 such "headings" in the 15
+    AMČR reports). The bold titles' rule asks the same (`_bold_titles`). A size that sets a tenth
+    of the text, and about a page of it, is a second body, not a heading size
+    (`HEADING_MAX_SIZE_SHARE`, `HEADING_SECOND_BODY_MIN_CHARS`).
 
     Only the body lines of `digital` pages count, both for the body size and as headings. A
     table's small type would otherwise become the "body" and every paragraph a heading (#5: 1,927
@@ -1565,17 +1802,24 @@ def _assign_headings(document: DigitalDocument) -> None:
     if not weights:
         return
     body = weights.most_common(1)[0][0]
+    total = sum(weights.values())
     heading_sizes = sorted(
         {
             line.size
             for line in candidates
-            if line.size >= HEADING_SIZE_RATIO * body and len(line.text) <= HEADING_MAX_CHARS
+            if line.size >= HEADING_SIZE_RATIO * body
+            and not (
+                weights[line.size] >= HEADING_MAX_SIZE_SHARE * total
+                and weights[line.size] >= HEADING_SECOND_BODY_MIN_CHARS
+            )
+            and len(line.text) <= HEADING_MAX_CHARS
+            and _has_letter(line.text)
         },
         reverse=True,
     )
     levels = {size: min(i + 1, MAX_HEADING_LEVEL) for i, size in enumerate(heading_sizes)}
     for line in candidates:
-        if line.size in levels and len(line.text) <= HEADING_MAX_CHARS:
+        if line.size in levels and len(line.text) <= HEADING_MAX_CHARS and _has_letter(line.text):
             line.heading_level = levels[line.size]
     _bold_titles(document, body, min(len(heading_sizes) + 1, MAX_HEADING_LEVEL))
 
@@ -1624,7 +1868,7 @@ def _bold_titles(document: DigitalDocument, body: float, level: int) -> None:
             text = line.text.strip()
             if (
                 BOLD_HEADING_MIN_CHARS <= len(text) <= BOLD_HEADING_MAX_CHARS
-                and any(ch.isalpha() for ch in text)
+                and _has_letter(text)
                 and not text.endswith(_NOT_A_TITLE_END)
                 and not _LIST_MARKER.match(text)
                 and len(pages_of[_furniture_key(text)]) < BOLD_HEADING_RUNNING_PAGES
@@ -1673,6 +1917,14 @@ def _area(box: Sequence[float]) -> float:
     return max(0.0, float(box[2]) - float(box[0])) * max(0.0, float(box[3]) - float(box[1]))
 
 
+def _masked(image: Dict[str, Any]) -> bool:
+    """Whether an image has a soft or an explicit mask (`SMask`, `Mask`): its shape is the mask's, so
+    one colour under it draws a shape, not a rectangle. A stencil mask (`imagemask`) is painted in
+    the fill colour where its bits say, so a uniform one is a rectangle."""
+    attrs = getattr(image.get("stream"), "attrs", None) or {}
+    return bool(attrs.get("SMask") or attrs.get("Mask"))
+
+
 def _image_data(image: Dict[str, Any]) -> Optional[str]:
     """A digest of an image's data as the PDF stores it, and of its size in pixels (#5, 12-10): two
     placements with the same digest show the same image, however many times the PDF stores it (the
@@ -1697,22 +1949,23 @@ def _shown_images(
     convert: Callable[[Sequence[float]], List[float]],
     stats: Counter,
 ) -> List[Tuple[int, List[float]]]:
-    """The images a page shows, as `(index, box)`: the index of each in `placements` (pdfplumber's,
-    `page.images`) and its box cut to what its clipping path shows (#5, 12-09). Each is matched to
-    pypdfium2's image at its place (`CLIP_MATCH_PT`). An image its clip shows nothing of is left out
-    (`images_clipped_away`); one it cuts is counted (`images_clipped`); one without a match keeps its
-    placement (`images_clip_unread`)."""
+    """The images a page shows, as `(index, box, colour)`: the index of each in `placements`
+    (pdfplumber's, `page.images`), its box cut to what its clipping path shows (#5, 12-09) and its
+    colour when it has one only (`_one_colour`, 12-10). Each is matched to pypdfium2's image at its
+    place (`CLIP_MATCH_PT`). An image its clip shows nothing of is left out (`images_clipped_away`);
+    one it cuts is counted (`images_clipped`); one without a match keeps its placement
+    (`images_clip_unread`) and no colour."""
     found = [
-        (convert(box), convert(shown) if shown is not None else None)
-        for box, shown in graphics.images
+        (convert(box), convert(shown) if shown is not None else None, colour)
+        for box, shown, colour in graphics.images
     ]
     used: Set[int] = set()
-    out: List[Tuple[int, List[float]]] = []
+    out: List[Tuple[int, List[float], Optional[bytes]]] = []
     for index, box in enumerate(placements):
         match = next(
             (
                 j
-                for j, (at, _) in enumerate(found)
+                for j, (at, _, _) in enumerate(found)
                 if j not in used
                 and all(abs(at[k] - float(box[k])) <= CLIP_MATCH_PT for k in range(4))
             ),
@@ -1720,7 +1973,7 @@ def _shown_images(
         )
         if match is None:
             stats["images_clip_unread"] += 1
-            out.append((index, list(box)))
+            out.append((index, list(box), None))
             continue
         used.add(match)
         visible = found[match][1]
@@ -1738,7 +1991,7 @@ def _shown_images(
             continue
         if _area(shown) < _area(box) - CLIP_MATCH_PT * CLIP_MATCH_PT:
             stats["images_clipped"] += 1
-        out.append((index, [round(v, 2) for v in shown]))
+        out.append((index, [round(v, 2) for v in shown], found[match][2]))
     return out
 
 
@@ -1801,19 +2054,21 @@ def _strokes(
     keep_vectors: bool,
     clipped: Sequence[Tuple[List[float], Optional[List[float]]]] = (),
     stats: Optional[Counter] = None,
+    fills: Sequence[Tuple[Sequence[float], Sequence[float], bool]] = (),
 ) -> List[digital_graphics.Member]:
     """A PDF page's vector-drawing strokes, without the rules of its ruled `tables`, cut to what
-    their clipping paths show (`_clip_strokes`); none for an office document's rendering
+    their clipping paths show (`_clip_strokes`), and its images of one colour as the fills they draw
+    (`digital_graphics.fill_members`, 12-10); none for an office document's rendering
     (`keep_vectors`), whose drawings `digital_ir.page_pictures` finds."""
     if keep_vectors:
         return []
+    boxes = [(u.x0, u.top, u.x1, u.bottom) for u in tables if u.table is not None]
     try:
-        members = digital_graphics.drawing_members(
-            page, [(u.x0, u.top, u.x1, u.bottom) for u in tables if u.table is not None]
-        )
+        members = digital_graphics.drawing_members(page, boxes)
     except Exception as exc:
         raise _open_error(exc) from exc
-    return _clip_strokes(members, clipped, Counter() if stats is None else stats)
+    members = _clip_strokes(members, clipped, Counter() if stats is None else stats)
+    return members + digital_graphics.fill_members(page, fills, boxes)
 
 
 def _text_boxes(units: Sequence[_Unit]) -> List[Tuple[float, float, float, float]]:
@@ -1908,8 +2163,9 @@ def _figure_text(
     part of a picture when it is a text object of the embedded drawing that draws the picture
     (`digital_graphics.form_picture`), else when its centre lies on one of the picture's parts
     (`digital_graphics.holder`: an image where it is shown, a drawing, a drawing sheet, a drawn
-    frame); the box of a merged picture is no part. An unruled "table" on a picture is the picture's
-    labels lined up: it is read as its segments, each judged alone. Running headers and footers and
+    frame); the box of a merged picture is no part. An unruled "table" most of whose segments lie on
+    a picture is the picture's labels lined up (12-10: a plan's labels leave gutters too): it is read
+    as its segments, each judged alone. Running headers and footers and
     ruled tables stay the page's. `stats` counts the lines by part (`figure_text:<part>`)."""
 
     drawings = [
@@ -1931,7 +2187,7 @@ def _figure_text(
             unit.table is not None
             and unit.cells
             and unit.region is None
-            and owner(unit) is not None
+            and 2 * sum(1 for cell in unit.cells if owner(cell) is not None) > len(unit.cells)
         ):
             expanded.extend(unit.cells)
         else:
@@ -2029,7 +2285,10 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 page_clips: List[Tuple[List[float], Optional[List[float]]]] = []
                 page_forms: List[_Form] = []
                 page_placed: Optional[List[List[float]]] = None
+                page_fills: List[Tuple[List[float], List[float], bool]] = []
                 if keep_vectors:
+                    # #5, 12-10: what each image is, for the office path's repeat rule.
+                    current.image_data = [_image_data(im) for im in page.images]
                     current.vector_boxes = [
                         [round(float(obj[k]), 2) for k in ("x0", "top", "x1", "bottom")]
                         for obj in (*page.curves, *page.lines, *page.rects)
@@ -2037,9 +2296,19 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 else:
                     # #5, 12-09: an image or a stroke is where its clipping path shows it.
                     convert = _reader_frame(page)
-                    # #5, 12-10: what each image is, for the repeat rule.
+                    # #5, 12-10: what each image is, for the repeat rule; an image of one colour is
+                    # the fill it draws.
                     data = [_image_data(im) for im in page.images]
-                    shown = _shown_images(current.image_boxes, graphics[index], convert, clip_stats)
+                    shown = []
+                    for i, box, colour in _shown_images(
+                        current.image_boxes, graphics[index], convert, clip_stats
+                    ):
+                        if colour is not None and not _masked(page.images[i]):
+                            white = not page.images[i].get("imagemask") and min(colour[:3]) >= 242
+                            page_fills.append((box, current.image_boxes[i], white))
+                            clip_stats["images_one_colour"] += 1
+                        else:
+                            shown.append((i, box))
                     page_placed = [current.image_boxes[i] for i, _ in shown]
                     page_data = [data[i] for i, _ in shown]
                     current.image_boxes = [box for _, box in shown]
@@ -2064,7 +2333,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 # rendering shows nothing at all becomes `blank` afterwards (`_mark_blank`, D29).
                 current.text_layer = TEXT_LAYER_NONE
                 staged.append((current, []))
-                strokes.append(_strokes(page, [], keep_vectors, page_clips, clip_stats))
+                strokes.append(_strokes(page, [], keep_vectors, page_clips, clip_stats, page_fills))
                 forms.append(page_forms)
                 placements.append(page_placed)
                 identities.append(page_data)
@@ -2082,7 +2351,9 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 current.text_layer = TEXT_LAYER_DIGITAL
 
             table_units, words = _extract_tables(page, words, label, table_counter)
-            strokes.append(_strokes(page, table_units, keep_vectors, page_clips, clip_stats))
+            strokes.append(
+                _strokes(page, table_units, keep_vectors, page_clips, clip_stats, page_fills)
+            )
             forms.append(page_forms)
             placements.append(page_placed)
             identities.append(page_data)

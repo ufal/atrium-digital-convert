@@ -24,7 +24,9 @@ So a PDF page's pictures are now found in four steps (`page_candidates`, `keep_p
    unfilled rectangle over at least `SHEET_MIN_SHARE` of the page is kept aside as a possible drawing
    sheet's frame, and every visible unfilled rectangle as a possible drawn frame (`KIND_OUTLINE`).
    An image whose box its text covers at least `PICTURE_MAX_TEXT_SHARE` of is that text's background
-   (a table row, a text box), not a member.
+   (a table row, a text box), not a member. An image of one colour (a stencil mask, or an image
+   without a mask whose pixels are all alike) draws a filled rectangle, and is one: a fill
+   (`fill_members`, 12-10), not a raster.
 2. **Groups.** A **drawing sheet** comes first: a frame holding at least `SHEET_MIN_STROKES` curves
    and diagonal lines (a plan, its sections and its title block, drawn apart inside one frame, as on
    CTX202100048 pp. 52-53) is one picture with everything inside the frame, the frame its box. The
@@ -178,8 +180,9 @@ def rule(min_share: Optional[float] = None, max_share: Optional[float] = None) -
         "drawing_min_members": DRAWING_MIN_MEMBERS,
         "max_text_share": PICTURE_MAX_TEXT_SHARE,
         "repeated_max_share": FURNITURE_GRAPHIC_MAX_SHARE,
-        # #5, 12-10: what a repeat is.
+        # #5, 12-10: what a repeat is, and an image of one colour.
         "repeated": "the same image data and strokes at the same place",
+        "one_colour_image": "a filled shape, as a vector fill (a stencil mask or an unmasked image)",
         # #5, 12-09: what a part of a picture is.
         "clipped": True,
         "rule_max_thickness_pt": RULE_MAX_THICKNESS,
@@ -224,16 +227,9 @@ def _box(obj: Dict[str, Any]) -> Tuple[float, float, float, float]:
     return float(obj["x0"]), float(obj["top"]), float(obj["x1"]), float(obj["bottom"])
 
 
-def drawing_members(page: Any, tables: Sequence[Sequence[float]] = ()) -> List[Member]:
-    """The strokes of a pdfplumber page's vector drawings: its curves, diagonal lines and filled
-    non-white rectangles at least `RULE_MAX_THICKNESS` thick, without rules (see the module
-    docstring); its large unfilled rectangles, as `KIND_FRAME`, the frames a drawing sheet may have;
-    and its visible unfilled rectangles, as `KIND_OUTLINE`, the frames a picture may be drawn in.
-    `tables` are the boxes of the page's ruled tables: their borders and shaded cells are the
-    table's, not a drawing's."""
-    width, height = float(page.width or 0.0), float(page.height or 0.0)
-    area = width * height
-    areas = [
+def _table_areas(tables: Sequence[Sequence[float]]) -> List[Tuple[float, float, float, float]]:
+    """The boxes of a page's ruled tables, widened by `TABLE_MARGIN`."""
+    return [
         (
             float(t[0]) - TABLE_MARGIN,
             float(t[1]) - TABLE_MARGIN,
@@ -243,12 +239,54 @@ def drawing_members(page: Any, tables: Sequence[Sequence[float]] = ()) -> List[M
         for t in tables
     ]
 
+
+def _centre_on(areas: Sequence[Sequence[float]], b: Sequence[float]) -> bool:
+    cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+    return any(a[0] <= cx <= a[2] and a[1] <= cy <= a[3] for a in areas)
+
+
+def fill_members(
+    page: Any,
+    fills: Sequence[Tuple[Sequence[float], Sequence[float], bool]],
+    tables: Sequence[Sequence[float]] = (),
+) -> List[Member]:
+    """Images of one colour as the filled shapes they draw (#5, 12-10; `digital_pdf`): each fill is
+    `(box, placed, white)`, its box where the page shows it and the box it is placed at. A vector
+    fill's rules apply: a white one is nothing (an eraser), one thinner than `RULE_MAX_THICKNESS` a
+    rule, one on a ruled table or over `BACKGROUND_PATH_SHARE` of the page none of a drawing's."""
+    area = float(page.width or 0.0) * float(page.height or 0.0)
+    areas = _table_areas(tables)
+    out: List[Member] = []
+    for box, at, white in fills:
+        b = tuple(float(v) for v in box[:4])
+        if white or min(b[2] - b[0], b[3] - b[1]) < RULE_MAX_THICKNESS:
+            continue
+        if (area and _area(b) >= BACKGROUND_PATH_SHARE * area) or _centre_on(areas, b):
+            continue
+        member: Member = (*b, KIND_FILL)
+        placed_at = tuple(float(v) for v in at[:4])
+        if placed_at != b:
+            member = (*member, placed_at)
+        out.append(member)
+    return out
+
+
+def drawing_members(page: Any, tables: Sequence[Sequence[float]] = ()) -> List[Member]:
+    """The strokes of a pdfplumber page's vector drawings: its curves, diagonal lines and filled
+    non-white rectangles at least `RULE_MAX_THICKNESS` thick, without rules (see the module
+    docstring); its large unfilled rectangles, as `KIND_FRAME`, the frames a drawing sheet may have;
+    and its visible unfilled rectangles, as `KIND_OUTLINE`, the frames a picture may be drawn in.
+    `tables` are the boxes of the page's ruled tables: their borders and shaded cells are the
+    table's, not a drawing's."""
+    width, height = float(page.width or 0.0), float(page.height or 0.0)
+    area = width * height
+    areas = _table_areas(tables)
+
     def background(b: Tuple[float, float, float, float]) -> bool:
         return bool(area) and (b[2] - b[0]) * (b[3] - b[1]) >= BACKGROUND_PATH_SHARE * area
 
     def on_table(b: Tuple[float, float, float, float]) -> bool:
-        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
-        return any(a[0] <= cx <= a[2] and a[1] <= cy <= a[3] for a in areas)
+        return _centre_on(areas, b)
 
     def long_rule(b: Tuple[float, float, float, float]) -> bool:
         w, h = b[2] - b[0], b[3] - b[1]
@@ -735,6 +773,7 @@ __all__ = [
     "SHEET_MIN_STROKES",
     "Candidate",
     "drawing_members",
+    "fill_members",
     "figure_max_page_share",
     "figure_merge_gap",
     "figure_min_page_share",

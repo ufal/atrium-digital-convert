@@ -30,8 +30,8 @@ light engine.
 |                | 3            | a font whose every glyph maps to U+FFFD                                              | `garbled` |
 |                | 4            | CP1250 bytes under a WinAnsi font (mojibake)                                         | `garbled` |
 
-Page 2 of `CTX000000006` is `garbled` and goes to the ATR again: 8 of its 45 words (18 %) lost a
-letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08). The caption on page 4 of
+Page 2 of `CTX000000006` is `garbled` and goes to the ATR again: 8 of its 46 words (17 %), its running
+header and footer counted, lost a letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08 and 12-10). The caption on page 4 of
 `CTX000000004` is letter-spaced in the PDF, and the converter joins it into words.
 
 ## The outputs

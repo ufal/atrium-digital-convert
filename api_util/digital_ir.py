@@ -375,6 +375,10 @@ class DigitalPage:
     #: frame (the PDF light engine; a rendered office page's are its rendering's). Internal:
     #: `page_pictures` reads them.
     image_boxes: List[List[float]] = field(default_factory=list)
+    #: A digest of each of `image_boxes`' data, in their order (`digital_pdf._image_data`; an office
+    #: document's rendering): the same digest is the same image. None when it could not be read;
+    #: empty when not taken (#5, 12-10).
+    image_data: List[Optional[str]] = field(default_factory=list)
     #: The boxes of the vector paths (curves, lines, rectangles) of a rendered office page, in the
     #: reader's frame (kept only for an office document's rendering, `extract_pdf(...,
     #: keep_vectors=True)`). Internal: a chart, a SmartArt diagram or a shape is drawn with them, and
@@ -404,13 +408,12 @@ def count_damaged_words(texts) -> Tuple[int, int]:
     return damaged, words
 
 
-def damaged_body_words(page: DigitalPage) -> Tuple[int, int]:
-    """`count_damaged_words` over the page's body text, outside its running header and footer: a
-    figure page whose only text is a header that lost a letter has nothing to re-acquire (36 such
-    pages in one AMČR report, #5). The record's flag and `/describe`'s route use this one count."""
-    return count_damaged_words(
-        line.text for line in page.lines if line.region not in (REGION_HEADER, REGION_FOOTER)
-    )
+def damaged_page_words(page: DigitalPage) -> Tuple[int, int]:
+    """`count_damaged_words` over every line of the page, its running header and footer included:
+    a page whose header or footer lost letters is missing letters too, and Dana asked for every page
+    of such a report, not only its garbled ones (#5, 12-10; until then the body text only). The
+    record's flag and `/describe`'s route use this one count."""
+    return count_damaged_words(line.text for line in page.lines)
 
 
 #: An image narrower or lower than this (pt) is not counted as a graphic: a bullet, an icon, a
@@ -472,8 +475,10 @@ def _big(box: Sequence[float]) -> bool:
 
 def _raster_pictures(document: DigitalDocument) -> List[List[List[float]]]:
     """Each page's raster images that are its own: at least `GRAPHIC_MIN_SIDE`, and not furniture
-    (an image at the same place on several pages covering less than `FURNITURE_GRAPHIC_MAX_SHARE`
-    of its page: a logo in the running header or footer)."""
+    (the same image at the same place on several pages covering less than
+    `FURNITURE_GRAPHIC_MAX_SHARE` of its page: a logo in the running header or footer). The same
+    image is the same data (`DigitalPage.image_data`): different photos at one place of a page
+    template are each a picture, and an image whose data is unknown is no repeat (#5, 12-10)."""
 
     def place(box: Sequence[float]) -> Tuple[int, ...]:
         return tuple(int(round(float(v) / 4.0)) for v in box)
@@ -483,13 +488,20 @@ def _raster_pictures(document: DigitalDocument) -> List[List[List[float]]]:
         covered = (float(box[2]) - float(box[0])) * (float(box[3]) - float(box[1]))
         return area <= 0 or covered < FURNITURE_GRAPHIC_MAX_SHARE * area
 
-    shown = [[list(box) for box in page.image_boxes if _big(box)] for page in document.pages]
-    pages_at: Dict[Tuple[int, ...], int] = {}
-    for page, boxes in zip(document.pages, shown, strict=True):
-        for key in {place(box) for box in boxes if small(box, page)}:
+    shown = [
+        [
+            (list(box), page.image_data[i] if i < len(page.image_data) else None)
+            for i, box in enumerate(page.image_boxes)
+            if _big(box)
+        ]
+        for page in document.pages
+    ]
+    pages_at: Dict[Tuple[Any, ...], int] = {}
+    for page, items in zip(document.pages, shown, strict=True):
+        for key in {(place(box), data) for box, data in items if data and small(box, page)}:
             pages_at[key] = pages_at.get(key, 0) + 1
     furniture = {key for key, n in pages_at.items() if n > 1}
-    return [[box for box in boxes if place(box) not in furniture] for boxes in shown]
+    return [[box for box, data in items if (place(box), data) not in furniture] for items in shown]
 
 
 def _union_box(boxes: Sequence[Sequence[float]]) -> List[float]:

@@ -187,7 +187,7 @@ checks this table against `tool_limits.py` and `.env.example`.
 | `libreoffice_timeout_s`         | `LIBREOFFICE_TIMEOUT_S`             | 120     | s       | 422 `limit_exceeded` — LibreOffice did not convert a DOC/XLS/XLSX, or render an office document, in time                                |
 | `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured |
 | `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off               |
-| `lost_letter_word_share`        | `LOST_LETTER_WORD_SHARE`            | 0.05    | share   | policy: a PDF page whose body words lose a letter (U+FFFD) in this share, two words or more, is `garbled` (`needsAtr`); 0 = off         |
+| `lost_letter_word_share`        | `LOST_LETTER_WORD_SHARE`            | 0.05    | share   | policy: a PDF page whose words (header and footer too) lose a letter (U+FFFD) in this share, two or more, is `garbled`; 0 = off         |
 | `figure_min_page_share`         | `FIGURE_MIN_PAGE_SHARE`             | 0.03    | share   | policy: a PDF picture (images and drawings close together merged) covering less of its page is a logo: no `figure` block                |
 | `figure_max_page_share`         | `FIGURE_MAX_PAGE_SHARE`             | 0.9     | share   | policy: a PDF picture covering more of its page is a background or a full-page scan: no `figure` block                                  |
 | `figure_merge_gap_pt`           | `FIGURE_MERGE_GAP_PT`               | 10      | pt      | policy: PDF images and drawings closer than this on a page are one picture, one `figure` block                                          |
@@ -228,11 +228,13 @@ A limit that would cut content fails the call: nothing partial is returned. Read
   gets fewer headings than a layout model finds; `BOLD_HEADING_MAX_SHARE=0` switches the bold-title rule
   off.
 - PDFs and office documents give line boxes; spreadsheets and text files give pages and lines without positions.
-- A PDF page whose fonts do not map to Unicode for some letters keeps its text layer, the lost letters shown as
-  U+FFFD: that is left to ocr-postprocess's scoring, not a reason for the ATR. A layer that does not decode at all
-  is `garbled` and goes to the ATR (`needsAtr`).
+- A PDF page whose fonts do not map to Unicode for some letters goes to the ATR when 5 % of its words, two or more,
+  lost a letter (`LOST_LETTER_WORD_SHARE`, its running header and footer counted); below that it keeps its text
+  layer, the lost letters shown as U+FFFD. A layer that does not decode at all is `garbled` and goes to the ATR
+  (`needsAtr`).
 - An unruled table of two columns is read by column and footnotes are not marked; unruled tables of three or more
-  columns, letter-spaced captions and doubled letters are repaired
+  columns (centred cells, cells that run together and cells of two lines included), letter-spaced captions and
+  doubled letters are repaired
   ([the AMČR samples](../docs/evaluation/amcr-samples.md)).
 - The upload is held in memory: the default 250 MB accepts most reports, and larger originals need
   `MAX_UPLOAD_MB` raised per deployment; above 250 MB that is not yet tested (see Large documents).

@@ -94,6 +94,16 @@
     "note": "page image + invisible (3 Tr) text on both pages — G7 OCR layer",
     "sha256": "fe1a3a2dce800f9c5c8b80c3cbec55abe6d8a4a175cf8abdc1b6451ea1269cc2"
   },
+  "one_colour.pdf": {
+    "bytes": 1799,
+    "note": "a drawing with a stencil-mask layer and a one-colour image beside it; one-colour images alone; a two-tone image — fills, not rasters (#5, 12-10)",
+    "sha256": "45a0df9d2635460507e6382d8594dcf0fc6f18fa26846bc5f3be9f6a09828433"
+  },
+  "photo_list.pdf": {
+    "bytes": 2793,
+    "note": "an unruled list of photos: centred cells, a cell over 60 characters, two cells run together, a cell of two lines — one 6 x 6 table (#5, 12-10)",
+    "sha256": "41f25fd97888ad89030097e769845a6674cfd9bf33dfea63c1a019b067da15c1"
+  },
   "photo_pair.pdf": {
     "bytes": 1358,
     "note": "two touching photos in 0.5 pt rectangle borders, captions beside and between them — the captions the page's, the label the photo's (#5, 12-09)",
@@ -178,6 +188,11 @@
     "bytes": 1847,
     "note": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
     "sha256": "022d59f64cbf6599bff69d6f3495e0f639d3bec8f4a6a015acef2a92d845907a"
+  },
+  "sparse_matrix.pdf": {
+    "bytes": 2560,
+    "note": "a ruled matrix with 25 of 96 cells filled and a ruled box round one caption — the matrix a table, the box none (#5, 12-10)",
+    "sha256": "2d40cfe9c3a335b25616906c8e8b85c9b7bdb6928ee9d47936efc9c5470b5d0b"
   },
   "split_picture.pdf": {
     "bytes": 1363,

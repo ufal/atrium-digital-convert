@@ -39,9 +39,9 @@ Each type takes one of two workflows:
   to the ATR's list.
 * **A PDF page for the ATR** (`needsAtr`, routed `atr`): no text layer, a prior OCR layer (invisible text), a
   layer that does not decode (`garbled`: mojibake, or lines over 15 % unmapped glyphs), and since 2.1.0-beta a page
-  whose body words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two
-  words or more; `garbled`, reason `lost letters: …`). Only the damaged pages are flagged; the whole document goes
-  to the ATR with them forced. A page of a mixed PDF that is born-digital keeps its text.
+  whose words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two words
+  or more; `garbled`, reason `lost letters: …`), counted over all of its lines, its running header and footer
+  included (since 12-10). Only the damaged pages are flagged; the whole document goes to the ATR with them forced. A page of a mixed PDF that is born-digital keeps its text.
 * **A PDF's pictures** (`digital_graphics.py`, since 2.1.0-beta, #5):
   * Raster images and vector drawings (curves, diagonal lines, filled shapes; never rules, borders, table grids
     or white boxes) that overlap or lie within `FIGURE_MERGE_GAP_PT` (10 pt) of each other are **one picture**,
@@ -51,7 +51,9 @@ Each type takes one of two workflows:
   * An image or a stroke is where the page shows it: its placement cut by its clipping path (a picture cropped in
     Word, map tiles shown in part). A line drawn as a filled rectangle thinner than 1.5 pt is a rule, however long
     (table grids, photo borders). An image its text covers a quarter or more of is that text's background (a table
-    row drawn as an image strip, a text box), not a picture.
+    row drawn as an image strip, a text box), not a picture. An image of one colour (a stencil mask, or an image
+    without a mask whose pixels are all alike: the coloured layer of a section, a coloured bar) draws a filled
+    rectangle and counts as one (since 12-10): a fill of the drawing it lies in, alone no picture.
   * A picture covering less than `FIGURE_MIN_PAGE_SHARE` (3 %) of its page is a corner logo, one covering more
     than `FIGURE_MAX_PAGE_SHARE` (90 %) a background or a full-page scan: neither is a `figure` block (the
     scan's page still goes to the ATR by its text layer). Neither is a picture under 24 pt either way, one
@@ -181,11 +183,11 @@ Each type takes one of two workflows:
 | Text blocks / paragraphs  | vertical gaps, per column                              | one per paragraph and page, one per table cell                     | paragraph, table cell    | sheet            | paragraph (TXT), file, string value (JSON) | `blocks[]` with `lines[]` (`lines[].group_id`)                           |
 | Lines                     | visual lines                                           | visual lines of the native text                                    | the same                 | rows             | physical lines, rows; wrapped at 1000      | `blocks[].lines[]`                                                       |
 | Reading order             | words, columns (column-major), headers first           | document order; text boxes, SmartArt and charts after their anchor | document order           | row order        | file order                                 | `readingOrder` (`lines[]` order)                                         |
-| Headings                  | font size against the body size; bold body-size titles | outline level, then style name (`Heading N`, `Nadpis N`)           | —                        | —                | —                                          | `type: heading`, `level` (`style.heading_level`)                         |
+| Headings                  | size over body, not a 2nd body; bold title; a letter   | outline level, then style name (`Heading N`, `Nadpis N`)           | —                        | —                | —                                          | `type: heading`, `level` (`style.heading_level`)                         |
 | Bold / italic             | font name                                              | run → character style → paragraph style                            | —                        | —                | —                                          | — (`style.bold` / `.italic`)                                             |
 | Running header / footer   | margin lines repeated across pages, page numbers       | each section's header and footer                                   | —                        | —                | —                                          | `type: header` / `footer` (`style.region`)                               |
 | Footnotes                 | —                                                      | footnotes and endnotes                                             | —                        | —                | —                                          | `type: footnote` (`style.region = footnote`)                             |
-| Tables                    | ruled tables                                           | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
+| Tables                    | ruled; unruled of 3+ lined-up columns (gutters)        | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
 | Bounding boxes, page size | exact, points, top-left origin                         | measured on the rendering, points                                  | the same                 | none             | none                                       | block and line `bbox`, `bboxPrecision`, page `width`/`height` (`canvas`) |
 | Graphics                  | images and drawings merged, 3-90 % of the page         | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
 | Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
