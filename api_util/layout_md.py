@@ -14,8 +14,7 @@ in **HTML comments** — invisible to a Markdown renderer, plain text to the LLM
 and cheap on tokens compared with per-token coordinate injection.
 
 Every emitter here is a pure, dependency-free function returning the *exact*
-string form documented in the issue, so both converters
-(``docx_to_md.py`` / ``pdf_to_md.py``) speak one canonical schema. ``CUE_SCHEMA``
+string form documented in the issue, so every renderer speaks one canonical schema. ``CUE_SCHEMA``
 lists the whole taxonomy (including cues no current tool emits yet) so the set of
 "all possible visual layout pieces" stays discoverable and testable in one place.
 
@@ -133,9 +132,7 @@ BBOX_SCOPE: dict[str, Optional[str]] = {"full": "line", "standard": "block", "mi
 
 #: Cues in the catalogue that the record route does not emit under ANY profile, each
 #: with the reason. Every cue is in a profile or here (tests/test_layout_md.py), so a
-#: cue cannot be silently forgotten. The deprecated direct converters (docx_to_md /
-#: pdf_to_md, reachable with ``--legacy``) still emit some of these; they have no
-#: profiles.
+#: cue cannot be silently forgotten.
 RESERVED: dict[str, str] = {
     "INDENT": "No consumer has asked for it, and where a line counts as indented on an "
     "OCR box is threshold guesswork.",

@@ -30,23 +30,12 @@ consumer that holds only the record, not a stored TEITOK/PDF/DOCX file.
 ``digital_to_json.build_development()`` (in memory) and then ``json_to_md.render_record()`` —
 the same reading the docproc is written from, so the Markdown the model reads can no longer
 differ from the layout that is kept (since atrium-project#84 digital-convert writes docproc,
-not a record). Before, the clients' auto-convert ran the older direct
-converters (``docx_to_md`` / ``pdf_to_md``), which miss the garbled-text-layer check, while
-the E2E ran the JSON route.
+not a record). A page without a usable text layer is marked ``NEEDS_OCR`` for the ATR; this
+repository transcribes nothing (the older direct converters, with their Tesseract fallback,
+are on the ``research`` branch since 2.1.0-beta).
 
-The older converters stay reachable, deprecated:
-
-* ``ocr=True`` on a PDF still runs ``pdf_to_md`` — its opt-in Tesseract path is the only
-  OCR in this repo until the ``needs_ocr`` hand-off to the OCR originator (ocr-postprocess)
-  takes over (#10 plan §10 Phase 3);
-* ``legacy=True`` (CLI ``--legacy``) runs ``docx_to_md`` / ``pdf_to_md`` for A/B checks.
-
-``engine`` picks the JSON route's PDF engine: ``light`` (pdfplumber, the default) or
-``docling`` (requirements_digital_docling.txt).
-
-``detail`` picks the cue profile of the JSON route (``full``, ``standard``, ``minimal``;
-``layout_md.py``, atrium-project#70). The deprecated converters have no profiles, so a
-lighter profile together with ``ocr``/``legacy`` is refused rather than ignored.
+``detail`` picks the cue profile (``full``, ``standard``, ``minimal``; ``layout_md.py``,
+atrium-project#70).
 """
 
 from __future__ import annotations
@@ -59,13 +48,9 @@ _repo_root = str(Path(__file__).resolve().parent.parent)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from api_util import docx_to_md, json_to_md, pdf_to_md  # noqa: E402
+from api_util import json_to_md  # noqa: E402
 from api_util import layout_md as L  # noqa: E402
 from api_util.digital_ir import DigitalInputError  # noqa: E402
-
-#: The extensions of the deprecated direct converters (``ocr=True`` / ``legacy=True``). The JSON
-#: route takes every kind ``digital_to_json.sniff()`` recognises, whatever the file is called.
-SUPPORTED_EXTENSIONS = frozenset({".docx", ".pdf"})
 
 #: The extensions a caller can expect the JSON route to take — the converter's own list, for
 #: `is_supported()`'s quick check before a file is opened. `.json` is left to the content check:
@@ -102,21 +87,16 @@ def is_supported(path: str | Path) -> bool:
 
 def convert_to_visual_md(
     path: str | Path,
-    ocr: bool = False,
     min_quality: float = 0.0,
-    engine: str = "light",
-    legacy: bool = False,
     detail: str = L.DEFAULT_DETAIL,
 ) -> str:
     """Convert a born-digital document or an AtriumDocument JSON to visually-rich Markdown.
 
     Every kind the converter reads takes the JSON route (see the module docstring), chosen
-    by the file's content; ``ocr`` (PDF only) and ``legacy`` (PDF and DOCX) select the
-    deprecated direct converters instead. ``min_quality`` drops lines below that
-    ``quality_score`` before rendering (JSON route and records), and ``detail`` is the cue
-    profile. Raises ``ValueError`` for an unsupported input (``DigitalInputError`` is one),
-    an unknown ``detail`` or one the chosen converter cannot honour, or an unrenderable
-    record, ``RuntimeError`` with install advice when a backing library is missing.
+    by the file's content. ``min_quality`` drops lines below that ``quality_score`` before
+    rendering, and ``detail`` is the cue profile. Raises ``ValueError`` for an unsupported
+    input (``DigitalInputError`` is one), an unknown ``detail`` or an unrenderable record,
+    ``RuntimeError`` with install advice when a backing library is missing.
     """
     L.check_detail(detail)
     name = str(path).lower()
@@ -124,26 +104,6 @@ def convert_to_visual_md(
         return json_to_md.convert(path, detail=detail, min_quality=min_quality)
 
     from api_util import digital_to_json  # noqa: PLC0415  (keeps this module's import light)
-
-    if legacy or ocr:
-        ext = Path(path).suffix.lower()
-        if ext not in SUPPORTED_EXTENSIONS:
-            raise ValueError(
-                f"Unsupported input '{ext or '(none)'}' for the deprecated converters. "
-                f"Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}; drop --legacy/--ocr "
-                "for the other born-digital kinds."
-            )
-    if legacy or (ocr and Path(path).suffix.lower() == ".pdf"):
-        if detail != L.DEFAULT_DETAIL:
-            raise ValueError(
-                f"detail={detail!r} needs the JSON route; the deprecated "
-                f"{'--ocr' if ocr and not legacy else '--legacy'} converter renders full only."
-            )
-        return (
-            docx_to_md.convert(path)
-            if Path(path).suffix.lower() == ".docx"
-            else pdf_to_md.convert(path, ocr=ocr)
-        )
 
     ext = Path(path).suffix.lower()
     if ext not in CONVERTER_EXTENSIONS:
@@ -156,7 +116,7 @@ def convert_to_visual_md(
                 f"Unsupported input '{ext or '(none)'}' ({exc.reason}). Supported: the born-digital "
                 f"kinds {', '.join(sorted(CONVERTER_EXTENSIONS))} (by content), {_DOCUMENT_JSON_SUFFIX}."
             ) from exc
-    development = digital_to_json.build_development(str(path), engine=engine)
+    development = digital_to_json.build_development(str(path))
     return json_to_md.render_record(
         development, title=Path(path).stem, detail=detail, min_quality=min_quality
     )
@@ -171,30 +131,16 @@ if __name__ == "__main__":
         "--output", type=Path, default=None, help="Write to file instead of stdout."
     )
     parser.add_argument(
-        "--ocr", action="store_true", help="PDF only: transcribe text-less pages with Tesseract."
-    )
-    parser.add_argument(
         "--min-quality",
         type=float,
         default=0.0,
-        help="Drop lines below this quality_score (JSON route and AtriumDocument JSON).",
-    )
-    parser.add_argument(
-        "--engine",
-        choices=["light", "docling"],
-        default="light",
-        help="PDF engine of the JSON route: light (pdfplumber) or docling (heavy, opt-in).",
-    )
-    parser.add_argument(
-        "--legacy",
-        action="store_true",
-        help="Deprecated direct converters (docx_to_md / pdf_to_md) instead of the JSON route.",
+        help="Drop lines below this quality_score.",
     )
     parser.add_argument(
         "--detail",
         choices=list(L.DETAIL_LEVELS),
         default=L.DEFAULT_DETAIL,
-        help="Cue profile of the JSON route: full (default), standard or minimal.",
+        help="Cue profile: full (default), standard or minimal.",
     )
     args = parser.parse_args()
 
@@ -204,12 +150,7 @@ if __name__ == "__main__":
 
     try:
         rendered = convert_to_visual_md(
-            args.input_file,
-            ocr=args.ocr,
-            min_quality=args.min_quality,
-            engine=args.engine,
-            legacy=args.legacy,
-            detail=args.detail,
+            args.input_file, min_quality=args.min_quality, detail=args.detail
         )
     except DigitalInputError as exc:
         print(f"{exc.reason}: {exc}", file=sys.stderr)
@@ -217,7 +158,7 @@ if __name__ == "__main__":
     except ValueError as exc:
         print(exc, file=sys.stderr)
         sys.exit(2)
-    except (docx_to_md.DocxNotInstalled, pdf_to_md.PdfPlumberNotInstalled, RuntimeError) as exc:
+    except RuntimeError as exc:
         print(exc, file=sys.stderr)
         sys.exit(1)
 

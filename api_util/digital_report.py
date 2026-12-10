@@ -25,7 +25,7 @@ For every page of a converted document it says, in one place, what digital-conve
 Since v2.0.0-beta `/describe` calls no other tool, so the report routes by the converter's own
 signals: a page that does not decode, or has no text layer, goes to `ocr` (its page type is not
 known here). `route_page` also holds the rules for the answers of the pipeline's own steps, for a
-caller that has them (`tools/samples_report.py` re-applies them to the #5 runs):
+caller that has them (the `research` branch's `tools/samples_report.py` re-applies them to the #5 runs):
     A `digital` page goes to `ocr` instead of `nlp`
     when the quality model calls more than `trash_share_limit` (0.5) of its *prose* lines Trash. A
     prose line is outside a table, at least `PROSE_MIN_CHARS` long, mostly letters and not a dot
@@ -97,7 +97,7 @@ DOT_LEADERS = re.compile(r"(\.\s?){4,}|…{2,}|_{4,}")
 MIN_PROSE_LINES = 5
 #: Why a line is or is not prose: the first test it fails, in this order (`line_kind`).
 LINE_KINDS = ("table", "short", "few letters", "dot leaders", "prose")
-#: How a quality-rule reroute's `route_reason` starts (`tools/samples_report.py` counts them).
+#: How a quality-rule reroute's `route_reason` starts (`tools/samples_report.py` on `research` counts them).
 QUALITY_ROUTE_PREFIX = "the text layer decodes, but the quality model calls"
 #: How a lost-letter reroute's `route_reason` starts.
 

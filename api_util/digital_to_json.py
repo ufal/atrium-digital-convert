@@ -38,18 +38,11 @@ false` in the paradata, H14): the ATR's is the stored one.
 Four layers, per §2 of llm-enrich's #18 plan (this repository's name before v1.0.0-beta; the plan was
 not carried over to the new dev logs):
 
-  A. **Extraction** — into the internal `DigitalDocument` (`api_util/digital_ir.py`).
-     Two engines, chosen with `--engine`:
-
-       * `light` (default): `api_util/digital_pdf.py` (pdfplumber + pypdfium2) for PDF,
-         `api_util/digital_docx.py` (python-docx + lxml) for DOCX. MIT/BSD/Apache, no
-         models, no network — `requirements_digital.txt`.
-       * `docling` (opt-in, PDF only): `api_util/digital_docling.py` — Docling's layout and
-         table models decide structure and reading order, the light engine's pdfplumber
-         lines keep line-level geometry. For complex layouts, when accuracy is worth a
-         torch stack — `requirements_digital_docling.txt`.
-
-     Imported lazily, so the base install and the fast lane never pay for either.
+  A. **Extraction** — into the internal `DigitalDocument` (`api_util/digital_ir.py`), by the
+     light engine: `api_util/digital_pdf.py` (pdfplumber + pypdfium2) for PDF,
+     `api_util/digital_docx.py` (python-docx + lxml) for DOCX. MIT/BSD/Apache, no models, no
+     network — `requirements_digital.txt`, imported lazily. (The opt-in Docling engine is on the
+     `research` branch since 2.1.0-beta.)
   B. **Normalization** — paragraph grouping from geometry, and the decode-sanity gate
      that turns "born-digital" into "born-digital and actually readable".
   C. **Serialization** — docproc (`api_util/docproc_writer.py`), and a record-shaped
@@ -109,7 +102,7 @@ refused whole (`ocr_text_layer`).
     TXT paragraphs, JSON string values (the IR's `group_id`);
   * block types — `heading` with `level` (PDF: by size; DOCX: outline level or style name),
     `header`, `footer`, `footnote` (the IR's `region`), `paragraph`;
-  * `table` blocks with `cellGrid` — DOCX tables and ruled PDF tables (Docling: any table);
+  * `table` blocks with `cellGrid` — DOCX tables and ruled PDF tables;
   * line and block boxes, page sizes — PDF and rendered office documents.
 
 ## Coordinates
@@ -138,7 +131,7 @@ Usage:
     python api_util/digital_to_json.py report.docx --document-json seed.document.json --out-dir out/ \
         --rendered-out out/report.rendered.pdf
     python api_util/digital_to_json.py finds.csv --docproc-out finds.docproc.json
-    python api_util/digital_to_json.py report.pdf --engine docling --paradata-dir paradata/
+    python api_util/digital_to_json.py report.pdf --paradata-dir paradata/
 """
 
 from __future__ import annotations
@@ -226,8 +219,9 @@ PROGRAM = "digital-convert"
 ORIGIN_PDF = "digital-born-pdf"
 ORIGIN_DOCX = "digital-born-docx"
 
-#: `--engine` values. `light` is the default and the only one the fast lane exercises.
-ENGINES: Tuple[str, ...] = ("light", "docling")
+#: The structural engine, recorded in the run's config and in `parameters.engine`: the light readers
+#: (pdfplumber / python-docx) are the only one since 2.1.0-beta.
+ENGINE = "light"
 
 #: (`--docx-page-breaks` is gone since atrium-digital-convert#9: an office document's pages are its
 #: rendering's; the native DOCX reading runs with explicit breaks only, `extract_docx()`.)
@@ -1275,7 +1269,7 @@ def extract_docx(
     return _extract(path, doc_id or canonical_doc_id(path), ORIGIN_DOCX, page_breaks=page_breaks)
 
 
-def extract(path: str, doc_id: Optional[str] = None, engine: str = "light") -> DigitalDocument:
+def extract(path: str, doc_id: Optional[str] = None) -> DigitalDocument:
     """Dispatch on the content, by workflow. Unknown formats fail loudly rather than guessing.
 
     * PDF — the PDF engine on its own pages (visual);
@@ -1285,27 +1279,11 @@ def extract(path: str, doc_id: Optional[str] = None, engine: str = "light") -> D
       ODS (textual, every cell as the sheet displays it);
     * TXT, CSV, TSV, JSON — as they are (textual, `digital_text.extract_text_only`).
     """
-    if engine not in ENGINES:
-        raise ValueError(f"engine must be one of {ENGINES}, got {engine!r}")
     kind = sniff(path)
     doc_id = doc_id or canonical_doc_id(path)
-    if engine == "docling" and kind != "pdf":
-        print(
-            "[digital-convert] NOTE - --engine docling applies to PDF only: an office document's pages "
-            "come from its rendering, read by the light engine. Using the light readers.",
-            file=sys.stderr,
-        )
     if kind == "pdf":
         check_page_count(_pdf_page_count(path), "The PDF")
         document = extract_pdf(path, doc_id=doc_id)
-        if engine == "docling":
-            try:
-                from api_util.digital_docling import refine_with_docling  # noqa: PLC0415
-            except ImportError as exc:  # pragma: no cover - the module itself has no hard deps
-                raise missing_dependency(
-                    "docling", "docling", "requirements_digital_docling.txt"
-                ) from exc
-            document = refine_with_docling(path, document)
         # No refusal (atrium-project#84 §1): a page whose text layer is a prior OCR run needs
         # the ATR like any page whose text cannot be used (`assess_page`, `needs_atr`). Until
         # #84 a PDF mostly of such pages was refused whole (422 `ocr_text_layer`).
@@ -1536,7 +1514,6 @@ def prepare(
     input_path: str,
     baseline: Optional[str] = None,
     doc_id: Optional[str] = None,
-    engine: str = "light",
 ) -> Tuple[DigitalDocument, Dict[str, Any]]:
     """Layers A–C for one file: the normalised document and its development dict.
 
@@ -1545,7 +1522,7 @@ def prepare(
     `doc_id` names the document."""
     verify_seed_digest(input_path, baseline)
     doc_id = seed_doc_id(open_record(baseline)) or doc_id
-    document = normalize(extract(input_path, doc_id=doc_id, engine=engine))
+    document = normalize(extract(input_path, doc_id=doc_id))
     if not document.sha512:
         document.sha512 = sha512_file(input_path)
     document.use("jsonschema")  # the docproc gate runs on every output
@@ -1556,14 +1533,13 @@ def build_development(
     input_path: str,
     baseline: Optional[str] = None,
     doc_id: Optional[str] = None,
-    engine: str = "light",
 ) -> Dict[str, Any]:
     """The development dict, written nowhere — for in-memory consumers.
 
     `api_util/doc_to_visual_md.py` renders PDF/DOCX to Markdown through this, so the LLM's
     diet and the docproc come from one reading (G8). A seed (`baseline`) is checked as for a
     conversion."""
-    _, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
+    _, dev = prepare(input_path, baseline=baseline, doc_id=doc_id)
     return dev
 
 
@@ -1605,14 +1581,13 @@ def _paradata_logger(paradata_dir: str, config: Dict[str, Any]) -> Optional[Any]
 
 def run_config(
     input_name: str,
-    engine: str,
     markdown: bool = False,
     describe: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """The run's configuration as its paradata records it, for the command line and the service
     alike (atrium-project#72); the service adds the `endpoint` it was called on. Settings only
     (atrium-project#84 decision 1): the original is the paradata's `original` input, by SHA-512."""
-    config: Dict[str, Any] = {"engine": engine}
+    config: Dict[str, Any] = {"engine": ENGINE}
     if markdown:
         config["markdown"] = True
     if describe is not None:
@@ -1798,7 +1773,6 @@ def convert(
     baseline: Optional[str] = None,
     doc_id: Optional[str] = None,
     out_dir: str = ".",
-    engine: str = "light",
     paradata_dir: Optional[str] = None,
     rendered_out: Optional[str] = None,
     markdown_out: Optional[str] = None,
@@ -1828,7 +1802,6 @@ def convert(
     if paradata_dir:
         config = run_config(
             input_path,
-            engine,
             markdown=markdown_out is not None,
             describe={"include_text": include_text} if describe_out is not None else None,
         )
@@ -1843,7 +1816,7 @@ def convert(
         seed = open_record(baseline)
         if seed is None:
             baseline = None  # an empty file counts as none, as an empty part does
-        document, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
+        document, dev = prepare(input_path, baseline=baseline, doc_id=doc_id)
         docproc = docproc_writer.build_docproc(document)
         data = docproc_bytes(docproc)
         written = out_path or os.path.join(out_dir, f"{document.doc_id}.docproc.json")
@@ -2012,13 +1985,6 @@ def build_parser() -> argparse.ArgumentParser:
         "and the docproc written, by distribution name and SHA-512)",
     )
     parser.add_argument(
-        "--engine",
-        choices=ENGINES,
-        default="light",
-        help="light (default): pdfplumber / python-docx. docling: Docling layout + table "
-        "models for PDF structure — pip install -r requirements_digital_docling.txt",
-    )
-    parser.add_argument(
         "--rendered-out",
         default=None,
         metavar="PATH",
@@ -2045,7 +2011,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="PATH",
         help="also write the per-page assessment of POST /describe (default <doc_id>.describe.json "
-        "beside the docproc), from what the converter read; it calls no other tool",
+        "beside the docproc), from what the converter read; it calls no other tool. Deprecated in "
+        "2.1.0-beta, removed at the next major version",
     )
     views.add_argument(
         "--no-text",
@@ -2066,7 +2033,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             baseline=args.document_json,
             doc_id=args.doc_id,
             out_dir=args.out_dir,
-            engine=args.engine,
             paradata_dir=args.paradata_dir,
             rendered_out=args.rendered_out,
             markdown_out=args.markdown,

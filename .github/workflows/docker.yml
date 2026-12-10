@@ -57,15 +57,16 @@ jobs:
       requirements: "requirements.txt requirements_digital.txt requirements-test.txt"
       hf-model-cache: false
       # "base" is deliberately NOT listed: it has no ENTRYPOINT and is not meant to be run
-      # standalone. `digital-docling` is a local, opt-in build (a torch image of several GB).
+      # standalone.
       #   digital — the converter CLI (api_util/digital_to_json.py): published, never pinned;
       #             the hub's e2e-digital-smoke.yml runs it.
       #   api     — THE production image (atrium-project#72): POST /reformat (POST /describe is
-      #             parked during the pilot; the pipeline routes by its own step).
+      #             parked during the pilot and deprecated; the pipeline routes by its own step).
       build-targets: '["digital", "api"]'
-      # The test job fails when more than 23 tests skip: the pull-request run's count on 2026-12-01
-      # (the reasons are in its summary). Lower it when a skip goes; never raise it to pass a run.
-      max-skips: 23
+      # The test job fails when more than 18 tests skip: the count after the research split
+      # (2026-12-06; the reasons are in the run's summary). Lower it when a skip goes; never raise it
+      # to pass a run.
+      max-skips: 18
       # issue #55: the api image is container-smoked: docker run -> wait for HEALTHCHECK
       # healthy -> GET /health and /ready -> docker stop with a clean-exit assertion.
       probe-targets: '["api"]'

@@ -21,4 +21,4 @@ Every setting is an environment variable. [`.env.example`](../.env.example) is t
 
 The full table of limits, with what happens over each one, is in
 [the runbook's limits](../service/README.md#limits). `GET /info` reports the value in force.
-[Parked features](reference/parked.md) describes `/describe`.
+[Parked features](reference/parked.md) describes `/describe`, deprecated in 2.1.0-beta.

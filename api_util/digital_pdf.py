@@ -1836,7 +1836,7 @@ def _mark_furniture_only(path: str, pages: List[Tuple[DigitalPage, List[_Unit]]]
     reason that says so (`digital_to_json._reason_furniture_only`). Its furniture lines stay.
 
     Coverage is measured only for such pages (`api_util/pdf_coverage.py`, the measurement
-    `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
+    the `research` branch's `tools/samples_report.py` reports for every page). A page it cannot be measured for (no
     pypdfium2, a PDF or a page pypdfium2 cannot read) is `none` too, the failure in
     `image_coverage_error` for its reason (D13): it used to keep `digital`, and a scan under its
     page number never reached the ATR.

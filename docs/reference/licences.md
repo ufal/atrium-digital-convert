@@ -15,11 +15,7 @@ output follow the source document. They are stated by whoever holds them, for th
 | text_formats (the shared reader)            | MIT                 | an ODT, ODS, XLSX or RTF, and the text inputs (TXT, CSV, TSV, JSON) |
 | jsonschema                                  | MIT                 | every run: each docproc is validated before it is written           |
 | LibreOffice                                 | MPL 2.0             | a DOC or XLS converted, an office document rendered for its pages   |
-| Docling, docling-parse                      | MIT                 | `--engine docling`                                                  |
-| docling-layout-heron (layout model weights) | Apache-2.0          | `--engine docling`                                                  |
-| TableFormer (table model weights)           | CDLA-Permissive-2.0 | `--engine docling`                                                  |
 | flexiconv                                   | MIT                 | the flexiconv conversion to TEITOK                                  |
-| the decision models                         | Apache-2.0          | the decision-model experiments only, parked during the pilot        |
 
 A run lists only the components it used, with their versions. LibreOffice converts and renders; the text stays the
 native readers'. CDLA-Permissive-2.0 places no terms on the results of a computation.

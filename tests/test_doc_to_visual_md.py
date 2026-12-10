@@ -32,9 +32,8 @@ def _stub_json_route(monkeypatch):
 
     called = {}
 
-    def fake_build_development(path, engine="light", **_kwargs):
+    def fake_build_development(path, **_kwargs):
         called["path"] = str(path)
-        called["engine"] = engine
         return {"doc_id": "a"}
 
     def fake_render(record, title, min_quality=0.0, **_kwargs):
@@ -56,40 +55,10 @@ def test_convert_routes_pdf_and_docx_through_the_json_route(monkeypatch, tmp_pat
     the garbled-text-layer check) while the hub E2E ran digital_to_json -> json_to_md.
     """
     called = _stub_json_route(monkeypatch)
-    out = doc_to_visual_md.convert_to_visual_md(tmp_path / name, min_quality=0.3, engine="docling")
+    out = doc_to_visual_md.convert_to_visual_md(tmp_path / name, min_quality=0.3)
     assert out == "# a via json route\n"
     assert called["path"].endswith(name)
-    assert called["engine"] == "docling"
     assert called["min_quality"] == 0.3
-
-
-def test_legacy_flag_still_reaches_the_direct_docx_converter(monkeypatch, tmp_path):
-    called = {}
-
-    def fake_docx(path):
-        called["docx"] = str(path)
-        return "# docx md\n"
-
-    monkeypatch.setattr(doc_to_visual_md.docx_to_md, "convert", fake_docx)
-    out = doc_to_visual_md.convert_to_visual_md(tmp_path / "a.docx", legacy=True)
-    assert out == "# docx md\n"
-    assert called["docx"].endswith("a.docx")
-
-
-def test_ocr_on_a_pdf_keeps_the_tesseract_path(monkeypatch, tmp_path):
-    """`--ocr` is the only OCR in this repo until the needs_ocr hand-off takes over; the
-    JSON route never OCRs (that would put OCR text under the digital-born originator)."""
-    called = {}
-
-    def fake_pdf(path, ocr=False):
-        called["pdf"] = str(path)
-        called["ocr"] = ocr
-        return "# pdf md\n"
-
-    monkeypatch.setattr(doc_to_visual_md.pdf_to_md, "convert", fake_pdf)
-    out = doc_to_visual_md.convert_to_visual_md(tmp_path / "a.pdf", ocr=True)
-    assert out == "# pdf md\n"
-    assert called == {"pdf": str(tmp_path / "a.pdf"), "ocr": True}
 
 
 @needs_libreoffice
@@ -141,13 +110,6 @@ def test_convert_routes_document_json(monkeypatch, tmp_path):
     assert called["detail"] == "minimal"
 
 
-@pytest.mark.parametrize("kwargs", [{"legacy": True}, {"ocr": True}])
-def test_a_lighter_profile_is_refused_on_the_deprecated_converters(tmp_path, kwargs):
-    """They render full only; answering `minimal` with full Markdown would be a silent lie."""
-    with pytest.raises(ValueError, match="JSON route"):
-        doc_to_visual_md.convert_to_visual_md(tmp_path / "a.pdf", detail="minimal", **kwargs)
-
-
 def test_unknown_detail_is_refused_before_any_conversion(tmp_path):
     with pytest.raises(ValueError, match="compact"):
         doc_to_visual_md.convert_to_visual_md(tmp_path / "a.pdf", detail="compact")
@@ -178,10 +140,3 @@ def test_a_born_digital_file_under_another_name_takes_the_json_route(tmp_path):
     assert doc_to_visual_md.is_supported(image) is False
     with pytest.raises(ValueError, match="nsupported input"):
         doc_to_visual_md.convert_to_visual_md(image)
-
-
-def test_the_deprecated_converters_keep_their_extension_rule(tmp_path):
-    p = tmp_path / "sheet.xlsx"
-    p.write_bytes(b"PK\x03\x04")
-    with pytest.raises(ValueError, match="deprecated converters"):
-        doc_to_visual_md.convert_to_visual_md(p, legacy=True)

@@ -1477,7 +1477,7 @@
           "engine": {
             "type": "string",
             "title": "Engine",
-            "description": "The structural engine: `light` (the only one in the service image)."
+            "description": "The structural engine: `light`, the only one."
           },
           "pages": {
             "type": "integer",

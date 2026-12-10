@@ -1,9 +1,8 @@
 """
 api_util/digital_ir.py — the internal representation shared by the digital-born adapters.
 
-`digital_to_json.py` (Layers B–D and the CLI), `digital_pdf.py` (light PDF engine),
-`digital_docx.py` (DOCX) and `digital_docling.py` (heavy PDF engine) all build or read these
-dataclasses. They live in their own module rather than in `digital_to_json.py` because that
+`digital_to_json.py` (Layers B–D and the CLI), `digital_pdf.py` (light PDF engine) and
+`digital_docx.py` (DOCX) all build or read these dataclasses. They live in their own module rather than in `digital_to_json.py` because that
 file is also run as a script: an adapter importing `api_util.digital_to_json` while it runs
 as `__main__` would load a SECOND copy of it — two sets of dataclasses, and the module-level
 registry check printing twice. `digital_to_json` re-exports every name here, so
@@ -113,8 +112,9 @@ class DigitalInputError(ValueError):
 REPLACEMENT_CHAR = "\ufffd"
 
 #: Parsers' placeholders for a glyph without a Unicode mapping: pdfminer (under pdfplumber, the
-#: light engine) writes `(cid:236)`; docling-parse writes `GLYPH<…>` (not seen here yet: the
-#: Docling run of #5 failed, so its form is taken from Docling's issue tracker).
+#: light engine) writes `(cid:236)`; docling-parse, under the Docling engine of the `research`
+#: branch, writes `GLYPH<…>` (its form taken from Docling's issue tracker: the Docling run of #5
+#: failed).
 _UNMAPPED_GLYPH = re.compile(r"\(cid:\d+\)|GLYPH<[^<>]{0,80}>")
 
 
@@ -766,7 +766,7 @@ class DigitalDocument:
     sha512: str = ""
     filename: str = ""
     reading_order: str = "layout"
-    #: Which engine produced the structure: `light` (pdfplumber / python-docx) or `docling`.
+    #: Which engine produced the structure: `light` (pdfplumber / python-docx), the only one.
     engine: str = "light"
     #: `para_config.txt` component names this run actually used — the licence union's input.
     components: List[str] = field(default_factory=list)

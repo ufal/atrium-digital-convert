@@ -173,9 +173,7 @@ class ReaderInfo(BaseModel):
     origin: str = Field(
         description="`source.origin`: `digital-born-pdf`, `digital-born-docx`, `digital-born-odt`, ..."
     )
-    engine: str = Field(
-        description="The structural engine: `light` (the only one in the service image)."
-    )
+    engine: str = Field(description="The structural engine: `light`, the only one.")
     pages: int = Field(description="Pages read.")
     conversion: Optional[Dict[str, Any]] = Field(
         description="DOC/XLS only: how LibreOffice converted the original (`tool`, `from`, `to`, `seconds`); else null."
@@ -550,7 +548,7 @@ def _convert(
         program=PROGRAM,
         config={
             "endpoint": endpoint,
-            **d2j.run_config(upload.name, "light", markdown=markdown, describe=describe),
+            **d2j.run_config(upload.name, markdown=markdown, describe=describe),
         },
         paradata_dir=None,
         config_dir=_PARA_CONFIG_DIR,

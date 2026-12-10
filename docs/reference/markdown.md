@@ -15,8 +15,7 @@ python3 api_util/doc_to_visual_md.py report.odt --output report.md         # con
 ```
 
 `doc_to_visual_md.py` takes every born-digital kind the converter reads, recognised by its content as
-`/reformat` does. Its deprecated `--legacy` and `--ocr` converters take PDF and DOCX only; they are kept for A/B
-checks and are not part of the pipeline, which needs no OCR (see the end of this page).
+`/reformat` does. It transcribes nothing: a page without a usable text layer is marked `NEEDS_OCR` for the ATR.
 
 * **The format.** The Markdown is page-sectioned (`## Page N`). The visual-layout cues ride in HTML
   comments (`DOC_META`, `BBOX`, `PAGE_BREAK`, `NEEDS_OCR`, `HEADER_*`/`FOOTER_*`, `FIGURE_TEXT_*`, headings,
@@ -77,8 +76,6 @@ What each profile costs, from `python3 scripts/detail_budget.py` (characters; â‰
 * **Unemitted cues.** Cues in the catalogue that no profile emits (`INDENT`, `LAYOUT_COLUMN`,
   `FONT`, `STYLE`, `WATERMARK`, strike, underline, alignment) are listed, each with its reason, in
   [`layout_md.RESERVED`](../../api_util/layout_md.py).
-* **The deprecated direct converters.** `api_util/pdf_to_md.py` and `docx_to_md.py` are reached
-  only through `doc_to_visual_md.py --legacy` / `--ocr`, for A/B checks, and render `full` only.
 
 **TEITOK input.** `xml_to_md.py` reads a TEITOK (`*.teitok.xml`) or raw ALTO document.
 * The TEITOK files come from atrium-nlp-enrich (format 2, `teitok-2`) or from flexiconv.

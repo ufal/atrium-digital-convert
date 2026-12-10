@@ -1,7 +1,7 @@
 """Tests for api_util/digital_to_json.py — the `digital-convert` originator (hub issue #18 §1a).
 
 WHAT IS TESTED WITHOUT THE HEAVY STACK, AND WHY THAT IS THE RIGHT SPLIT.
-`requirements_digital.txt` (docling, pdfplumber, python-docx) is deliberately outside the
+`requirements_digital.txt` (pdfplumber, python-docx) is deliberately outside the
 base install, so the fast lane cannot exercise Layer A. That is fine, because Layer A is the
 only layer that does not carry contract risk: it reads a file format. Everything the
 accretion contract can be violated by lives in B, C and D, and all of it is pure Python:
@@ -727,10 +727,11 @@ def test_cli_exit_codes_name_the_problem(tmp_path, capsys):
     assert d2j.main([str(broken)]) == 4
 
 
-def test_cli_exposes_the_engine_and_rendering_flags():
+def test_cli_exposes_the_rendering_flags_and_no_engine_switch():
     help_text = d2j.build_parser().format_help()
-    for flag in ("--engine", "--rendered-out", "--paradata-dir", "--docproc-out"):
+    for flag in ("--rendered-out", "--paradata-dir", "--docproc-out"):
         assert flag in help_text
+    assert "--engine" not in help_text  # the light readers are the only engine (2.1.0-beta)
     assert "--docx-page-breaks" not in help_text, (
         "an office document's pages are its rendering's (#9)"
     )
@@ -757,18 +758,6 @@ def test_the_components_used_are_listed_with_their_own_terms(tmp_path):
     ]
     assert all(c.get("license") for c in data["components"])
     assert not {"license", "license_url", "license_detail"} & set(data)
-
-
-def test_heavy_engine_licence_is_recorded_truthfully(tmp_path):
-    """TableFormer's weights are CDLA-Permissive-2.0, recorded as that — never rounded to
-    Apache-2.0, and never merged into a licence of the output."""
-    data = _components_logged(
-        tmp_path,
-        ["pdfplumber", "docling", "docling-parse", "docling-layout-heron", "docling-tableformer"],
-    )
-    licences = {c["name"]: c["license"] for c in data["components"]}
-    assert licences["docling-tableformer"] == "CDLA-Permissive-2.0"
-    assert "license" not in data
 
 
 def test_pdf_words_are_separated_and_columns_read_in_order(digital_fixtures):

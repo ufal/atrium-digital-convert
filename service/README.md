@@ -7,8 +7,9 @@ ocr-postprocess builds the ATRIUM record from it. The version it reports is read
 * **`POST /reformat`** — the production endpoint the AMČR route calls. File (and optionally the
   AMČR seed) in, docproc out; Markdown on request; run `paradata`. **Calls no other service** —
   in the AMČR deployment the pipeline's orchestrator (Temporal) chains the steps.
-* **`POST /describe`** — parked during the AMČR pilot: a per-page assessment of what the converter read; calls
-  no other service either ([parked features](../docs/reference/parked.md)).
+* **`POST /describe`** — parked during the AMČR pilot, deprecated in 2.1.0-beta and removed at the next major
+  version: a per-page assessment of what the converter read; calls no other service either
+  ([parked features](../docs/reference/parked.md)).
 
 Inputs, by content (the extension only names the file), in two workflows: **visual**, PDF and the office
 documents DOCX, DOC, ODT and RTF (native text on the pages of a headless LibreOffice rendering); **textual**, ODS,
@@ -56,7 +57,6 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 | What                                                               | From where                                       | Revision                           | Into          | Without egress                                                                |
 |--------------------------------------------------------------------|--------------------------------------------------|------------------------------------|---------------|-------------------------------------------------------------------------------|
 | LibreOffice and its fonts (office documents, XLSX, XLS)            | in the image                                     | the image's package                | —             | nothing needed; a deployment without it answers 501 for DOCX/DOC/ODT/RTF/XLS  |
-| Docling (optional engine)                                          | a local build only, not the API image            | `requirements_digital_docling.txt` | its own cache | not part of the API image                                                     |
 
 ## Endpoints
 
@@ -66,7 +66,7 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 | GET    | `/health`   | liveness; `?deep=true` checks the readers and the record schema                                            |
 | GET    | `/ready`    | readiness: 503 before start-up checks pass and while draining                                              |
 | POST   | `/reformat` | born-digital file → docproc (+ Markdown on request)                                                        |
-| POST   | `/describe` | parked: born-digital file → docproc + per-page assessment ([parked features](../docs/reference/parked.md)) |
+| POST   | `/describe` | deprecated: born-digital file → docproc + per-page assessment ([parked](../docs/reference/parked.md))      |
 
 ### `POST /reformat` (multipart form)
 
@@ -141,11 +141,12 @@ drawings, its drawing sheet or its own drawn frame, or belongs to the embedded d
 figure's child block `<id>.t0`, none of it chosen by what it says ([formats](../docs/reference/formats.md)). With
 the pages routed `atr`, the pages holding a figure block are the pages page-classification reads (decision 4).
 
-### `POST /describe` (parked)
+### `POST /describe` (parked, deprecated)
 
-Parked during the AMČR pilot: not part of the pipeline. The service still answers it: the conversion of `/reformat`,
-then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta). Its fields and
-routes are in [parked features](../docs/reference/parked.md).
+Parked during the AMČR pilot: not part of the pipeline. Deprecated in 2.1.0-beta and removed at the next major
+version; the per-page assessment continues on the `research` branch. The service still answers it: the conversion
+of `/reformat`, then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta).
+Its fields and routes are in [parked features](../docs/reference/parked.md).
 
 ## Errors
 

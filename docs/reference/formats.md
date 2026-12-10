@@ -21,7 +21,7 @@ Each type takes one of two workflows:
 
 | Input | Workflow | Recognised by                        | Text from                                                                   | `sourceFormat` | Pages                                                | Geometry                             |
 |-------|----------|--------------------------------------|-----------------------------------------------------------------------------|----------------|------------------------------------------------------|--------------------------------------|
-| PDF   | visual   | `%PDF-`                              | `digital_pdf.py` (pdfplumber, pypdfium2), or Docling (`--engine docling`)   | `pdf-digital`  | PDF pages, named by `/PageLabels` (`i`, `ii`, `A-1`) | exact boxes, points, top-left origin |
+| PDF   | visual   | `%PDF-`                              | `digital_pdf.py` (pdfplumber, pypdfium2)                                    | `pdf-digital`  | PDF pages, named by `/PageLabels` (`i`, `ii`, `A-1`) | exact boxes, points, top-left origin |
 | DOCX  | visual   | ZIP with `word/document.xml`         | `digital_docx.py` (python-docx, lxml)                                       | `docx`         | the rendering's pages                                | boxes measured on the rendering      |
 | DOC   | visual   | OLE2 with a `WordDocument` stream    | headless LibreOffice → DOCX → `digital_docx.py`                             | `doc`          | the rendering's pages (of the DOCX)                  | boxes measured on the rendering      |
 | ODT   | visual   | ZIP, ODF `mimetype`                  | `text_formats.py`, the shared reader (vendored from atrium-ocr-postprocess) | `odt`          | the rendering's pages                                | boxes measured on the rendering      |
@@ -217,21 +217,11 @@ Each type takes one of two workflows:
 | Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
 | A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | page `needsAtr`, `needsAtrReason`; routing `atr`                         |
 
-* **Engines.**
-  * `--engine light` (default) uses `requirements_digital.txt`: permissive licences, no models, no
-    network.
-  * `--engine docling` is opt-in and PDF only (`requirements_digital_docling.txt`). Docling's layout
-    and table models decide reading order, headings, furniture, footnotes and tables on complex
-    pages, and the light engine's lines keep their exact geometry.
-  * Docling needs torch and its model weights: `docling-tools models download layout tableformer -o DIR` and
-    `DOCLING_ARTIFACTS_PATH=DIR`. The Docker target `digital-docling` does this at build time; it is
-    built locally, never published. It runs on a CPU (install torch's CPU wheels first, as
-    `requirements_digital_docling.txt` says) and a GPU is optional. OCR stays off in both engines.
+* **The engine.** The light engine uses `requirements_digital.txt`: permissive licences, no models, no network, no
+  OCR. (The opt-in Docling engine is on the `research` branch since 2.1.0-beta.)
 * **Coordinates.** A PDF's boxes are on the displayed page: the origin is the top-left corner of the CropBox, after
   /Rotate, in 1/72 inch × UserUnit, and `userUnit` is written when it is not 1. They are checked against pdfium's
-  rendering of rotated, cropped and offset pages. The Docling engine lays its structure over the same lines; text
-  it reads that no line holds keeps Docling's own box, which is not checked on a page whose CropBox or MediaBox
-  is offset.
+  rendering of rotated, cropped and offset pages.
 * **Output gate.** A docproc is never written if it fails any of these:
   * the proposal schema (`schemas/docproc/document.atrium-proposal.schema.json`);
   * the seed digest check.

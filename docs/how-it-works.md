@@ -75,5 +75,6 @@ digital-convert writes the layout as docproc and no record; ocr-postprocess buil
   like any office document, and an XLS, like an XLSX, to ODS. LibreOffice is among the components a run lists, with
   its version, as a fact; see [Paradata and provenance](reference/paradata.md#paradata-and-provenance).
 
-The per-page assessment of `/describe`, which goes further than `needsAtr`, is parked during the AMČR pilot:
+The per-page assessment of `/describe`, which goes further than `needsAtr`, is parked during the AMČR pilot and
+deprecated in 2.1.0-beta:
 [parked features](reference/parked.md).

@@ -5,7 +5,6 @@
 #   digital          the converter CLI, image -digital:
 #                      docker compose --profile digital run --rm digital-convert-digital \
 #                        /data/report.pdf --docproc-out /data/report.docproc.json
-#   digital-docling  the opt-in heavy engine, built locally, never published
 #
 # Images run as `${ATRIUM_UID:-10001}:0` (atrium-project#69, roadmap B6): on Linux set
 # ATRIUM_UID to your own uid in .env so the container can write ./data.
@@ -47,25 +46,6 @@ services:
         ATRIUM_RUNNER_REF: ${ATRIUM_RUNNER_REF:-dev}
     environment:
       ATRIUM_RUNNER_IMAGE: ghcr.io/ufal/atrium-digital-convert-digital:${ATRIUM_VERSION:-dev}
-      ATRIUM_RUNNER_REPO: https://github.com/ufal/atrium-digital-convert
-      ATRIUM_RUNNER_REF: ${ATRIUM_RUNNER_REF:-dev}
-    volumes:
-      - ./data:/data
-
-  digital-convert-digital-docling:
-    profiles: [digital-docling]
-    image: atrium-digital-convert-digital-docling:local
-    pull_policy: build
-    user: "${ATRIUM_UID:-10001}:0"
-    build:
-      context: .
-      target: digital-docling
-      args:
-        ATRIUM_RUNNER_IMAGE: atrium-digital-convert-digital-docling:local
-        ATRIUM_RUNNER_REPO: https://github.com/ufal/atrium-digital-convert
-        ATRIUM_RUNNER_REF: ${ATRIUM_RUNNER_REF:-dev}
-    environment:
-      ATRIUM_RUNNER_IMAGE: atrium-digital-convert-digital-docling:local
       ATRIUM_RUNNER_REPO: https://github.com/ufal/atrium-digital-convert
       ATRIUM_RUNNER_REF: ${ATRIUM_RUNNER_REF:-dev}
     volumes:
