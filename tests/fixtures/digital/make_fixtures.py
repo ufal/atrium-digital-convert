@@ -426,19 +426,29 @@ def _text_at(
 
 
 def _build_pdf_ex(
-    pages: List[bytes], page_labels: bytes = b"", fonts: Dict[str, bytes] | None = None
+    pages: List[bytes],
+    page_labels: bytes = b"",
+    fonts: Dict[str, bytes] | None = None,
+    forms: Dict[str, Tuple[str, bytes]] | None = None,
+    media_box: str = "",
+    rotate: int = 0,
 ) -> bytes:
     """Like `_build_pdf`, with two fonts (/F1 Helvetica, /F2 Helvetica-Bold), one image
     (/Im1) available on every page, and an optional /PageLabels number tree.
 
-    `fonts` adds more, by resource name, after Im1 (#5's second font subset). Without it the
-    bytes are exactly what they were before the parameter existed.
+    `fonts` adds more, by resource name, after Im1 (#5's second font subset). `forms` adds Form
+    XObjects, by resource name, after them: `(bbox, content)`, the fonts and /Im1 in their
+    resources (#5, 12-09: an embedded drawing). `media_box` and `rotate` replace every page's
+    MediaBox and set its /Rotate. Without them the bytes are exactly what they were before the
+    parameters existed.
 
-    Object layout: 1 catalog, 2 page tree, (page, contents) per page, then F1, F2, Im1, fonts.
+    Object layout: 1 catalog, 2 page tree, (page, contents) per page, then F1, F2, Im1, fonts,
+    forms.
     """
     n_pages = len(pages)
     f1, f2, im = 3 + 2 * n_pages, 4 + 2 * n_pages, 5 + 2 * n_pages
     extra = {name: im + 1 + i for i, name in enumerate(fonts or {})}
+    form_numbers = {name: im + 1 + len(extra) + i for i, name in enumerate(forms or {})}
     kids = b" ".join(f"{3 + 2 * i} 0 R".encode("ascii") for i in range(n_pages))
     catalog = b"<< /Type /Catalog /Pages 2 0 R" + (
         b" /PageLabels " + page_labels if page_labels else b""
@@ -453,13 +463,24 @@ def _build_pdf_ex(
     for name, number in extra.items():
         objects[number] = (fonts or {})[name]
     more = "".join(f" /{name} {number} 0 R" for name, number in extra.items())
+    for name, number in form_numbers.items():
+        bbox, content = (forms or {})[name]
+        objects[number] = _stream_obj(
+            content,
+            f"/Type /XObject /Subtype /Form /BBox [{bbox}] /Resources << /Font << /F1 {f1} 0 R "
+            f"/F2 {f2} 0 R{more} >> /XObject << /Im1 {im} 0 R >> >>".encode("ascii"),
+        )
+    xobjects = "".join(f" /{name} {number} 0 R" for name, number in form_numbers.items())
     resources = (
-        f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R{more} >> /XObject << /Im1 {im} 0 R >> >>"
+        f"/Resources << /Font << /F1 {f1} 0 R /F2 {f2} 0 R{more} >> "
+        f"/XObject << /Im1 {im} 0 R{xobjects} >> >>"
     )
+    box = media_box or f"0 0 {PAGE_W} {PAGE_H}"
+    turn = f" /Rotate {rotate}" if rotate else ""
     for i, stream in enumerate(pages):
         page_num = 3 + 2 * i
         objects[page_num] = (
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_W} {PAGE_H}] {resources} "
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [{box}]{turn} {resources} "
             f"/Contents {page_num + 1} 0 R >>".encode("ascii")
         )
         objects[page_num + 1] = _stream_obj(stream)
@@ -1873,6 +1894,404 @@ def logo_title_pdf() -> bytes:
     )
 
 
+def _thin_frame(x: float, y: float, w: float, h: float, width: float = 0.5) -> bytes:
+    """A border drawn as four filled rectangles `width` thick (as Word and Acrobat draw photo
+    borders and table grids): ruled lines, not strokes (#5, 12-09)."""
+    return (
+        f"{x - width} {y - width} {width} {h + 2 * width} re f "
+        f"{x + w} {y - width} {width} {h + 2 * width} re f "
+        f"{x} {y + h} {w} {width} re f "
+        f"{x} {y - width} {w} {width} re f"
+    ).encode("ascii")
+
+
+def chart_frame_pdf() -> bytes:
+    """A chart in its drawn frame (CTX200802472 pp. 242-243 in Dana's notes, #5 12-09). The plot is
+    an image; its values lie on it, its axis label, tick and title between the image and the
+    unfilled frame drawn around it alone. The frame is the chart's: all five are its text. The
+    caption below the frame and the paragraph above are the page's."""
+    parts = [
+        _text_at(72, 700, [b"Vysledky analyzy obilek."]),
+        b"0.4 w 90 350 360 300 re S",
+        _image_at(130, 420, 280, 180),
+        _text_at(200, 500, [b"47"], size=8),
+        _text_at(330, 520, [b"55"], size=8),
+        _text_at(140, 400, [b"jecmen obecny"], size=8),
+        _text_at(108, 590, [b"60"], size=8),
+        _text_at(150, 620, [b"Zastoupeni obilnin"], size=10),
+        _text_at(90, 330, [b"Graf 3"], font="F2", size=11),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def plate_frame_pdf() -> bytes:
+    """A plate (CTX201600915 p. 90, #5 12-09): one frame around two pictures and the label block of
+    the finds. A frame holding more than one picture is no picture's: the labels are the page's."""
+    parts = [
+        b"0.4 w 60 200 492 520 re S",
+        _image_at(80, 480, 200, 150),
+        _image_at(330, 260, 200, 150),
+        _text_at(80, 690, [b"negativ 28", b"depozit 139"], size=10),
+        _text_at(290, 480, [b"1"], size=8),
+        _text_at(540, 270, [b"2"], size=8),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def _circle(cx: float, cy: float, r: float) -> bytes:
+    k = 0.5523 * r
+    return (
+        f"{cx + r} {cy} m {cx + r} {cy + k} {cx + k} {cy + r} {cx} {cy + r} c "
+        f"{cx - k} {cy + r} {cx - r} {cy + k} {cx - r} {cy} c "
+        f"{cx - r} {cy - k} {cx - k} {cy - r} {cx} {cy - r} c "
+        f"{cx + k} {cy - r} {cx + r} {cy - k} {cx + r} {cy} c S"
+    ).encode("ascii")
+
+
+def plan_sheet_pdf() -> bytes:
+    """A plan sheet (CTX200802472 p. 282, #5 12-09): 60 features drawn as circles inside a frame over
+    two thirds of the page, their labels beside them, and the title block at the bottom of the frame.
+    A drawing sheet: every label and the title block are the plan's text. The figure number above
+    the frame is the page's."""
+    features = [_circle(90 + 75 * (i % 6), 200 + 45 * (i // 6), 6) for i in range(60)]
+    labels = [
+        _text_at(100 + 75 * (i % 6), 196 + 45 * (i // 6), [f"K{i + 1}".encode("ascii")], size=6)
+        for i in range(0, 60, 7)
+    ]
+    parts = [
+        b"0.4 w 40 100 532 600 re S",
+        b"0.3 w",
+        *features,
+        *labels,
+        _text_at(300, 130, [b"Hostivice - Sadova 2004"], font="F2", size=12),
+        _text_at(300, 114, [b"celkovy plan - nahled 1:500"], size=9),
+        _text_at(480, 720, [b"Obr. A1"], font="F2", size=11),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def photo_pair_pdf() -> bytes:
+    """A photo table (CTX201303221 p. 189, #5 12-09): two photos that touch, each in a border drawn
+    as 0.5 pt filled rectangles, their captions beside them and in the corner between them. The
+    photos are one picture; its box covers both captions, but they lie on neither photo: they are
+    the page's. The label in the second photo is the picture's."""
+    parts = [
+        _image_at(72, 520, 300, 220),
+        _thin_frame(72, 520, 300, 220),
+        _image_at(330, 300, 220, 225),
+        _thin_frame(330, 300, 220, 225),
+        _text_at(
+            390, 640, [b"1: Praha 5 - Lipence 2009-2010.", b"Objekt 35. Celkovy pohled."], size=10
+        ),
+        _text_at(
+            120, 420, [b"2: Praha 5 - Lipence 2009-2010.", b"Objekt 36. Celkovy pohled."], size=10
+        ),
+        _text_at(480, 450, [b"36"], font="F2", size=12),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def grid_table_pdf() -> bytes:
+    """A table of finds whose grid is drawn with grey 0.5 pt filled rectangles (CTX201400303
+    p. 177, #5 12-09). Lines drawn as rectangles are rules: no picture, and every cell is the
+    page's text."""
+    rows = [
+        (b"cislo", b"sonda", b"sektor", b"SJ"),
+        (b"338", b"2 (S profil)", b"10", b"130"),
+        (b"342", b"2", b"SV", b"178"),
+        (b"344", b"2 (S profil)", b"8,9", b"126"),
+        (b"345", b"2 (S profil)", b"8,9", b"126"),
+    ]
+    xs, top, row_h = (72, 172, 302, 402, 502), 640, 22
+    grid = [b"0.6 g"]
+    for i in range(len(rows) + 1):
+        grid.append(f"{xs[0]} {top - i * row_h} {xs[-1] - xs[0]} 0.5 re f".encode("ascii"))
+    for x in xs:
+        grid.append(f"{x} {top - len(rows) * row_h} 0.5 {len(rows) * row_h} re f".encode("ascii"))
+    grid.append(b"0 g")
+    cells = [
+        _text_at(xs[j] + 4, top - (i + 1) * row_h + 7, [text], size=9)
+        for i, row in enumerate(rows)
+        for j, text in enumerate(row)
+    ]
+    return _build_pdf_ex([b"\n".join(grid + cells)])
+
+
+def title_strips_pdf() -> bytes:
+    """A title page (CTX201400303 p. 1, #5 12-09): a map, and under it the report's metadata, each
+    row of it drawn over an image strip of its own. A strip its text covers a quarter or more of is
+    the text's background: the metadata is the page's text, the map alone the picture, and the town
+    name on the map its text."""
+    rows = [
+        b"Oznaceni vyzkumu (RMaG): ZAV 2012-03",
+        b"Katastralni uzemi: Jicin [659541]",
+        b"Okres: Jicin  Kraj: Kralovehradecky",
+        b"Autor vyzkumu: Mgr. Radek Novak",
+    ]
+    parts = [_text_at(80, 740, [b"NALEZOVA ZPRAVA - svazek c. 1"], font="F2", size=18)]
+    parts.append(_image_at(80, 420, 450, 300))
+    parts.append(_text_at(300, 560, [b"JICIN"], font="F2", size=14))
+    for i, row in enumerate(rows):
+        y = 404 - 14 * i
+        parts.append(_image_at(80, y, 300, 12))
+        parts.append(_text_at(82, y + 2.5, [row], size=9))
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def clipped_map_pdf() -> bytes:
+    """A map cropped by its clipping path (CTX201800066 pp. 13 and 15, #5 12-09): placed over 400 x
+    300 pt, shown over 300 x 200 pt. The caption lies on the cut-off part: the page's text. The
+    label on the shown part is the map's."""
+    parts = [
+        b"q 72 400 300 200 re W n 400 0 0 300 72 300 cm /Im1 Do Q",
+        _text_at(150, 500, [b"Sonda 1"], font="F2", size=10),
+        _text_at(80, 350, [b"Mapa 3: Vyrez mapy ZM10 s vyznacenim lokality."], size=10),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def framed_photos_pdf() -> bytes:
+    """Two photos shown through one frame on two pages (CTX202200566 pp. 42-56, #5 12-09): placed at
+    different sizes, cut by the same clip to the same box. Two pictures, not a logo repeated at one
+    place; each caption, on the cut-off part, is the page's."""
+    pages = []
+    for (w, h, x, y), caption in (
+        ((400, 300, 72, 330), b"Obr. 1: Sonda 1, pohled od jihu."),
+        ((360, 280, 90, 360), b"Obr. 2: Sonda 2, pohled od zapadu."),
+    ):
+        pages.append(
+            b"\n".join(
+                [
+                    f"q 100 400 300 200 re W n {w} 0 0 {h} {x} {y} cm /Im1 Do Q".encode("ascii"),
+                    _text_at(100, 380, [caption], size=10),
+                ]
+            )
+        )
+    return _build_pdf_ex(pages)
+
+
+def _inline_image(x: float, y: float, w: float, h: float, shade: int) -> bytes:
+    """A 2 x 2 grey image drawn inline (BI ... ID ... EI) at (x, y), scaled to w x h pt: each shade
+    is a different image's data."""
+    pixels = bytes([shade, shade + 1, shade + 2, shade + 3])
+    head = f"q {w} 0 0 {h} {x} {y} cm BI /W 2 /H 2 /CS /G /BPC 8 ID ".encode("ascii")
+    return head + pixels + b" EI Q"
+
+
+def photo_plates_pdf() -> bytes:
+    """Photo plates (CTX201703695 pp. 339-529, CTX201303221, CTX202200566; #5 12-10): three pages,
+    each with a different photo at each of the template's two places and a caption under each, and
+    the same banner (/Im1, 3.7 % of the page) at one place on every page. The photos are pictures;
+    the banner is furniture."""
+    pages = []
+    for n in range(3):
+        pages.append(
+            b"\n".join(
+                [
+                    _image_at(156, 700, 300, 60),
+                    _inline_image(72, 450, 230, 160, 16 + 32 * n),
+                    _inline_image(322, 450, 230, 160, 32 + 32 * n),
+                    _text_at(72, 435, [f"Obr. {2 * n + 1}: Sonda {n + 1}".encode("ascii")], size=9),
+                    _text_at(
+                        322, 435, [f"Obr. {2 * n + 2}: Sonda {n + 1}".encode("ascii")], size=9
+                    ),
+                ]
+            )
+        )
+    return _build_pdf_ex(pages)
+
+
+#: Helvetica's advance widths (per 1000 em; Adobe's metrics, as pdfminer has them), to lay out the
+#: cells of `photo_list_pdf` exactly.
+_HELVETICA = dict(
+    zip(
+        " .,:-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        [278, 278, 278, 278, 333, *[556] * 10]
+        + [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833]
+        + [556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500]
+        + [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833]
+        + [722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611],
+        strict=True,
+    )
+)
+
+
+def _width(text: str, size: float) -> float:
+    return sum(_HELVETICA[ch] for ch in text) * size / 1000
+
+
+def sparse_matrix_pdf() -> bytes:
+    """A sparse ruled matrix and a ruled box round a caption (CTX201400303 p. 42 "Tabulka 4" and pp.
+    169-177; CTX201303221's caption boxes; #5 12-10). The matrix, 8 rows by 12 columns, holds a
+    header, the objects and 6 marks: 25 of its 96 cells, under the third a share of filled cells
+    asked for. It is a table. The box (a photo's place over its caption) holds one text: no table,
+    the caption stays in the text."""
+    cols = [72 + 36 * i for i in range(13)]
+    rows = [700 - 16 * i for i in range(9)]
+    parts = [*_ruled_grid(cols, rows)]
+    header = [
+        "Objekt",
+        "ker",
+        "kost",
+        "maz",
+        "uhl",
+        "kam",
+        "sklo",
+        "zel",
+        "brus",
+        "pres",
+        "mince",
+        "jine",
+    ]
+    for c, text in enumerate(header):
+        parts.append(_text_at(cols[c] + 3, rows[0] - 12, [text.encode("ascii")], size=8))
+    for r in range(1, 8):
+        parts.append(_text_at(cols[0] + 3, rows[r] - 12, [f"Obj. {r}".encode("ascii")], size=8))
+    for r, c in ((1, 1), (2, 3), (3, 2), (4, 7), (6, 5), (7, 10)):
+        parts.append(_text_at(cols[c] + 15, rows[r] - 12, [b"x"], size=8))
+    parts += [
+        b"0.5 w 72 300 m 372 300 l S 72 400 m 372 400 l S 72 420 m 372 420 l S",
+        b"72 300 m 72 420 l S 372 300 m 372 420 l S 222 400 m 222 420 l S",
+        _text_at(78, 406, [b"Obr. 3: Sonda S2 od jihu."], size=8),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def photo_list_pdf() -> bytes:
+    """A list of photographs without rules (CTX201900002 p. 30 in Dana's review; #5 12-10): six
+    columns under a header of centred labels. The category is centred in its column, so its cells
+    share no edge; one description is longer than 60 characters; one orientation runs 7.4 pt short
+    of its plan, closer than a column gap, so the two read as one segment; one plan cell has a second
+    line, and the last row has none. One 6 x 6 table, read row by row."""
+    size = 8
+    head = 700
+    step = 20
+    xs = {"foto": 40, "kat": 120, "popis": 175, "orient": 430, "plan": 525, "datum": 575}
+
+    def centred(text: str, centre: float) -> float:
+        return centre - _width(text, size) / 2
+
+    parts = [_text_at(40, 740, [b"Popis fotografii vyzkumu."], size=10)]
+    for text, x in (
+        ("Foto", xs["foto"]),
+        ("Kategorie", centred("Kategorie", xs["kat"])),
+        ("Popis", centred("Popis", 290)),
+        ("Orientace", xs["orient"]),
+        ("Plany", xs["plan"]),
+        ("Datum", xs["datum"]),
+    ):
+        parts.append(_text_at(x, head, [text.encode("ascii")], size=size))
+    rows = [
+        (
+            "F01",
+            "situacni",
+            "Situace sondy S01 pred rozsirenim k jihu.",
+            "pohled od jihu",
+            ["P01"],
+            "6.10.2017",
+        ),
+        (
+            "F02",
+            "pudorys",
+            "Predzaklad obvodove zdi Z01 v sonde S01.",
+            "pohled od jihu",
+            ["P01"],
+            "6.10.2017",
+        ),
+        (
+            "F03",
+            "rez",
+            "Jizni cast rezu R01 v sonde S01 pred rozsirenim sondy k jihu.",
+            "pohled od severozapadu",
+            ["R01"],
+            "9.10.2017",
+        ),
+        (
+            "F04",
+            "celkovy zaber",
+            "Rez R02 v sonde S02.",
+            "pohled od vychodu",
+            ["P02", "R02"],
+            "9.10.2017",
+        ),
+        ("F05", "zanr", "Archeologove nad sondou.", "pohled od jihu", [], "6.10.2017"),
+    ]
+    for r, (foto, kat, popis, orient, plans, datum) in enumerate(rows, 1):
+        y = head - step * r
+        parts += [
+            _text_at(xs["foto"], y, [foto.encode("ascii")], size=size),
+            _text_at(centred(kat, xs["kat"]), y, [kat.encode("ascii")], size=size),
+            _text_at(xs["popis"], y, [popis.encode("ascii")], size=size),
+            _text_at(xs["orient"], y, [orient.encode("ascii")], size=size),
+            _text_at(xs["datum"], y, [datum.encode("ascii")], size=size),
+        ]
+        for k, plan in enumerate(plans):
+            parts.append(_text_at(xs["plan"], y - 10 * k, [plan.encode("ascii")], size=size))
+    parts.append(
+        _text_at(40, head - step * 7, [b"Vsechny fotografie jsou ulozeny v archivu."], size=10)
+    )
+    return _build_pdf_ex([b"\n".join(parts)])
+
+
+def one_colour_pdf() -> bytes:
+    """Images of one colour (CTX201006925's section layers, CTX200914045's coloured bars; #5 12-10).
+    Page 1: a drawing of three curves with a stencil mask painted red as one of its layers and a
+    grey image of one colour beside it: one picture, of vector strokes and fills, no raster. Page 2:
+    a grey image and a white one, each of one colour, alone: no picture. Page 3: the two-tone /Im1
+    alone, a picture."""
+    drawing = b"\n".join(
+        [
+            b"0.5 w 100 500 m 160 640 220 520 300 650 c S",
+            b"110 510 m 170 600 230 560 290 640 c S",
+            b"120 505 m 180 580 240 540 280 600 c S",
+            b"q 0.8 0.3 0.3 rg 150 0 0 60 120 520 cm BI /W 1 /H 1 /IM true /BPC 1 ID \x00 EI Q",
+            b"q 40 0 0 40 305 560 cm BI /W 2 /H 2 /CS /G /BPC 8 ID @@@@ EI Q",
+        ]
+    )
+    alone = b"\n".join(
+        [
+            b"q 150 0 0 100 100 500 cm BI /W 2 /H 2 /CS /G /BPC 8 ID @@@@ EI Q",
+            b"q 100 0 0 50 300 300 cm BI /W 2 /H 2 /CS /G /BPC 8 ID \xff\xff\xff\xff EI Q",
+        ]
+    )
+    return _build_pdf_ex([drawing, alone, _image_at(100, 500, 150, 100)])
+
+
+def form_plan_pdf() -> bytes:
+    """A plan placed as an embedded drawing (a Form XObject, #5 12-09): its strokes and its labels
+    are the form's own objects. The label in the form's corner lies on no stroke, and is the plan's
+    text by the form; the caption under the form is the page's."""
+    form = b"\n".join(
+        [
+            b"0.5 w 50 50 m 250 60 l 240 150 l 60 140 l h S",
+            b"80 80 m 120 120 160 90 200 130 c S",
+            b"70 100 m 230 70 l S",
+            _text_at(100, 100, [b"K12"], size=7),
+            _text_at(180, 75, [b"Obj. 5"], size=7),
+            _text_at(5, 185, [b"Sondy 2008"], size=7),
+        ]
+    )
+    parts = [
+        _text_at(72, 700, [b"Plan sondy je na obrazku."]),
+        b"q 1 0 0 1 100 400 cm /Fm1 Do Q",
+        _text_at(100, 380, [b"Obr. 2 Plan sondy"], size=10),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)], forms={"Fm1": ("0 0 300 200", form)})
+
+
+def rotated_clip_pdf() -> bytes:
+    """A clipped image on a page turned by /Rotate 90 whose MediaBox does not start at 0 (#5,
+    12-09): the clip, read by pypdfium2 before the turn, must land where pdfplumber reads the page.
+    The label on the shown part is the image's; the one on the cut-off part is the page's."""
+    parts = [
+        b"q 150 450 200 150 re W n 300 0 0 300 100 400 cm /Im1 Do Q",
+        _text_at(200, 500, [b"Sonda 7"], size=10),
+        _text_at(110, 650, [b"Mapa 7"], size=10),
+        _text_at(120, 200, [b"Text strany."], size=10),
+    ]
+    return _build_pdf_ex([b"\n".join(parts)], media_box="50 100 662 892", rotate=90)
+
+
 BUILDERS = {
     "minimal.pdf": minimal_pdf,
     "enrichable.pdf": enrichable_pdf,
@@ -1906,6 +2325,20 @@ BUILDERS = {
     "split_picture.pdf": split_picture_pdf,
     "vector_plan.pdf": vector_plan_pdf,
     "logo_title.pdf": logo_title_pdf,
+    "chart_frame.pdf": chart_frame_pdf,
+    "plate_frame.pdf": plate_frame_pdf,
+    "plan_sheet.pdf": plan_sheet_pdf,
+    "photo_pair.pdf": photo_pair_pdf,
+    "grid_table.pdf": grid_table_pdf,
+    "title_strips.pdf": title_strips_pdf,
+    "clipped_map.pdf": clipped_map_pdf,
+    "framed_photos.pdf": framed_photos_pdf,
+    "photo_plates.pdf": photo_plates_pdf,
+    "sparse_matrix.pdf": sparse_matrix_pdf,
+    "one_colour.pdf": one_colour_pdf,
+    "photo_list.pdf": photo_list_pdf,
+    "form_plan.pdf": form_plan_pdf,
+    "rotated_clip.pdf": rotated_clip_pdf,
 }
 
 NOTES = {
@@ -1938,9 +2371,23 @@ NOTES = {
     "objects.docx": "an inline and a display equation, a SmartArt of three nodes, a bar chart with titles, series and categories — read from the XML (v2.0.0-beta)",
     "objects_pages.docx": "a ruled header with a logo over six pages: a picture, a table, a chart, a text box, nothing, running text — only the picture page to the ATR, the fifth `empty`; figure blocks on the picture and chart pages (#84 decisions 3, 6)",
     "shadow_heading.pdf": "a heading over a drop shadow 3.2 pt off, a doubled header font as letter pairs, real double letters — each glyph read once (#5, 12-08)",
-    "split_picture.pdf": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend in the photo — two pictures, the label left out (#5, 12-08)",
-    "vector_plan.pdf": "a vector plan over most of the page, every word inside: labels left out, the title and the three longest lines kept (#5, 12-08)",
+    "split_picture.pdf": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend on the photo — two pictures, both lines the photo's text (#5, 12-08; 12-09)",
+    "vector_plan.pdf": "a vector plan over most of the page, every word on it: every line the plan's text (#5, 12-08; 12-09)",
     "logo_title.pdf": "a title over a full-page background image, a corner logo — no picture (#5, 12-08)",
+    "chart_frame.pdf": "a chart image in a drawn frame, its axis label, tick and title off the image inside the frame — all its text; the caption the page's (#5, 12-09)",
+    "plate_frame.pdf": "one frame around two pictures and their labels — no picture's frame, the labels the page's (#5, 12-09)",
+    "plan_sheet.pdf": "60 circles and their labels in a frame over two thirds of the page, a title block — a drawing sheet, all its text (#5, 12-09)",
+    "photo_pair.pdf": "two touching photos in 0.5 pt rectangle borders, captions beside and between them — the captions the page's, the label the photo's (#5, 12-09)",
+    "grid_table.pdf": "a table whose grid is grey 0.5 pt filled rectangles — no picture, every cell the page's (#5, 12-09)",
+    "title_strips.pdf": "a map, and metadata rows each over an image strip — the strips the text's background, the map alone the picture (#5, 12-09)",
+    "clipped_map.pdf": "an image cropped by its clip, the caption on the cut-off part — the page's; the label on the shown part the map's (#5, 12-09)",
+    "framed_photos.pdf": "two photos placed at different sizes, shown through one frame on two pages — two pictures, not a repeat; the captions the page's (#5, 12-09)",
+    "photo_plates.pdf": "three pages with a different photo at each of two template places and one banner repeated — six pictures, the banner furniture (#5, 12-10)",
+    "one_colour.pdf": "a drawing with a stencil-mask layer and a one-colour image beside it; one-colour images alone; a two-tone image — fills, not rasters (#5, 12-10)",
+    "sparse_matrix.pdf": "a ruled matrix with 25 of 96 cells filled and a ruled box round one caption — the matrix a table, the box none (#5, 12-10)",
+    "photo_list.pdf": "an unruled list of photos: centred cells, a cell over 60 characters, two cells run together, a cell of two lines — one 6 x 6 table (#5, 12-10)",
+    "form_plan.pdf": "a plan as a Form XObject with its labels, one on no stroke — all the plan's text by the form (#5, 12-09)",
+    "rotated_clip.pdf": "a clipped image on a /Rotate 90 page with an offset MediaBox — the clip lands where pdfplumber reads (#5, 12-09)",
 }
 
 

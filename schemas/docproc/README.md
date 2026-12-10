@@ -43,7 +43,10 @@ image's pixels per unit. digital-convert writes `userUnit` when a PDF page's `/U
 an image-class block (`image`, `figure`, `chart`, `seal`) no longer requires `imageRef`; the stored docproc holds
 where a picture is, not the picture. ARÚP relaxes the rule in its own version; this proposal applies it until then.
 digital-convert writes each picture a page shows as a `figure` block with its `bbox`, no `lines`, no `content` and no
-`imageRef`; a drawing it cannot box on the rendering has no `bbox`.
+`imageRef`; a drawing it cannot box on the rendering has no `bbox`. The text that is part of a PDF's picture
+(atrium-digital-convert#5) is the figure's child block, as the ATR writes the text it reads in a figure: `<figure
+id>.t0`, `type` `text`, `parent` the figure, with `content` and `lines`, right after the figure, whose `children`
+names it; block ids count the page's blocks without it.
 
 Everything else is the ATR's: block ids `p{page}-b{n}`, dense `readingOrder`, `cellGrid` tables,
 `metadata.routing`. digital-convert routes every page in `metadata.routing.pages[]` (`text-layer`, `atr`, `empty`)

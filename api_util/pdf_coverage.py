@@ -60,6 +60,22 @@ def _transform(matrix: Sequence[float], box: Box) -> Box:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def to_page(obj: Any, box: Box) -> Box:
+    """`box`, given in the space of a pypdfium2 object's container (its form's, or the page's), on
+    the page: carried through its containers' matrices."""
+    container = obj.container
+    while container is not None:
+        box = _transform(container.get_matrix().get(), box)
+        container = container.container
+    return box
+
+
+def object_box(obj: Any) -> Box:
+    """A pypdfium2 object's bounds in its container's space (pypdfium2 5.x / 4.x)."""
+    bounds = getattr(obj, "get_bounds", None) or obj.get_pos
+    return tuple(bounds())  # type: ignore[return-value]
+
+
 def image_boxes(page: Any) -> List[Box]:
     """Page-space boxes of a pypdfium2 page's image objects, those inside forms included."""
     import pypdfium2.raw as pdfium_c  # noqa: PLC0415  (light-engine dependency, imported on use)
@@ -69,12 +85,7 @@ def image_boxes(page: Any) -> List[Box]:
         filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=FORM_DEPTH
     ):  # every one (#84)
         try:
-            bounds = getattr(obj, "get_bounds", None) or obj.get_pos  # pypdfium2 5.x / 4.x
-            box: Box = tuple(bounds())  # type: ignore[assignment]
-            container = obj.container
-            while container is not None:
-                box = _transform(container.get_matrix().get(), box)
-                container = container.container
+            box = to_page(obj, object_box(obj))
         except Exception:
             continue
         boxes.append(box)

@@ -75,10 +75,11 @@ BOLD_HEADING_MAX_SHARE = limit(
     "BOLD_HEADING_MAX_SHARE", 0.25, unit="share", kind=float, minimum=0, maximum=1
 )
 
-#: POLICY. A PDF page whose lines decode but whose body words lose a letter to a glyph without a
-#: Unicode mapping (U+FFFD, a font without /ToUnicode) in at least this share, and in at least two
-#: words, is re-read by the ATR: its text layer is `garbled`, ``needs_ocr`` (atrium-digital-convert#5,
-#: 12-08: only the damaged pages, and a page missing letters is damaged). 0 switches it off.
+#: POLICY. A PDF page whose lines decode but whose words, its running header and footer included
+#: (12-10), lose a letter to a glyph without a Unicode mapping (U+FFFD, a font without /ToUnicode) in
+#: at least this share, and in at least two words, is re-read by the ATR: its text layer is
+#: `garbled`, ``needs_ocr`` (atrium-digital-convert#5, 12-08: only the damaged pages, and a page
+#: missing letters is damaged). 0 switches it off.
 LOST_LETTER_WORD_SHARE = limit(
     "LOST_LETTER_WORD_SHARE", 0.05, unit="share", kind=float, minimum=0, maximum=1
 )

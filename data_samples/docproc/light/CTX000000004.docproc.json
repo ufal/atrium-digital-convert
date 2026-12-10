@@ -1165,7 +1165,10 @@
             511.89
           ],
           "readingOrder": 3,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ]
         }
       ],
       "textLayer": "digital"
@@ -1236,7 +1239,10 @@
             826.89
           ],
           "readingOrder": 2,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ]
         }
       ],
       "textLayer": "none",
@@ -1661,7 +1667,10 @@
             541.89
           ],
           "readingOrder": 4,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ]
         }
       ],
       "textLayer": "digital"

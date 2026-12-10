@@ -33,7 +33,7 @@ Two workflows:
   a page with no text of its own (no line outside its running header and footer) that shows a picture, such as a
   pasted scan, needs the ATR; a page of a table, a chart or a text box alone keeps its text, and so does a page of
   text with a photo. Each picture a page shows (in a PDF, images and drawings within 10 pt of each other merged
-  into one, between 3 % and 90 % of the page, the short labels and codes inside it left out; a chart, SmartArt
+  into one, between 3 % and 90 % of the page, the text that is part of it kept as its own block; a chart, SmartArt
   diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
   forced pages, the pages holding one are the ones page-classification reads, from the PDF or from an office
   document's rendered PDF.
@@ -153,8 +153,8 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
-  columns of short lines), and footnotes are not marked. Unruled
-  tables of three or more columns, letter-spaced captions and doubled letters are repaired
+  columns of short lines), and footnotes are not marked. Unruled tables of three or more columns (centred cells,
+  cells that run together, cells of two lines), letter-spaced captions and doubled letters are repaired
   ([the AMČR samples](docs/evaluation/amcr-samples.md)).
 - **Office documents, XLSX and XLS need LibreOffice; a PDF needs pypdfium2.** The images carry both. Without them a
   DOCX, DOC, ODT, RTF, XLSX or XLS, or a PDF, fails with `dependency_missing`, so use the image

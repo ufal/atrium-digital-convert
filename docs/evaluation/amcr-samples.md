@@ -1,11 +1,11 @@
 # Born-digital PDFs in practice: the AMČR samples
 
 **In short:** 15 AMČR excavation reports (2,514 pages) were run through the converter and its two stages, twice, in
-October 2026. Most are assembled documents, so each page is routed on its own: 1,981 pages carry a usable text
-layer and 533 do not. The runs exposed text defects, now fixed in the light engine, and a few layouts still read
-badly. For a user: expect some pages to go to the ATR, and plan memory for large uploads. It gives no accuracy
-figure. The runs used release 1.x, which wrote the record and routed pages with `/describe`, now parked; the
-defects and layouts they showed hold for docproc.
+October 2026 (release 1.x), and through the converter again in December (2.1.0-beta). Most are assembled
+documents, so each page is routed on its own: in 2.1.0-beta 1,915 pages carry a usable text layer and 599 go to the
+ATR. The runs exposed text defects, now fixed in the light engine, and a few layouts still read badly. For a user:
+expect some pages to go to the ATR, and plan memory for large uploads. It gives no accuracy figure. Release 1.x
+wrote the record and routed pages with `/describe`, now parked; the defects and layouts it showed hold for docproc.
 
 What 15 AMČR excavation reports showed about the collection, and what the converter does about it.
 
@@ -16,13 +16,12 @@ the following about the collection, and the converter handles each point as stat
 
 * **Most are assembled documents.** Text written in Word was exported, then combined in Acrobat with scanned or
   drawn parts: plans, photographs, forms, older reports. 10 of the 15 are mixed, so routing is per page, never
-  per document. Of the 2,514 pages:
-  * 1,981 carry a usable text layer (`digital`);
-  * 533 do not. page-classification calls 434 of them photographs or drawings (`route: none`, nothing to read)
-    and 99 text or tables (`ocr`);
-  * two documents carry a prior OCR layer on some pages (Acrobat Paper Capture, PDFTron), under
-    `OCR_LAYER_DOCUMENT_SHARE`. Those pages are `ocr` and the document is converted;
-  * one has 23 pages that draw only vector paths (plans, or text drawn as curves): `none`.
+  per document. Of the 2,514 pages, in 2.1.0-beta (12-10):
+  * 1,915 carry a usable text layer (`text-layer`);
+  * 599 go to the ATR (`atr`): 491 have no text layer (scans, photographs, plans pasted as images), 24 carry a
+    prior OCR layer (two documents, Acrobat Paper Capture and PDFTron) and 84 a text layer that does not decode or
+    loses letters (`garbled`, below). The rest of each document keeps its own text;
+  * one report has 23 pages that draw only vector paths (plans, or text drawn as curves): no text layer either.
 * **What born-digital text does to words**, all fixed in the light engine (`digital_pdf.py`):
   * Acrobat Distiller sets the Czech letters outside WinAnsi (ě č ř ů ň ť ď) in a second subset of the font.
     Words were split at each of them ("Ji č ín"), which affected nearly 24,000 letters. After the fix, 484
@@ -42,7 +41,9 @@ the following about the collection, and the converter handles each point as stat
   of them. From v2 (#9, point 3) such a page stayed `digital`, its lines (each under 15 %, so without a decode
   flag) left to ocr-postprocess's scoring. Since 2.1.0-beta (Dana's review, 12-08: only the damaged pages are
   re-read, and a page missing letters is damaged) it is `garbled` and goes to the ATR again when at least
-  `LOST_LETTER_WORD_SHARE` (5 %) of its body words lose a letter, two words or more; the page alone.
+  `LOST_LETTER_WORD_SHARE` (5 %) of its words lose a letter, two words or more; the page alone. Since 12-10 the
+  running header and footer count too (Dana: every page of that report, not only the garbled ones): 76 of its
+  83 pages go, against 36 on the body text alone, and no page of another report.
 * **A page number over a scan.** A scanned page that Acrobat numbered has a text layer: the number. The page is
   `none` when its only text is furniture and its images cover at least `FURNITURE_ONLY_IMAGE_COVERAGE` of it (2
   pages: a drawing and a photograph). 36 pages of another report carry a running header over figures covering
@@ -85,13 +86,69 @@ the following about the collection, and the converter handles each point as stat
     over 90 % of its page is none (`FIGURE_MIN_PAGE_SHARE`, `FIGURE_MAX_PAGE_SHARE`); the small photos of 5–7 %
     stay;
   * plans drawn as vectors had no figure at all. Curves and diagonal lines are drawings now; a drawing sheet's
-    frame (two pages of one report, 950–1,560 curves each) is one picture, and its title block above the frame
-    stays text;
-  * the labels inside plans and graphs were text. A line inside a picture is kept only when it is long and reads
-    as words; a figure-only page keeps its three longest lines;
+    frame (two pages of one report, 950–1,560 curves each) is one picture, and the title block above the frame is
+    not part of it;
+  * the labels inside plans and graphs were text between the paragraphs. They are the picture's text now (12-09,
+    below);
   * a shadowed header font doubled its narrow letters ("Hostiivice"). A shadow is now found by the one offset
     every letter shares with it, and letter pairs whose copies overlap are read once; the line is flagged
-    `repair:doubled-glyphs`.
+    `repair:doubled-glyphs`;
+  * two tables read wrongly: a sparse ruled matrix ("Tabulka 4", 25 of its 96 cells filled) was left out as a
+    layout frame, and a list of photographs without rules was read column by column. Both are tables since 12-10
+    (below).
+* **The 15 PDFs again (12-09 on the cluster, 12-10 here), in 2.1.0-beta.** On 12-09 a line inside a picture was
+  kept only when it was long and read as words, and a page holding only a picture kept its three longest lines:
+  8,053 lines were left out. motyc (12-09) asked for a rule that is either grounded or simple. Now nothing is left
+  out and nothing is chosen by what it says:
+  * a line is a picture's text when it lies on one of the picture's own parts: an image where its clipping path
+    shows it, a drawing (its strokes within 10 pt of each other, boxed together), a drawing sheet's frame, or the
+    picture's own drawn frame (one that holds no other picture). A text object of an embedded drawing (a Form
+    XObject) is that drawing's text. The box of pictures merged together is no part, so a caption between two
+    photos stays the page's. The picture's text is the figure's `.t0` block in the docproc and sits between
+    `FIGURE_TEXT` cues in the Markdown, apart from the page's reading order;
+  * over the 2,514 pages, 6,985 lines on 175 pages are pictures' text (12-10): 3,584 on drawings, 3,089 in drawing
+    sheets, 307 on images, 4 in embedded drawings, 1 in a drawn frame. Against the run of 12-09 no text is missing
+    and 12,144 words are back (9 words that run counted twice, in merged table cells and a box round one label,
+    are counted once). A plan page's 1,783 labels are all its sheet's text, and a bar chart's 105 its own, while
+    their captions stay the page's;
+  * a line drawn as a filled rectangle thinner than 1.5 pt is a rule. A table drawn that way had been a picture
+    and lost its text (8 pages of one report, 1,091 lines); it is the page's again. An image its text covers a
+    quarter of is that text's background (26 images, most of them strips of one report's title pages);
+  * images and strokes count where their clipping paths show them: 2,019 images in 10 reports are cut by one, and
+    839 strokes are cut and 593 hidden. One report's map captions lay on a cut-off part of the map;
+  * a picture repeated at the same place on several pages was furniture. That dropped the photos of photo plates,
+    a different photo at each place of a page template: 3,303 left out, and one report counted 15 pictures for
+    over 2,200 photos. A repeat is now the same image data or the same strokes at the same place: 500 are left
+    out (running logos), and the 15 reports show 3,793 pictures instead of 993 (12-10).
+* **Dana's open points and the residues of 12-10, in 2.1.0-beta** (the 15 PDFs here, on Python 3.11 and 3.13, whose
+  docprocs are identical byte for byte):
+  * tables: a ruled grid is a table when two of its cells or more hold text. The share of filled cells asked
+    before left out 12 real tables ("Tabulka 4", nine find tables of one report, two of another); 8 boxes round one
+    caption are none. An unruled table is found by the gutters its lines leave free, every column lining up (its
+    text starting, ending or centred at one x) in half of its lines and three: the photo list Dana named reads as
+    15 rows of 8 columns with its header, coordinate and find lists as tables of 26–54 rows. The labels of a plan
+    beside its legend line up in a third of their lines at most, and are none. A line across half of the columns
+    or more is a row of its own, so a catalogue typed with tab stops reads entry by entry. 740 tables become 798,
+    on 73 pages;
+  * the same cells on any Python: a merged cell whose centre lay on a cell edge went to one cell or the other by
+    the edge's last bit, which Python 3.12's summation moves (22 positions in 2 tables). Positions are compared to
+    0.01 pt, and the first cell in reading order takes the edge;
+  * an image of one colour is the fill it draws, as a vector fill is (101 images: stencil masks and flat colour
+    areas). One report's section drawings keep their pictures, now drawings, and another's 14 coloured bars stop
+    being pictures. Only an image whose data is small enough for one colour is decoded: 0.2 s over the 15 reports,
+    not 25 s;
+  * headings: a heading holds a letter (31 page numbers, years, sheet numbers, north arrows and unreadable lines
+    were headings), and a size that sets a tenth of the text, and a page of it, is a second body, not a heading
+    size (one report's catalogue in 11 pt made 2,200 "headings" once its tables left the body count). 879 headings
+    become 833;
+  * an office document's picture repeats only as the same image data at the same place;
+  * the 15 reports take 274 s on Python 3.11 here, 319 s before (each word's and cell's position is rounded once);
+  * left as they are: title pages drawn over a background image put the volume title on that image, so it is the
+    picture's text (4 pages of one report); a picture right at the 3 % floor can fall under it once measured as
+    shown (2 pictures); a title block drawn with a logo of its own above a drawing sheet is a picture of its own,
+    its text under a quarter of it (1 page); a catalogue typed with tab stops reads as small tables where two or
+    three entries share their wording, and as text elsewhere; and that report's bold titles at its catalogue's
+    size are no headings (7).
 * **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
   lines), footnotes (the light engine finds none in the 15; Docling 0–12 per document), and Docling's own cell
   text, which keeps doubled glyphs.

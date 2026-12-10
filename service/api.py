@@ -215,7 +215,8 @@ class ReformatResponse(BaseModel):
             "The document's layout as docproc (`atr/docproc-json`, atrium-project#84): pages with the text-layer "
             "verdict (`textLayer`) and, where the text cannot be used, `needsAtr` with its reason; blocks with their "
             "`lines[]`; each picture a page shows a `figure` block with its `bbox` and no `imageRef` (atrium-project#84 "
-            "decision 6); `metadata.routing.pages[]` routing every page (`text-layer`, `atr`, `empty`). An office "
+            "decision 6), and the text that is part of a picture, kept, its child block `<figure id>.t0` (#5); "
+            "`metadata.routing.pages[]` routing every page (`text-layer`, `atr`, `empty`). An office "
             "document's page with no line outside its running header and footer that shows a picture is routed `atr` "
             "(decision 3). The forced pages and the pages with `figure` blocks are the pages page-classification reads "
             "(decision 4). Valid against `schemas/docproc/document.atrium-proposal.schema.json` (the ATR's schema with "
@@ -709,8 +710,9 @@ async def reformat(
     a prior OCR run, there is none) carries `needsAtr` with its reason and is routed `atr`; no
     document is refused for its pages. An office document keeps its own text, but a page of it
     with no line outside its running header and footer that shows a picture is routed `atr` too
-    (atrium-project#84 decision 3). Each picture is a `figure` block (decision 6); with the forced
-    pages, the pages holding one are those page-classification reads (decision 4). An office
+    (atrium-project#84 decision 3). Each picture is a `figure` block (decision 6), and the text that
+    is part of it its `.t0` child block (#5); with the forced pages, the pages holding one are those
+    page-classification reads (decision 4). An office
     document's rendered PDF comes with it when the ATR or page-classification reads it, and the
     paradata name it, not stored, either way (decision 5). A textual input is never routed `atr`.
     No record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job

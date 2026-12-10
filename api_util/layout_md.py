@@ -54,6 +54,9 @@ CUE_SCHEMA: dict[str, str] = {
     "HEADER_END": "Closes a repeating page-header region.",
     "FOOTER_START": "Opens a repeating page-footer region.",
     "FOOTER_END": "Closes a repeating page-footer region.",
+    "FIGURE_TEXT_START": "Opens the text that is part of a picture (a plan's labels, a chart's "
+    "axes), kept apart from the page's text.",
+    "FIGURE_TEXT_END": "Closes the text of a picture.",
     "WATERMARK": "Faded overlay text across the page (e.g. CONFIDENTIAL).",
     # Pipeline signals (not from the issue taxonomy)
     "NEEDS_OCR": "Page has no trustworthy text layer — route to the OCR path.",
@@ -106,6 +109,8 @@ _MINIMAL_CUES = frozenset(
         "HEADER_END",
         "FOOTER_START",
         "FOOTER_END",
+        "FIGURE_TEXT_START",
+        "FIGURE_TEXT_END",
         "heading",
         "footnote",
         "table",
@@ -340,6 +345,14 @@ def footer_start() -> str:
 
 def footer_end() -> str:
     return _comment("FOOTER_END")
+
+
+def figure_text_start() -> str:
+    return _comment("FIGURE_TEXT_START")
+
+
+def figure_text_end() -> str:
+    return _comment("FIGURE_TEXT_END")
 
 
 def watermark(text: str) -> str:

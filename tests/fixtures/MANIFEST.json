@@ -14,6 +14,16 @@
     "note": "bold section titles at the body size; bold lines that are not titles (#5)",
     "sha256": "815038aaffc5ccc7ab7109da318f5e55cdd61f69a2d1a3fc12047b227f640fa5"
   },
+  "chart_frame.pdf": {
+    "bytes": 1244,
+    "note": "a chart image in a drawn frame, its axis label, tick and title off the image inside the frame — all its text; the caption the page's (#5, 12-09)",
+    "sha256": "47d85da39ff83547f9c6fb2e403bec95b9420e4ce9136a13f791a228d77efc29"
+  },
+  "clipped_map.pdf": {
+    "bytes": 1034,
+    "note": "an image cropped by its clip, the caption on the cut-off part — the page's; the label on the shown part the map's (#5, 12-09)",
+    "sha256": "4e8f338f14070dff83e791bbc382e855eb9e6c5d07330c92292cda48dea2b47e"
+  },
   "enrichable.pdf": {
     "bytes": 884,
     "note": "1 page, diacritic-free Czech archaeology — the LLM stage's input",
@@ -24,10 +34,25 @@
     "note": "Czech letters from a second font subset mid-word; a Ts superscript (#5)",
     "sha256": "b9a984245d6b9d5087110347a8a25d03da4f8edc03683a0d80af8c35bcf60a08"
   },
+  "form_plan.pdf": {
+    "bytes": 1436,
+    "note": "a plan as a Form XObject with its labels, one on no stroke — all the plan's text by the form (#5, 12-09)",
+    "sha256": "f23a294a1c5a06eefaa879f16075305c9d83ac076cb277a6a8cf68ba864f45c3"
+  },
+  "framed_photos.pdf": {
+    "bytes": 1367,
+    "note": "two photos placed at different sizes, shown through one frame on two pages — two pictures, not a repeat; the captions the page's (#5, 12-09)",
+    "sha256": "271fa423628dbbab3f5485b70a1900704d5b72fa8870ab2c51798718f72bc283"
+  },
   "garbled.pdf": {
     "bytes": 722,
     "note": "WinAnsi declared over cp1250, no /ToUnicode — must trip decode-sanity",
     "sha256": "f985edd2a1f886e3f0f37a381b5aff3736d01e0f8f031febd08a8e927a09fcde"
+  },
+  "grid_table.pdf": {
+    "bytes": 1934,
+    "note": "a table whose grid is grey 0.5 pt filled rectangles — no picture, every cell the page's (#5, 12-09)",
+    "sha256": "e9e545fd056ee31d86800097b861fb08879f437352c59718ca1226e74b0333a4"
   },
   "headings.pdf": {
     "bytes": 2696,
@@ -69,10 +94,40 @@
     "note": "page image + invisible (3 Tr) text on both pages — G7 OCR layer",
     "sha256": "fe1a3a2dce800f9c5c8b80c3cbec55abe6d8a4a175cf8abdc1b6451ea1269cc2"
   },
+  "one_colour.pdf": {
+    "bytes": 1799,
+    "note": "a drawing with a stencil-mask layer and a one-colour image beside it; one-colour images alone; a two-tone image — fills, not rasters (#5, 12-10)",
+    "sha256": "45a0df9d2635460507e6382d8594dcf0fc6f18fa26846bc5f3be9f6a09828433"
+  },
+  "photo_list.pdf": {
+    "bytes": 2793,
+    "note": "an unruled list of photos: centred cells, a cell over 60 characters, two cells run together, a cell of two lines — one 6 x 6 table (#5, 12-10)",
+    "sha256": "41f25fd97888ad89030097e769845a6674cfd9bf33dfea63c1a019b067da15c1"
+  },
+  "photo_pair.pdf": {
+    "bytes": 1358,
+    "note": "two touching photos in 0.5 pt rectangle borders, captions beside and between them — the captions the page's, the label the photo's (#5, 12-09)",
+    "sha256": "9a0d7d3424878a273f4320db7b1392cced3b3c954f5449c190be3d31e331f31a"
+  },
+  "photo_plates.pdf": {
+    "bytes": 2179,
+    "note": "three pages with a different photo at each of two template places and one banner repeated — six pictures, the banner furniture (#5, 12-10)",
+    "sha256": "60842e28aaf9930f5ead5b0a0c4c54efc162fcc91f4b2fc2f9222f9bf960c3fe"
+  },
   "photo_text.docx": {
     "bytes": 5903,
     "note": "a long paragraph, a photo, a caption on one page — visual lines; the page keeps its text, the photo a figure block (#9, #84 decision 6)",
     "sha256": "2016ed842b08dd73bd076b8ab47014b569068a09dd79e88ea92ca7ff04ab9e07"
+  },
+  "plan_sheet.pdf": {
+    "bytes": 10653,
+    "note": "60 circles and their labels in a frame over two thirds of the page, a title block — a drawing sheet, all its text (#5, 12-09)",
+    "sha256": "e67e83ed4f09244db597cd635630dd304e774c38c5642895255a099d613960a0"
+  },
+  "plate_frame.pdf": {
+    "bytes": 1089,
+    "note": "one frame around two pictures and their labels — no picture's frame, the labels the page's (#5, 12-09)",
+    "sha256": "8f13649344a3e6ede5f6984acaf16f8ceaf9cef835fd5e425917e01d1e0d7a57"
   },
   "rich.docx": {
     "bytes": 8678,
@@ -83,6 +138,11 @@
     "bytes": 1881,
     "note": "vertical table headers (ttb with a second subset, btt); a btt caption (#5)",
     "sha256": "b996845333e95560d805a517bd02796b01a1a91820165fb16998b9b0f096b12b"
+  },
+  "rotated_clip.pdf": {
+    "bytes": 1062,
+    "note": "a clipped image on a /Rotate 90 page with an offset MediaBox — the clip lands where pdfplumber reads (#5, 12-09)",
+    "sha256": "a1d8c2a9afffa82f89ba204c575d82e895136c9a68beea94238ffdee4c14429a"
   },
   "sample.csv": {
     "bytes": 131,
@@ -129,9 +189,14 @@
     "note": "capitals then smaller capitals in one word; real spaces; a Ts capital (#5)",
     "sha256": "022d59f64cbf6599bff69d6f3495e0f639d3bec8f4a6a015acef2a92d845907a"
   },
+  "sparse_matrix.pdf": {
+    "bytes": 2560,
+    "note": "a ruled matrix with 25 of 96 cells filled and a ruled box round one caption — the matrix a table, the box none (#5, 12-10)",
+    "sha256": "2d40cfe9c3a335b25616906c8e8b85c9b7bdb6928ee9d47936efc9c5470b5d0b"
+  },
   "split_picture.pdf": {
     "bytes": 1363,
-    "note": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend in the photo — two pictures, the label left out (#5, 12-08)",
+    "note": "a photo as four tiles, a second photo, a corner logo, an icon; a label and a legend on the photo — two pictures, both lines the photo's text (#5, 12-08; 12-09)",
     "sha256": "ae7bc0c69f06ea3ded531a5e0359783219bc5806b1cca9e3f3e1651794e4addb"
   },
   "stamped_scan.pdf": {
@@ -143,6 +208,11 @@
     "bytes": 1391,
     "note": "ruled 3x2 table between two paragraphs",
     "sha256": "be2a766c9ea46db00b1825aef5fa819f98a3473505fc8d509512d19b4a83ffbd"
+  },
+  "title_strips.pdf": {
+    "bytes": 1419,
+    "note": "a map, and metadata rows each over an image strip — the strips the text's background, the map alone the picture (#5, 12-09)",
+    "sha256": "6dc8ebdbf1b373a836cde3c748f659a1e48b06ee635032241c5e3d6cf8cd4706"
   },
   "two_column.pdf": {
     "bytes": 1976,
@@ -156,7 +226,7 @@
   },
   "vector_plan.pdf": {
     "bytes": 1480,
-    "note": "a vector plan over most of the page, every word inside: labels left out, the title and the three longest lines kept (#5, 12-08)",
+    "note": "a vector plan over most of the page, every word on it: every line the plan's text (#5, 12-08; 12-09)",
     "sha256": "81243075a9a5bd6032303ea027367fe95ed61089da3c9e5fe40a9274ca085967"
   }
 }

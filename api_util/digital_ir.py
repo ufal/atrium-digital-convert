@@ -30,6 +30,12 @@ REGION_HEADER = "page_header"
 REGION_FOOTER = "page_footer"
 REGION_FOOTNOTE = "footnote"
 REGIONS: Tuple[str, ...] = (REGION_HEADER, REGION_FOOTER, REGION_FOOTNOTE)
+#: Text the PDF draws as part of a picture (#5, 12-09: a plan's labels, a chart's axes, a map's
+#: names): kept, and read apart from the page's text. Not one of `REGIONS`, the values a record
+#: could carry: since record schema 2.0 no record is written here. The docproc writes such lines as
+#: their figure's text block (`docproc_writer`), the development dict as `style.region` for the
+#: Markdown (`json_to_md`), and nothing else reads it.
+REGION_FIGURE = "figure"
 
 #: `DigitalPage.text_layer` — the per-page census the PDF adapters fill in, mirroring
 #: atrium-alto-postprocess `text_formats.classify_text_layer` (#31) so the two tools read a
@@ -226,10 +232,17 @@ class DigitalLine:
     #: painted twice read once, #5). Written as the docproc line flag `repair:<repair>`, a note on
     #: how the text was read, never a quality verdict.
     repairs: List[str] = field(default_factory=list)
+    #: The index in `DigitalPage.pictures` of the picture this line is part of (#5, 12-09), or None
+    #: for the page's own text. Such a line has `region` `REGION_FIGURE`; the docproc writes it in
+    #: its figure's text block. Internal.
+    picture: Optional[int] = None
 
 
 #: `group_id` prefix of the lines that are table cells (`tbl{n}-r{r}c{c}`), in every adapter.
 TABLE_GROUP_PREFIX = "tbl"
+#: `group_id` prefix of a picture's text (`fig{page_index}-{k}`, the k-th picture of the page;
+#: `digital_pdf`, #5): one group per picture.
+FIGURE_GROUP_PREFIX = "fig"
 
 #: `DigitalLine.repairs`: a glyph painted twice or more (a text shadow, fake bold, a doubled
 #: header font: "eexxaammppllee") was read once (`digital_pdf`, #5). The docproc line flag
@@ -362,6 +375,10 @@ class DigitalPage:
     #: frame (the PDF light engine; a rendered office page's are its rendering's). Internal:
     #: `page_pictures` reads them.
     image_boxes: List[List[float]] = field(default_factory=list)
+    #: A digest of each of `image_boxes`' data, in their order (`digital_pdf._image_data`; an office
+    #: document's rendering): the same digest is the same image. None when it could not be read;
+    #: empty when not taken (#5, 12-10).
+    image_data: List[Optional[str]] = field(default_factory=list)
     #: The boxes of the vector paths (curves, lines, rectangles) of a rendered office page, in the
     #: reader's frame (kept only for an office document's rendering, `extract_pdf(...,
     #: keep_vectors=True)`). Internal: a chart, a SmartArt diagram or a shape is drawn with them, and
@@ -391,13 +408,12 @@ def count_damaged_words(texts) -> Tuple[int, int]:
     return damaged, words
 
 
-def damaged_body_words(page: DigitalPage) -> Tuple[int, int]:
-    """`count_damaged_words` over the page's body text, outside its running header and footer: a
-    figure page whose only text is a header that lost a letter has nothing to re-acquire (36 such
-    pages in one AMČR report, #5). The record's flag and `/describe`'s route use this one count."""
-    return count_damaged_words(
-        line.text for line in page.lines if line.region not in (REGION_HEADER, REGION_FOOTER)
-    )
+def damaged_page_words(page: DigitalPage) -> Tuple[int, int]:
+    """`count_damaged_words` over every line of the page, its running header and footer included:
+    a page whose header or footer lost letters is missing letters too, and Dana asked for every page
+    of such a report, not only its garbled ones (#5, 12-10; until then the body text only). The
+    record's flag and `/describe`'s route use this one count."""
+    return count_damaged_words(line.text for line in page.lines)
 
 
 #: An image narrower or lower than this (pt) is not counted as a graphic: a bullet, an icon, a
@@ -436,15 +452,18 @@ class PagePicture:
     the page it is on, when known (a drawing not found on the rendering has none).
 
     A PDF page's pictures (`digital_graphics`, #5) also say what they are made of: `source`
-    (`raster`, `vector` or `mixed`), how many raster `images` were merged into the picture, and how
-    many lines of text inside it were left out (`labels_dropped`). The docproc writes them as the
-    figure block's flags (`source:<kind>`, `images:<n>` when more than one, `labels-dropped:<n>`)."""
+    (`raster`, `vector` or `mixed`) and how many raster `images` were merged into the picture, which
+    the docproc writes as the figure block's flags (`source:<kind>`, `images:<n>` when more than
+    one). Their `areas` are the parts text can lie on, `(kind, box)`: each image's visible box, each
+    drawing's box, a drawing sheet's or a drawn frame's box (`digital_graphics.PART_*`); the box of
+    the merged picture is not one. Internal: the light engine reads which lines are the picture's
+    text by them (`digital_pdf._figure_text`)."""
 
     kind: str
     bbox: Optional[List[float]] = None
     images: int = 0
     source: str = ""
-    labels_dropped: int = 0
+    areas: List[Tuple[str, List[float]]] = field(default_factory=list)
 
 
 def _big(box: Sequence[float]) -> bool:
@@ -456,8 +475,10 @@ def _big(box: Sequence[float]) -> bool:
 
 def _raster_pictures(document: DigitalDocument) -> List[List[List[float]]]:
     """Each page's raster images that are its own: at least `GRAPHIC_MIN_SIDE`, and not furniture
-    (an image at the same place on several pages covering less than `FURNITURE_GRAPHIC_MAX_SHARE`
-    of its page: a logo in the running header or footer)."""
+    (the same image at the same place on several pages covering less than
+    `FURNITURE_GRAPHIC_MAX_SHARE` of its page: a logo in the running header or footer). The same
+    image is the same data (`DigitalPage.image_data`): different photos at one place of a page
+    template are each a picture, and an image whose data is unknown is no repeat (#5, 12-10)."""
 
     def place(box: Sequence[float]) -> Tuple[int, ...]:
         return tuple(int(round(float(v) / 4.0)) for v in box)
@@ -467,13 +488,20 @@ def _raster_pictures(document: DigitalDocument) -> List[List[List[float]]]:
         covered = (float(box[2]) - float(box[0])) * (float(box[3]) - float(box[1]))
         return area <= 0 or covered < FURNITURE_GRAPHIC_MAX_SHARE * area
 
-    shown = [[list(box) for box in page.image_boxes if _big(box)] for page in document.pages]
-    pages_at: Dict[Tuple[int, ...], int] = {}
-    for page, boxes in zip(document.pages, shown, strict=True):
-        for key in {place(box) for box in boxes if small(box, page)}:
+    shown = [
+        [
+            (list(box), page.image_data[i] if i < len(page.image_data) else None)
+            for i, box in enumerate(page.image_boxes)
+            if _big(box)
+        ]
+        for page in document.pages
+    ]
+    pages_at: Dict[Tuple[Any, ...], int] = {}
+    for page, items in zip(document.pages, shown, strict=True):
+        for key in {(place(box), data) for box, data in items if data and small(box, page)}:
             pages_at[key] = pages_at.get(key, 0) + 1
     furniture = {key for key, n in pages_at.items() if n > 1}
-    return [[box for box in boxes if place(box) not in furniture] for boxes in shown]
+    return [[box for box, data in items if (place(box), data) not in furniture] for items in shown]
 
 
 def _union_box(boxes: Sequence[Sequence[float]]) -> List[float]:
@@ -760,8 +788,9 @@ class DigitalDocument:
     #: (`overprinted_glyphs`).
     overprinted_glyphs: int = 0
     #: What the PDF light engine's picture rules did (`digital_graphics`, #5): pictures kept, images
-    #: merged, groups dropped and why, lines of text inside pictures left out, figure-only pages.
-    #: The run's paradata record them. Empty when no rule ran (an office document, a text input).
+    #: merged, groups dropped and why, images and strokes cut by their clip, and the lines of
+    #: pictures' text by the part they lie on (`figure_text:<part>`). The run's paradata record
+    #: them. Empty when no rule ran (an office document, a text input).
     picture_stats: Dict[str, int] = field(default_factory=dict)
 
     def all_lines(self) -> List[DigitalLine]:

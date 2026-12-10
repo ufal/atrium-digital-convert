@@ -208,7 +208,9 @@
           ]
         }
       ],
-      "textLayer": "digital"
+      "textLayer": "garbled",
+      "needsAtr": true,
+      "needsAtrReason": "lost letters: 8 of 46 words (17%) on the page, its running header and footer included, lost a letter to a glyph without a Unicode mapping (U+FFFD), at least 5% (LOST_LETTER_WORD_SHARE). The page has a text layer; it is missing letters, so the ATR reads the page again."
     },
     {
       "pageNumber": 3,
@@ -438,8 +440,8 @@
         },
         {
           "page": 2,
-          "route": "text-layer",
-          "text_layer": true
+          "route": "atr",
+          "text_layer": false
         },
         {
           "page": 3,
@@ -454,8 +456,8 @@
       ],
       "counts": {
         "by_route": {
-          "text-layer": 2,
-          "atr": 2
+          "text-layer": 1,
+          "atr": 3
         }
       }
     }
