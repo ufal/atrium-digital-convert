@@ -11,8 +11,10 @@
 > 11-03) · **Starting set of the pilot phase: v1.4.4-beta** (`fac54b1`, 2026-11-04; immutable, with `images.json`; atrium-project#77);
 > **v1.4.5-beta** (11-06, the Galaxy entry point) · **v1.4.7-beta** (11-08, atrium-project#10's fixes) · **v2.0.0-beta** (2026-11-28, `27f94a5`: record 2.0,
 > docproc, atrium-project#84's decisions; immutable, with `images.json`); v1.4.3-beta and v1.4.6-beta were
-> tagged, not released. `test` = `main` = the tag. Hub workflows pinned to `ff0a8ea` (`v1`). Latest entry:
-> 2026-11-29 (#8: the DM command line re-based on record 2.0, not pushed)._
+> tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
+> research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
+> experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
+> Latest entry: 2026-12-10, second round (#5: Dana's open points and the 15-PDF residues; the cluster job; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -1938,4 +1940,270 @@ Documentation only; no code, test or configuration change.
 * **CI:** `max-skips` 23 → 18: the decision-model, document-type and Tesseract tests that skipped are gone.
 * **Branch:** `research` is cut from `test` before this pull request merges; afterwards it takes fixes from `test`
   file by file, never by merge or rebase.
+* **Not pushed.**
+
+## 2026-12-06 — before 2.1.0-beta: a resurrected test removed, the moved parts named with their links
+
+* **Asked (the user, 12-06):** review `test`, `main` and `research` and close the gaps before 2.1.0-beta; `research`
+  never tracks `test` and takes the files `test` updated by name at each tag release.
+* **Found:** `test` = `main` = `ed89a87`, a merge of an older, unrelated history (`7d3aa7b`, root `904923f`) into
+  `test` and `main`, pushed without a pull request. Its only change to the tree brings back
+  `test_a_strict_run_accepts_an_amcr_seed_and_stamps_the_run`, which #10 (record 2.0) removed and which fails:
+  `convert()` has no `strict`. `research` (`e2953a4`) is synced from `6dcca4c` and lost no file.
+* **Fixed:** the test is removed again; `tests/test_digital_to_json.py` equals `6dcca4c`'s. Merging this pull request
+  gives `test` a checked commit for the tag. The extra history stays: nothing is force-pushed.
+* **Docs:** the README's "On the `research` branch" section names every moved part with a link;
+  `data_samples/README.md` names the Docling docprocs; the `v2.1.0-beta` row links the branch; CONTRIBUTING's research
+  section says how it is synced.
+* **Logs:** Status lines in plans and digests 5, 8 and 9; a note in `doc-schema-v2.plan.md` (the engine is light only).
+* **The sync at each tag:** the pull request carries this repository's script, rehearsed with this branch standing in
+  for `v2.1.0-beta`.
+* **Not pushed.**
+
+## 2026-12-07 — #5, #9: the user's answers before the meeting with Dana (12-08)
+
+* **Decided (the user, 12-07):**
+  * **Office documents:** the field reports uploaded to AMČR now are office documents, and this repository has met
+    only invented ones, so real samples are needed: the formats in use and about 15 reports, kept private. Asked
+    through David Novák.
+  * **Limits:** originals over 3,500 pages are unrealistic; `MAX_UPLOAD_MB` stays at 250. Open: `MAX_PAGES` is
+    2,000, so a report of 2,001–3,500 pages is refused today.
+  * **Missing Czech letters:** search matters; how often it happens is asked of Dana before a remedy is chosen.
+* **Drafted for the meeting:** plans drawn as vectors (asked of David too), text inside pictures and office
+  documents in detail. PDFs OCR'd before upload go to David instead. After the user's review, also: how often
+  letters are lost and pages are rotated or cropped, and how typical the reports read by the ATR in full are.
+* **Posted (the user, 12-07):** the questions for Dana at 19:36
+  ([comment](https://github.com/ufal/atrium-digital-convert/issues/5#issuecomment-7493760158)); the list for David on
+  atrium-project#84 at 19:44.
+* **Found:** `docs/evaluation/amcr-samples.md` names the removed `OCR_LAYER_DOCUMENT_SHARE` (line 24), and its counts
+  on lines 20–22 are the 1.x results re-sorted, not a v2 run; both are fixed with the re-run of the 15 PDFs.
+* **Logs:** Status lines in plans 5 and 9; "Where it stands — 2026-12-07" in 5.
+* **Not pushed.**
+
+## 2026-12-09 — #5: Dana's review of the samples (12-08), for 2.1.0-beta
+
+* **Asked (the user, 12-08/09):** Dana's notes on the demo samples (4 PDFs, private) and the meeting's answers:
+  one photo is one picture; no logos or backgrounds as pictures (a 3 % floor, a 90 % ceiling); images closer than
+  10 pt merged on every page; text inside pictures kept only when long and not a batch of letters and numbers, a
+  figure-only page keeping its three longest lines; doubled letters of a shadowed font fixed with a note in the
+  output; only the damaged pages re-read, a page losing letters among them; tables low priority; PDFs only.
+* **Found:** each raster of 24 pt or more was its own figure, a PDF's vector drawings were only counted, text inside
+  pictures was never filtered, `_overprints` missed shadows offset by more than half a narrow letter and left no
+  note in the docproc, and lost-letter pages stayed `digital` (#9 point 3).
+* **Built:** `api_util/digital_graphics.py` (members, groups, drawing sheets, repeats, sizes; the text rule),
+  called from `extract_pdf` after the furniture passes, so a picture never decides a page's text layer; the shadow
+  and letter-pair rules in `_overprints` and `_undouble`, with `DigitalLine.repairs`; the lost-letter rule in
+  `assess_page`; four settings (`LOST_LETTER_WORD_SHARE`, `FIGURE_MIN_PAGE_SHARE`, `FIGURE_MAX_PAGE_SHARE`,
+  `FIGURE_MERGE_GAP_PT`); the figure flags and the line flag in the writer; the rules and their counts in the
+  paradata `parameters`, as the overprint rule's are. No schema change: Block and Line `flags` are an open
+  vocabulary.
+* **Tests:** four synthetic fixtures (`shadow_heading.pdf`, `split_picture.pdf`, `vector_plan.pdf`,
+  `logo_title.pdf`; manifest regenerated), `tests/test_digital_graphics.py`; the lost-letter tests and the two
+  figure tests whose full-page scans are no figures any more rewritten. Fast lane: 980 passed, 6 skipped,
+  with fastapi installed; `ruff check` clean, the touched files `ruff format`ted; `atrium_openapi.py check` current.
+* **Checked on the demo zip:** locally, outputs in the scratchpad only (see `plans/5.plan.md`).
+* **Docs:** `docs/reference/formats.md`, `docs/how-it-works.md`, `docs/reference/paradata.md`,
+  `docs/configuration.md`, `.env.example`, `service/README.md`, `docs/evaluation/amcr-samples.md`, `README.md`,
+  the `v2.1.0-beta` row of `CONTRIBUTING.md`.
+* **Not pushed.**
+
+## 2026-12-09 — atrium-project#84 Q23: the job crate through `/reformat`
+
+* **Asked (the user, 12-08/09):** every service operation that returns paradata takes and returns the hub's job
+  crate (one block per service, merged into `paradata/<distribution>`). `/describe` stays parked.
+* **Found (#35's checks):** the re-vendored modules read `ATRIUM_PARADATA_JOB` and `ATRIUM_PARADATA_JOB_ON_RERUN`,
+  and `service/openapi.json` lacked the new reason code. So the env contract, the API contract and the docker smoke
+  failed.
+* **Done (not pushed):**
+  * `/reformat` takes `paradata_job` (a form part, checked before the conversion) and returns it with the call's run
+    in digital-convert's block.
+    * A part that is not a job crate gets 422 `invalid_paradata_job`.
+    * A re-run under `ATRIUM_PARADATA_JOB_ON_RERUN=fail` gets 409, which the operation declares.
+    * `service/openapi.json` is re-exported. `/describe` is unchanged.
+  * The command line joins the job crate with `--paradata-dir`. A command-line run and a call on the same original
+    are one step (the hub's follow-up keys a re-run on the record type and the inputs), so the later replaces the
+    earlier.
+  * `scripts/revendor_shared.sh` is removed: a stale copy covering 9 of the 27 shared files. The hub's
+    `scripts/revendor_shared.sh` replaces it.
+  * `.env.example` documents the two variables.
+  * Docs:
+    * `service/README.md`: the field, the answer, the errors and the setting. Its "What a page shows" paragraph
+      was still #9's (no vector figures in a PDF) and now says what #5 does;
+    * `docs/reference/paradata.md`;
+    * the CONTRIBUTING `v2.1.0-beta` row.
+* **Tests:** `tests/test_paradata_job.py`, 9 cases:
+  * the answer, and the unchanged answer without the part;
+  * the re-run policy (other settings on the same original replace; `fail` gives 409);
+  * a part that is not a job crate, refused before the conversion;
+  * `/describe` takes no part;
+  * the command line joins the job crate, and a call then replaces its run (the same docproc);
+  * a run without a paradata file joins none.
+  * The fast lane gives 1025 passed, 6 skipped.
+* **Not pushed;** the pins move after the hub merges.
+
+## 2026-12-10 — #5: motyc's note (12-09): the text of pictures kept and labelled; repeats by content
+
+* **Asked:**
+  * motyc (12-09): a rule should be grounded or simple; no hard limit such as "its 3 longest lines stay as the
+    title";
+  * the user (12-09/10):
+    * nothing is skipped: the text that is part of a plan or a graphic is labelled as the picture's;
+    * a picture's boundary comes from the page's own elements: parts, drawn frames, embedded drawings, clips;
+    * a line inside the box of merged pictures only is page text;
+    * only digital-convert's `/reformat` output counts (no page-classification, no ocr-postprocess);
+    * a repeat is the same content at the same place (12-10).
+* **Found on the 15 PDFs (12-09 run, then locally):**
+  * the 12-08 text rule left out 8,053 lines;
+  * thin filled rectangles counted as strokes, so tables drawn with them were pictures (1,091 lines lost on 8
+    pages); images under text were picture parts, and clips were ignored;
+  * the 12-08 repeat rule ("at the same place on more than one page") dropped the photos of photo plates: 3,303.
+    A probe found different image data in 3,615 placements at repeated places, the same in 12;
+  * once clips counted, two photos shown through one frame looked like a repeat (fixed by where they are
+    placed);
+  * the same code gives different table cells on Python 3.11 and 3.13 (two tables), so the comparisons ran on
+    3.11, the service's.
+* **Built (not pushed):**
+  * `digital_graphics.py`:
+    * a picture's parts (`PagePicture.areas`), its drawn frame (`frame_pictures`: one picture inside, at most
+      90 % of the page, under 25 % text), thin filled rectangles as rules, images under text as its background;
+    * `holder` and `form_picture`;
+    * repeats by `Candidate.placed` and `Candidate.content`;
+    * the text rule (`keeps_figure_text`, `figure_only`, `FIGURE_TEXT_*`) is gone;
+  * `digital_pdf.py`:
+    * the census reads image placements and visible boxes, clipped paths and embedded drawings with pypdfium2
+      (`_page_graphics`), carried to pdfplumber's frame (`_reader_frame`);
+    * `_shown_images`, `_clip_strokes`, `_image_data`;
+    * `_figure_text` marks the picture's lines (`_Unit.picture`) and drops none; they are written after the body,
+      in region `figure`;
+  * `docproc_writer.py`: the figure's `.t0` child block and `children`; `labels-dropped` is gone;
+  * `layout_md.py`, `json_to_md.py`: the `FIGURE_TEXT` cues. `CONVERTER_ID` stays `json_to_md@1.1`: records never
+    carry the region, and the cue is additive;
+  * `digital_to_json.py`: the paradata (`figure_text_lines` by part, the clip counters, `figure_frames`,
+    `images_text_background`, the `repeated` rule; `figure_text_lines_dropped` and `figure_only_pages` gone);
+  * `pdf_coverage.py`: `to_page`, `object_box`;
+  * `digital_ir.py`: `REGION_FIGURE`, `FIGURE_GROUP_PREFIX`, `DigitalLine.picture`, `PagePicture.areas`.
+* **Tests:**
+  * 11 synthetic fixtures (`chart_frame`, `plate_frame`, `plan_sheet`, `photo_pair`, `grid_table`, `title_strips`,
+    `clipped_map`, `framed_photos`, `photo_plates`, `form_plan`, `rotated_clip`); the manifest is regenerated;
+  * `tests/test_digital_graphics.py`, `test_json_to_md.py`, `test_layout_md.py`;
+  * the fast lane gives 1044 passed, 6 skipped, on Python 3.13 and 3.11. `ruff` is clean,
+    `make_fixtures.py --verify` passes, `atrium_openapi.py check` is current and `check_version.py` agrees.
+* **Checked on the 15 PDFs** (Python 3.11, against the unchanged head; outputs in the scratchpad only):
+  * no word is missing, 11,433 words are back, and no page changes its route;
+  * 6,984 lines of picture text on 175 pages: drawing 3,500, sheet 3,089, image 390, form 4, frame 1;
+  * pictures 993 → 3,807; repeats 3,303 → 500; headings 879 → 870;
+  * the command line equals `/reformat` byte for byte on 3 documents;
+  * Dana's pages are in `plans/5.plan.md`.
+* **Docs:** `docs/reference/formats.md`, `docs/how-it-works.md`, `docs/reference/paradata.md`,
+  `docs/reference/markdown.md`, `schemas/docproc/README.md`, `service/README.md`, `README.md`,
+  `docs/evaluation/amcr-samples.md`, the CONTRIBUTING `v2.1.0-beta` row; `data_samples/` is made again.
+* **Not pushed.**
+
+## 2026-12-10 (second round) — #5: Dana's open points and the residues of the 15-PDF check
+
+* **Asked:**
+  * the user (12-10): solve the remaining problems of the 15 samples and of Dana's notes (12-08);
+  * the user's decisions: lost letters keep 5 % and two words, but count the running header and footer; an image
+    of exactly one colour is a fill (a 95 % share would have dropped 47 raster line drawings and a bitonal scan);
+    headings need a letter; office repeats compare content;
+  * later the same day: a broader cluster job (every page, `/reformat`'s request setups, the settings of the rules,
+    a counts archive and a files archive, the branch fetched first); Dana's pages for quick checks; the zip of the
+    changes and a fuller description for the pull request (atrium-digital-convert#37, `test-digital`).
+* **Found (read-only probes on the 15 PDFs):**
+  * Python 3.11 against 3.13: pdfplumber's grids are the same, but 22 merged positions of 2 tables have their
+    centre on a cell edge, and one bit of the edge (3.12's compensated `sum()`) decides the owner;
+  * ruled tables: the fill share (34 %) left out 12 real tables (CTX201400303 p. 42 "Tabulka 4" and pp. 169–177,
+    CTX201703695 p. 183) and 6 caption boxes; "text in two cells or more" keeps the 12 and drops the 6 and 2 more;
+  * unruled tables: CTX201900002 p. 30's columns are the bands every line leaves free (gutters 6–156 pt, word
+    spaces 2–2.6 pt). Two refinements came from the plan sheets and a catalogue:
+    * columns must line up: real tables in 75 % of their lines or more, plan labels beside a legend in 33 % or
+      less (CTX201303221 p. 377 was a 113 × 3 "table"); and in three lines at least, since two labels of a small
+      block line up by chance (pp. 300, 308);
+    * CTX201703695 pp. 25–57 are a catalogue typed with tab stops: an entry's second line fills 4–5 of 7 columns,
+      a real table's continuation 1–3. Such a line is now a row of its own;
+    * a header whose first cell sits on lines of its own (CTX201006925 pp. 67–69) gave a table with "S01-001 S01"
+      in one cell: a column that mostly holds two runs of text is two columns, and no table starts there;
+    * a header centred over a column split its gutter (CTX201900002 p. 30 lost its header row): a gutter now stays
+      open while any of its bands does;
+  * headings: 31 of 870 hold no letter. Once the catalogue's tables left the body count, CTX201703695's body size
+    became its 9 pt appendix, and 2,200 lines of 11 and 12 pt "headings" (27 % and 14 % of its text) appeared;
+    real heading sizes set 4.3 % of a report's text at most;
+  * fills: 101 images are exactly one colour (stencil masks; flat colours in CTX201006925 and CTX200914045);
+    decoding every image costs 25 s over the 15 (231 JPEG 2000 photos of CTX201800066 alone 11 s), and the one-colour
+    ones take 339 bytes at most;
+  * speed: the 0.01 pt rounding in the cell test, run 30 million times on one report, slowed the 15 from 319 s to
+    426 s.
+* **Built (not pushed), `api_util/digital_pdf.py` unless said:**
+  * `_q`, `_centre`, `_cell_box`: positions to 0.01 pt, each word's and cell's once; `_covering` gives an edge to the
+    first cell in reading order;
+  * `_plausible_table`: `TABLE_MIN_FILLED_CELLS` (2) replaces `TABLE_MIN_FILL`;
+  * `_unruled_tables`, `_unruled_block`, `_narrow`, `_unruled_cells`, `_lined_up`, `_table_unit`: tables by gutters
+    (`UNRULED_*`; `UNRULED_ALIGN_TOLERANCE` new, `UNRULED_MAX_CELL` gone); `_figure_text` reads an unruled table most
+    of whose segments lie on a picture as those segments;
+  * `_one_colour`, `_masked`, `ONE_COLOUR_*`; `digital_graphics.fill_members`: an image of one colour is a fill
+    member; the paradata count `images_one_colour` and name the rule `pictures.one_colour_image`;
+  * `_assign_headings`: a letter, and `HEADING_MAX_SIZE_SHARE` with `HEADING_SECOND_BODY_MIN_CHARS`;
+  * `digital_ir.damaged_page_words` (header and footer counted), `DigitalPage.image_data`, `_raster_pictures` by
+    content; `render_place.place` carries the digests; `digital_to_json.py`, `digital_report.py`: the reason, the
+    report and the paradata (`lost_letters.scope`).
+* **Tests:** fixtures `sparse_matrix`, `photo_list`, `one_colour` (the manifest regenerated); new tests for the
+  photo list, the sparse matrix, the edge owner, a header centred over its column, plan labels beside a legend, a
+  header without its first cell, a catalogue's second line, one-colour images (and the size gate), lost letters in
+  the footer, headings with a letter and a second body, office photos at one place.
+* **Checked on the 15 PDFs** (here; outputs in the scratchpad only):
+  * the docprocs and Markdown are identical on Python 3.11 and 3.13;
+  * against `067456c` (3.11): no text is missing (9 words counted twice there are counted once); CTX202000362 has 76
+    of 83 pages on the ATR (40 more), no other route changes; tables 747 → 798 on 73 pages; pictures 3,807 → 3,793
+    (CTX200914045's coloured bars); headings 870 → 833; 274 s instead of 319 s;
+  * Dana's pages: CTX201400303 p. 42 holds "Tabulka 4" (20 × 31) beside the 12 × 19 table; CTX201900002 p. 30 is
+    15 × 8 with its header; CTX202000362 sends 76 of 83 pages to the ATR;
+  * the command line equals `/reformat` byte for byte in every request setup (the cluster job, run here on 3 and on
+    4 documents).
+* **Residues:** CTX201400303's title pages (the volume title on a decoration image); the 3 % floor (2 pictures);
+  CTX202100048 p. 52's title band; the tab-typed catalogue reads as small tables where 2–3 entries share their
+  wording; CTX201703695's 7 bold titles at its catalogue's size are no headings.
+* **The cluster job** (`digital_born_job.sh`, delivered whole): `test-digital`'s head fetched first; every page,
+  or Dana's alone (`PAGES=dana`); `/reformat` as `markdown`, `amcr` and `bare` with three refusals; 14 settings of
+  the rules; Dana's pages one by one; a counts archive and a files archive.
+* **Not pushed.**
+
+## 2026-12-10 (third round) — #5: the gaps after the cluster run, for 2.1.0-beta
+
+* **Asked:**
+  * the user (12-10): find what remains from the PDFs, Dana's notes and the cluster run on `test` after
+    atrium-digital-convert#37 (`e3d2206`, job 7639673), and plan how to solve it;
+  * the user's decisions: an image floor of 1 % with drawings at 3 %; CTX202000362's lost letters decided for the
+    whole document; fixes first, then the `research` sync and one cluster run with every engine; captions, list
+    items and footnotes included.
+* **Found (read-only probes on the run and the PDFs):** 374 labels read apart from their values on 6 reports;
+  CTX202000362's 7 pages without a damaged word; 25 photos under the 3 % floor; 124 pictures of 7 reports merging
+  photos set 1.5–10 pt apart (2,173 pairs of images touch or overlap, 2 more within 1 pt, none between 1 and
+  1.5 pt); 54 captions typed as headings; symbol bullets; footnotes never marked.
+* **Changed:**
+  * `digital_pdf._label_values` (`LABEL_MIN_LINES`, `LABEL_MAX_GAP`): a label column's labels joined to the segment
+    after them, and to the value lines beside the column that overlap them; such a line does not break the column;
+  * `digital_to_json._assess_document` (`LOST_LETTER_DOCUMENT_SHARE`, 0.5, a setting): when half of a PDF's
+    text-layer pages are `garbled`, its other text-layer pages with a letter are too; paradata
+    `lost_letters.document_share`;
+  * `digital_graphics`: `FIGURE_MIN_IMAGE_SHARE` (0.01, a setting) for a picture holding an image;
+    `IMAGE_TOUCH_PT` (1 pt) for two images in `group_members`; paradata `pictures.min_image_share`,
+    `pictures.image_gap_pt`;
+  * captions (`CAPTION_*`, `_mark_captions`), list items (`LIST_*`, `_mark_lists`) in `normalize`, footnotes
+    (`FOOTNOTE_*`, `_mark_footnotes`, `_references`) in `digital_pdf`; `DigitalLine.caption`, `list_marker`;
+    `DigitalDocument.structure_stats`; `docproc_writer` writes `caption` (`parentBlockId`, `captionBlockId`),
+    `list_item` (`listMarker`) and `footnote`; `json_to_md._note_id` reads a PDF note's mark; paradata
+    `structure`, `captions_num`, `list_items_num`, `footnotes_num`.
+* **Tests:** fixtures `label_values` (a value off its label's baseline) and `structure`; `split_picture`'s tiles
+  touch; new tests for the document rule, the image floor, the touch rule, the label column, captions, list
+  markers and footnotes; each fails without its rule.
+* **Checked on the 15 PDFs** (here; outputs in the scratchpad only):
+  * the docprocs and Markdown are identical on Python 3.11 and 3.13;
+  * against `e3d2206`: no word missing or added; CTX202000362 82 of 83 pages on the ATR (p. 81 is coordinates
+    only); pictures 3,793 → 4,030; headings 833 → 810; 440 captions, 212 list items, 26 footnotes; lines that are a
+    label alone 812 → 545; tables unchanged (798);
+  * renders of the changed pictures: plates of photos and drawings split into their photos, a cover collage into
+    its 3 photos; title-page logos of 1–3 % are pictures now;
+  * the new passes cost 0.27 s on a 431-page report.
+* **Residues:** captions beside a figure or further than 1.5 line heights; "o" bullets; a value run into the next
+  label in one segment.
 * **Not pushed.**

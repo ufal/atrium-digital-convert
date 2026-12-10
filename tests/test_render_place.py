@@ -330,14 +330,33 @@ def test_a_drawing_counts_once_on_the_first_visual_line_of_its_line():
 
 
 def test_a_logo_repeated_on_every_page_is_not_a_graphic():
+    """The same image (its data) at the same place on several pages is a logo."""
     from api_util.digital_ir import page_graphics
 
     native = _native([("První strana.", "p0"), ("Druhá strana.", "p1")])
     rendered = _rendered([["První strana."], ["Druhá strana."]], images=[2, 1])
     logo = [500.0, 20.0, 560.0, 60.0]
     rendered.pages[0].image_boxes = [list(logo), [60.0, 200.0, 400.0, 500.0]]
+    rendered.pages[0].image_data = ["logo", "photo"]
     rendered.pages[1].image_boxes = [list(logo)]
+    rendered.pages[1].image_data = ["logo"]
     assert page_graphics(place(native, rendered)) == [1, 0]
+
+
+def test_different_photos_at_one_place_are_graphics_on_every_page():
+    """A page template showing a different photo at the same place on every page (a photo plate,
+    #5 12-10): each is a picture. An image whose data is unknown is no repeat either."""
+    from api_util.digital_ir import page_graphics
+
+    native = _native([("První strana.", "p0"), ("Druhá strana.", "p1")])
+    rendered = _rendered([["První strana."], ["Druhá strana."]], images=[1, 1])
+    for page, data in zip(rendered.pages, ("photo-1", "photo-2"), strict=True):
+        page.image_boxes = [[60.0, 200.0, 400.0, 500.0]]
+        page.image_data = [data]
+    assert page_graphics(place(native, rendered)) == [1, 1]
+    for page in rendered.pages:
+        page.image_data = []
+    assert page_graphics(place(native, rendered)) == [1, 1]
 
 
 def test_a_scan_on_every_page_is_a_graphic_on_every_page():

@@ -15,7 +15,9 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   from the vertical gaps, a DOCX paragraph, a sheet, a TXT paragraph, a JSON string value), ids
   ``p{page}-b{n}`` (``n`` from 0), ``readingOrder``
   dense from 0. The type follows the line style: ``heading`` with ``level``, ``header``,
-  ``footer``, ``footnote``, else ``paragraph``. A table is one ``table`` block with its
+  ``footer``, ``footnote``, ``caption`` (since 12-10: linked to its figure or table, ``parentBlockId``
+  on it and ``captionBlockId`` on the target), ``list_item`` (with its ``listMarker``), else
+  ``paragraph``. A table is one ``table`` block with its
   ``cellGrid`` and its plain text (rows by line, cells by tab). A block's ``content`` is its
   lines joined by line breaks, its ``bbox`` the union of its line boxes. Each picture the page
   shows (``digital_ir.page_pictures``: a raster image of at least 24 pt that is not a repeated logo,
@@ -26,7 +28,21 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   rendering could not box is a ``figure`` without a ``bbox``.
 * **lines** -- every text block carries its ``lines[]``: the text, the measured box, its
   ``bboxPrecision`` (``measured`` or ``absent``), and the decode verdict as ``flags``
-  (``decode:garbled``, ``decode:inverted``: ``atrium_vocab.DECODE_FLAGS``; D18 rule 2).
+  (``decode:garbled``, ``decode:inverted``: ``atrium_vocab.DECODE_FLAGS``; D18 rule 2). A line whose
+  glyphs were painted twice and read once (a text shadow, fake bold, a doubled header font) also
+  carries ``repair:doubled-glyphs`` (#5): how the text was read, not a verdict on it.
+* **figures of a PDF** (``digital_graphics``, #5) -- images and drawings close together are one
+  picture, its ``bbox`` their union (each image and stroke where its clipping path shows it, and a
+  drawn frame around the picture when it has one); corner logos, backgrounds and full-page scans are
+  none. Its ``flags`` say what it is made of (``source:raster``, ``source:vector``, ``source:mixed``)
+  and how many images it merges (``images:<n>``, when more than one).
+* **the text of a picture** (#5, 12-09) -- every line that is part of a picture (it lies on one of the
+  picture's images, drawings, drawing sheet or drawn frame, or it is a text object of the embedded
+  drawing that draws it; ``digital_pdf._figure_text``) is kept, and none is chosen by what it says. It
+  is the figure's child block, as the schema writes the text found in a figure: ``p{page}-b{n}.t0``,
+  ``type`` ``text``, ``parent`` the figure's id, with its ``content`` and ``lines`` like any text block,
+  right after the figure, whose ``children`` names it. It is not in the page's other blocks, so it
+  changes none of their reading order, paragraphs or headings.
 * **routing** -- ``metadata.routing.pages[]`` lists every page: ``page``, ``route``
   (``text-layer``, ``atr``, ``empty``) and ``text_layer`` (whether the page's text layer is
   used), and nothing else (atrium-project#84 decision 6: the ``graphics`` and ``tables`` counts of
@@ -81,6 +97,10 @@ ROUTE_EMPTY = "empty"
 
 #: digital-convert's decode verdicts, as line flags (`atrium_vocab.DECODE_FLAGS`).
 DECODE_FLAGS: Tuple[str, ...] = ("decode:garbled", "decode:inverted")
+
+#: How the light engine repaired a line's text, as line flags (`DigitalLine.repairs`, #5): a note
+#: on how it was read, not a verdict on it.
+REPAIR_FLAG_PREFIX = "repair:"
 
 #: `sourceFormat` per input kind (`digital_to_json.sniff()`).
 SOURCE_FORMATS: Dict[str, str] = {
@@ -152,9 +172,24 @@ def _line(line: DigitalLine, place: Callable[[Sequence[float]], List[float]]) ->
         out["bboxPrecision"] = "absent"
     if line.lang and len(line.lang) == 2 and line.lang.isalpha():
         out["language"] = line.lang.lower()
+    flags = []
     if line.decode and "decode:" + line.decode in DECODE_FLAGS:
-        out["flags"] = ["decode:" + line.decode]
+        flags.append("decode:" + line.decode)
+    flags.extend(REPAIR_FLAG_PREFIX + repair for repair in line.repairs)
+    if flags:
+        out["flags"] = flags
     return out
+
+
+def _figure_flags(picture: PagePicture) -> List[str]:
+    """A PDF picture's flags (#5): what it is made of and how many images it merges. None for an
+    office document's drawings."""
+    flags = []
+    if picture.source:
+        flags.append(f"source:{picture.source}")
+    if picture.images > 1:
+        flags.append(f"images:{picture.images}")
+    return flags
 
 
 def _block_type(lines: Sequence[DigitalLine]) -> Tuple[str, Optional[int]]:
@@ -165,6 +200,10 @@ def _block_type(lines: Sequence[DigitalLine]) -> Tuple[str, Optional[int]]:
         return "footer", None
     if first.region == REGION_FOOTNOTE:
         return "footnote", None
+    if first.caption:
+        return "caption", None
+    if first.list_marker:
+        return "list_item", None
     if first.heading_level:
         return "heading", max(1, min(6, int(first.heading_level)))
     return "paragraph", None
@@ -206,11 +245,14 @@ def _groups(page: DigitalPage) -> List[Tuple[str, List[DigitalLine]]]:
     """The page's lines as blocks in reading order: `(kind, lines)`, kind `table` or `text`.
 
     Consecutive lines of one `group_id` are one block; every cell line of one table is that
-    table's block, placed where its first cell line is."""
+    table's block, placed where its first cell line is. The text of a picture is its figure's block
+    (`_page`), not one of these."""
     groups: List[Tuple[str, List[DigitalLine]]] = []
     tables: Dict[str, List[DigitalLine]] = {}
     previous: Optional[str] = None
     for line in page.lines:
+        if line.picture is not None:
+            continue
         key = _table_key(line.group_id)
         if key is not None:
             if key not in tables:
@@ -233,10 +275,35 @@ def _groups(page: DigitalPage) -> List[Tuple[str, List[DigitalLine]]]:
     return groups
 
 
+def _figure_text_block(
+    figure: Dict[str, Any],
+    lines: Sequence[DigitalLine],
+    reading_order: int,
+    place: Callable[[Sequence[float]], List[float]],
+) -> Dict[str, Any]:
+    """The text of a picture as its figure's child block (#5, 12-09; the schema's `.t0` child):
+    after the figure in reading order, the figure's `children` naming it."""
+    child_id = f"{figure['id']}.t0"
+    figure["children"] = [child_id]
+    block: Dict[str, Any] = {"id": child_id, "type": "text"}
+    bbox = _union([place(line.bbox) for line in lines if line.bbox])
+    if bbox is not None:
+        block["bbox"] = bbox
+    block["readingOrder"] = reading_order
+    block["confidence"] = 1.0  # native text extraction, as every other text block
+    block["parent"] = figure["id"]
+    block["content"] = "\n".join(line.text for line in lines)
+    block["lines"] = [_line(line, place) for line in lines]
+    return block
+
+
 def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, Any]:
     place = _placer(page)
     tables = {str(t.group_id or t.table_id): t for t in page.tables}
     blocks: List[Dict[str, Any]] = []
+    # #5, 12-10: what each caption captions (`DigitalLine.caption`), and the block of each target.
+    captions: List[Tuple[Dict[str, Any], str]] = []
+    targets: Dict[str, Dict[str, Any]] = {}
     for kind, lines in _groups(page):
         n = len(blocks)
         if kind.startswith("table:"):
@@ -246,6 +313,8 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
             block = {"type": block_type, "content": "\n".join(line.text for line in lines)}
             if level is not None:
                 block["level"] = level
+            if block_type == "list_item":
+                block["listMarker"] = lines[0].list_marker
             block["lines"] = [_line(line, place) for line in lines]
         bbox = _union([place(line.bbox) for line in lines if line.bbox])
         ordered: Dict[str, Any] = {"id": f"p{page.page_index}-b{n}", "type": block["type"]}
@@ -255,14 +324,36 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         ordered["confidence"] = 1.0  # native text extraction (the schema's own convention)
         ordered.update({k: v for k, v in block.items() if k != "type"})
         blocks.append(ordered)
-    for picture in pictures:
+        if kind.startswith("table:"):
+            targets["table:" + kind.split(":", 1)[1]] = ordered
+        elif block["type"] == "caption":
+            captions.append((ordered, str(lines[0].caption)))
+    # Block ids count the page's blocks, a figure's text block (`.t0`) not among them, as the ATR
+    # numbers them; `readingOrder` counts every block.
+    for index, picture in enumerate(pictures):
         n = len(blocks)
-        figure: Dict[str, Any] = {"id": f"p{page.page_index}-b{n}", "type": "figure"}
+        number = sum(1 for block in blocks if "parent" not in block)
+        figure: Dict[str, Any] = {"id": f"p{page.page_index}-b{number}", "type": "figure"}
         if picture.bbox:
             figure["bbox"] = [round(float(v), 3) for v in place(picture.bbox)]
         figure["readingOrder"] = n
         figure["confidence"] = 1.0
+        flags = _figure_flags(picture)
+        if flags:
+            figure["flags"] = flags
         blocks.append(figure)
+        targets[f"figure:{index}"] = figure
+        own = [line for line in page.lines if line.picture == index]
+        if own:
+            blocks.append(_figure_text_block(figure, own, len(blocks), place))
+
+    for caption, key in captions:
+        target = targets.get(key)
+        if target is not None:
+            caption["parentBlockId"] = target["id"]
+            target["captionBlockId"] = caption["id"]
+        else:  # its figure or table is not written: a paragraph again
+            caption["type"] = "paragraph"
 
     out: Dict[str, Any] = {"pageNumber": page.page_index}
     width, height = page.frame.size if page.frame is not None else (page.width, page.height)

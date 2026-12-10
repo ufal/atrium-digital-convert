@@ -25,14 +25,17 @@ headings, tables and positions, or need to know which of its pages still need te
 
 Two workflows:
 
-- **Visual.** A PDF page whose text layer does not decode, is an earlier OCR run, or has no text needs the ATR,
-  and the whole document goes through the ATR once, with those pages forced. An office document is read as its own
+- **Visual.** A PDF page whose text layer does not decode or loses letters to unmapped glyphs (5 % of its words or
+  more), is an earlier OCR run, or has no text needs the ATR, and the whole document goes through the ATR once,
+  with those pages forced. An office document is read as its own
   text, in full from its XML (tables, notes, text boxes, equations, SmartArt and chart text included), and placed on
   the pages LibreOffice renders, so it gets page numbers and boxes in pt like a PDF. The PDF rule holds for it too:
   a page with no text of its own (no line outside its running header and footer) that shows a picture, such as a
   pasted scan, needs the ATR; a page of a table, a chart or a text box alone keeps its text, and so does a page of
-  text with a photo. Each picture a page shows (an image of 24 pt or more that is not a repeated logo; a chart,
-  SmartArt diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
+  text with a photo. Each picture a page shows (in a PDF, images and drawings within 10 pt of each other merged
+  into one, images only when they touch, a photo from 1 % of the page and a drawing from 3 % up to 90 %, the text
+  that is part of it kept as its own block; a chart, SmartArt
+  diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
   forced pages, the pages holding one are the ones page-classification reads, from the PDF or from an office
   document's rendered PDF.
 - **Textual.** Text with nothing to render: a spreadsheet's rows, a text file's lines, every CSV column, every JSON
@@ -151,8 +154,10 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
-  columns of short lines), footnotes are not marked, and Docling's own table cells keep doubled letters. Unruled
-  tables of three or more columns, letter-spaced captions and doubled letters are repaired
+  columns of short lines), and Docling's own table cells keep doubled letters. Unruled tables of three or more
+  columns (centred cells, cells that run together, cells of two lines), letter-spaced captions and doubled letters
+  are repaired; a form's labels are read with their values, and captions, list items and footnotes are blocks of
+  their own
   ([the AMČR samples](docs/evaluation/amcr-samples.md)).
 - **Office documents, XLSX and XLS need LibreOffice; a PDF needs pypdfium2.** The images carry both. Without them a
   DOCX, DOC, ODT, RTF, XLSX or XLS, or a PDF, fails with `dependency_missing`, so use the image
@@ -163,6 +168,29 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 - **The Docling engine is opt-in.** It reads PDF only and needs torch and its models (`--engine docling`, the
   locally built `digital-docling` image); a GPU is optional. Text it reads that no line holds keeps Docling's own
   box. The default light engine needs none of this ([usage](docs/usage.md#convert-a-file-on-the-command-line)).
+
+## On the `research` branch
+
+What left this tool's releases in 2.1.0-beta is on the
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research), which has no CI, images or releases
+([CONTRIBUTING](CONTRIBUTING.md#the-research-branch) says how it is kept in step):
+
+- **The Docling engine** (`--engine docling`): [`api_util/digital_docling.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/digital_docling.py),
+  [`requirements_digital_docling.txt`](https://github.com/ufal/atrium-digital-convert/blob/research/requirements_digital_docling.txt), the `digital-docling` image target and
+  compose profile, `DOCLING_ARTIFACTS_PATH`, and its [sample docprocs](https://github.com/ufal/atrium-digital-convert/tree/research/data_samples/docproc/docling).
+- **The direct Markdown converters** with their Tesseract fallback: [`api_util/pdf_to_md.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/pdf_to_md.py),
+  [`api_util/docx_to_md.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/docx_to_md.py), [`requirements_docmd.txt`](https://github.com/ufal/atrium-digital-convert/blob/research/requirements_docmd.txt) and
+  `doc_to_visual_md.py --legacy` and `--ocr`.
+- **The document-type and decision-model tools** (#8, parked with atrium-project#83):
+  [`tools/decide_documents.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/decide_documents.py),
+  [`tools/build_document_types.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/build_document_types.py), `decision_client.py`,
+  [`decisions/`](https://github.com/ufal/atrium-digital-convert/tree/research/decisions), `DECISION_*`.
+- **The benchmark tools:** [`bench_compare.py`](https://github.com/ufal/atrium-digital-convert/blob/research/bench_compare.py), [`eval_metrics.py`](https://github.com/ufal/atrium-digital-convert/blob/research/eval_metrics.py),
+  [`sample_stratify.py`](https://github.com/ufal/atrium-digital-convert/blob/research/sample_stratify.py) and the [benchmark page](https://github.com/ufal/atrium-digital-convert/blob/research/docs/evaluation/benchmark.md).
+- **The samples report and the Phase 0 probes** (#5): [`tools/samples_report.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/samples_report.py),
+  [`digital_born/`](https://github.com/ufal/atrium-digital-convert/tree/research/digital_born).
+
+`POST /describe` and `--describe` stay in 2.1.0-beta, deprecated, and go at the next major version (above).
 
 ## Documentation
 
