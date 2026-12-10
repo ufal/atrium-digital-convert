@@ -119,8 +119,9 @@ def test_the_collections_come_from_the_vocabulary_registry():
         ("minimal.pdf", [("digital", "nlp"), ("digital", "nlp")]),
         ("garbled.pdf", [("garbled", "ocr")]),
         # page 2 decodes, but 2 of its 10 words lose a letter (U+FFFD): routed `ocr` by #5 (10-22),
-        # left to scoring since atrium-digital-convert#9 (11-13).
-        ("unmapped.pdf", [("garbled", "ocr"), ("digital", "nlp")]),
+        # left to scoring by atrium-digital-convert#9 (11-13), `garbled` again since #5's 12-08
+        # review (`LOST_LETTER_WORD_SHARE`).
+        ("unmapped.pdf", [("garbled", "ocr"), ("garbled", "ocr")]),
     ],
 )
 def test_the_report_over_the_fixtures(tmp_path, fixture, expected):
@@ -234,9 +235,10 @@ def test_words_losing_letters_route_nothing():
     assert R.route_page("digital", None, None)[0] == "nlp"
 
 
-def test_lost_letters_count_on_the_body_text_not_the_running_header():
-    """#5: 36 figure pages of one AMČR report lose letters only in their running header. The report
-    counts the body's damaged words only, and since #9 they route nothing."""
+def test_lost_letters_count_the_whole_page_its_running_header_included():
+    """#5: 36 figure pages of one AMČR report lose letters only in their running header. Since 12-10
+    the report counts every line of the page, its running header and footer included (Dana: every
+    page of that report, not only its garbled ones); an unmapped symbol alone is no word."""
     from api_util.digital_ir import REGION_HEADER, DigitalDocument, DigitalLine, DigitalPage
 
     header = DigitalLine(page="1", line=0, text="Praha � Nov� M�sto", region=REGION_HEADER)
@@ -249,9 +251,9 @@ def test_lost_letters_count_on_the_body_text_not_the_running_header():
     document = DigitalDocument(doc_id="d", origin="digital-born-pdf", media_type="application/pdf")
     document.pages = [figure, text]
     first, second = R.build_report(document)["pages"]
-    assert (first["layout"]["words"], first["layout"]["damaged_words"]) == (0, 0)
+    assert (first["layout"]["words"], first["layout"]["damaged_words"]) == (4, 2)
     assert first["route"] == "nlp"
-    assert (second["layout"]["words"], second["layout"]["damaged_words"]) == (12, 4)
+    assert (second["layout"]["words"], second["layout"]["damaged_words"]) == (16, 6)
     assert second["route"] == "nlp"
 
 

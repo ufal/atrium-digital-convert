@@ -1165,7 +1165,10 @@
             511.89
           ],
           "readingOrder": 3,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ]
         }
       ],
       "textLayer": "digital"
@@ -1236,7 +1239,10 @@
             826.89
           ],
           "readingOrder": 2,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ]
         }
       ],
       "textLayer": "none",
@@ -1603,7 +1609,7 @@
         },
         {
           "id": "p9-b2",
-          "type": "paragraph",
+          "type": "caption",
           "bbox": [
             70.0,
             554.048,
@@ -1624,7 +1630,8 @@
               ],
               "bboxPrecision": "measured"
             }
-          ]
+          ],
+          "parentBlockId": "p9-b4"
         },
         {
           "id": "p9-b3",
@@ -1661,7 +1668,11 @@
             541.89
           ],
           "readingOrder": 4,
-          "confidence": 1.0
+          "confidence": 1.0,
+          "flags": [
+            "source:raster"
+          ],
+          "captionBlockId": "p9-b2"
         }
       ],
       "textLayer": "digital"

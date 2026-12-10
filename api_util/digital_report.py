@@ -64,7 +64,7 @@ from api_util.digital_ir import (
     DigitalDocument,
     DigitalPage,
     count_damaged_words,  # noqa: F401  (re-exported: `digital_report.count_damaged_words`)
-    damaged_body_words,
+    damaged_page_words,
     in_table,
     text_layer_of,
 )
@@ -382,8 +382,9 @@ def _layout(page: DigitalPage) -> Dict[str, Any]:
         "images": page.images,
         "vector_paths": page.vector_paths,
     }
-    # Body text only (`damaged_body_words`), the count the record's flag uses too.
-    damaged, words = damaged_body_words(page)
+    # Every line of the page, its header and footer included (`damaged_page_words`), the count the
+    # record's flag uses too.
+    damaged, words = damaged_page_words(page)
     layout["words"], layout["damaged_words"] = words, damaged
     return layout
 

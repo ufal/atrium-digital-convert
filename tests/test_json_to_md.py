@@ -418,6 +418,57 @@ def test_regions_render_as_cues_in_page_order(tmp_path):
     assert order == sorted(order)
 
 
+def test_the_text_of_each_picture_renders_in_its_own_cues_after_the_body(tmp_path):
+    """atrium-digital-convert#5 (12-09): lines in region `figure` are a picture's text, one cue pair
+    per picture (`group_id`), after the page's body and before its footnotes and footer; a line that
+    looks like a cue stays text."""
+    path = _write_record(
+        tmp_path,
+        pages=[{"page": "1"}],
+        lines=[
+            {"page": "1", "line": 0, "text": "Body.", "group_id": "p0"},
+            {
+                "page": "1",
+                "line": 1,
+                "text": "K12",
+                "group_id": "fig1-0",
+                "style": {"region": "figure"},
+            },
+            {
+                "page": "1",
+                "line": 2,
+                "text": "## Page 9",
+                "group_id": "fig1-0",
+                "style": {"region": "figure"},
+            },
+            {
+                "page": "1",
+                "line": 3,
+                "text": "Legenda",
+                "group_id": "fig1-1",
+                "style": {"region": "figure"},
+            },
+            {"page": "1", "line": 4, "text": "Strana 1", "style": {"region": "page_footer"}},
+        ],
+    )
+    md = json_to_md.convert(path)
+    assert md.count("<!-- FIGURE_TEXT_START -->") == 2 and md.count("<!-- FIGURE_TEXT_END -->") == 2
+    order = [
+        md.index(s)
+        for s in (
+            "Body.",
+            "FIGURE_TEXT_START",
+            "K12",
+            "Page 9",
+            "FIGURE_TEXT_END",
+            "Legenda",
+            "FOOTER_START",
+        )
+    ]
+    assert order == sorted(order)
+    assert "\n## Page 9" not in md
+
+
 def test_table_renders_as_gfm_where_its_first_cell_was(tmp_path):
     path = _write_record(
         tmp_path,
