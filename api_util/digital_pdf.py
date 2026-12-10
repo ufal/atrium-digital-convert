@@ -64,6 +64,7 @@ from api_util.digital_ir import (
     GRAPHIC_MIN_SIDE,
     REGION_FIGURE,
     REGION_FOOTER,
+    REGION_FOOTNOTE,
     REGION_HEADER,
     REPAIR_DOUBLED_GLYPHS,
     TABLE_GROUP_PREFIX,
@@ -201,6 +202,35 @@ UNRULED_NUMERIC_SHARE = 0.3
 #: A gap wider than this many font sizes splits a line into segments — a column gutter, a
 #: tab stop. Word gaps, even in loosely justified text, stay well under one em.
 SEGMENT_GAP_RATIO = 1.5
+
+#: Label–value pairs (#5, 12-10): a form's labels ("Okres:", "K. ú.:") set in a column, each with its
+#: value beside it on its line. The value starts past a column-sized gap, so label and value were two
+#: segments, and the reading-order pass took the labels and the values for two page columns: it read
+#: "Okres: | K. ú.: | Parc.č:" and only then "Pardubice | Libišany | 837/23" (374 labels on 6 of the 15
+#: AMČR reports, their site data). A label is a segment ending with a colon; a label column is labels
+#: on `LABEL_MIN_LINES` or more lines in a row, each starting within `UNRULED_ALIGN_TOLERANCE` font
+#: sizes of the one above and no further below it than `LABEL_MAX_GAP` line heights (a form spaces
+#: its lines wider than a table: 1.7 on a title page of the 15). On such a column's lines each label
+#: is one segment with the segment after it (`_label_values`), so the pair reads as one line. A line
+#: of prose ending with a colon beside another column is no column. A value set off its label's
+#: baseline, on lines of its own beside the column that overlap the label, is the label's too.
+LABEL_MIN_LINES = 2
+LABEL_MAX_GAP = 3.0
+
+#: Footnotes (#5, 12-10; `_mark_footnotes`): a block at the bottom of a page's text (no line at the
+#: body size below it), set smaller than `FOOTNOTE_MAX_SIZE` of the document's body size, that opens
+#: with a mark (a number of up to three digits, or asterisks) the page's text above it sets as a
+#: reference: a word of the mark alone, smaller than `FOOTNOTE_MARK_SIZE` of the word it follows,
+#: touching it (`FOOTNOTE_MARK_TOUCH` pt) and raised over its baseline (`FOOTNOTE_MARK_RAISE` pt). The
+#: block and those after it in the same small type are footnotes, each opening with a referenced
+#: mark, or with the number after the note before it, opening one. On the 15 AMČR reports a legend's
+#: "1 - navážka", a height "204.326" or a scale's "3 cm" at the bottom of a page has no reference
+#: above it (of 329 small blocks opening with a number, 13 have one: footnotes).
+FOOTNOTE_MAX_SIZE = 0.95
+FOOTNOTE_MARK_SIZE = 0.85
+FOOTNOTE_MARK_TOUCH = 1.5
+FOOTNOTE_MARK_RAISE = 1.0
+FOOTNOTE_MARK = re.compile(r"^(\d{1,3}|\*{1,3})(?![\d*])")
 
 #: A gutter is an x-strip at least this wide that (almost) no segment crosses, with at least
 #: MIN_COLUMN_SEGMENTS segments wholly on each side of it.
@@ -803,6 +833,110 @@ def _segments(line: List[Dict[str, Any]]) -> List[_Unit]:
                 )
             )
     return units
+
+
+def _is_label(seg: _Unit) -> bool:
+    return bool(seg.words) and seg.text.rstrip().endswith(":")
+
+
+def _label_values(rows: List[List[_Unit]]) -> List[List[_Unit]]:
+    """A page's lines of segments, top to bottom, with each label of a label column's lines joined to
+    the segment after it on its line (`LABEL_*`): a line of the column holds its other pairs too (a
+    second column of labels further right, "Okres: Jicin  Kraj: Kralovehradecky"). A label followed by
+    another label stays as it is.
+
+    A value set off its label's baseline (a title page's "Autori zpravy:" with its two lines of
+    names set 7 pt above and below it, CTX201400303): a line wholly beside the label column, of one
+    segment, is the value of the column's label it overlaps (the most, when two), if that label ends
+    its own line; a label takes every such line, in their order, when they start at one x. Such a
+    line does not break the column either: the labels above and below it are still neighbours."""
+
+    def tolerance(seg: _Unit) -> float:
+        return UNRULED_ALIGN_TOLERANCE * float(seg.words[0].get("size") or 10.0)
+
+    def beside(row: List[_Unit], seg: _Unit) -> bool:
+        return bool(row) and all(u.x0 > seg.x1 for u in row)
+
+    def near(r: int, k: int) -> bool:
+        upper, lower = (rows[k], rows[r]) if k < r else (rows[r], rows[k])
+        height = max(max(u.bottom - u.top for u in upper), 1.0)
+        return min(u.top for u in lower) - max(u.bottom for u in upper) <= LABEL_MAX_GAP * height
+
+    def aligned(r: int, seg: _Unit, step: int) -> bool:
+        k = r + step
+        while 0 <= k < len(rows) and rows[k] and near(r, k):
+            at = [u for u in rows[k] if abs(u.x0 - seg.x0) <= tolerance(seg)]
+            if at:
+                return _is_label(at[0])
+            if not beside(rows[k], seg):
+                return False
+            k += step
+        return False
+
+    def overlap(a: _Unit, b: _Unit) -> float:
+        return min(a.bottom, b.bottom) - max(a.top, b.top)
+
+    in_column = [
+        bool(row)
+        and any(_is_label(seg) and (aligned(r, seg, -1) or aligned(r, seg, 1)) for seg in row)
+        for r, row in enumerate(rows)
+    ]
+    # Values set off their label's baseline: each one-segment line beside a column's label that ends
+    # its line and that it overlaps, to the label it overlaps the most.
+    taken: Dict[int, List[int]] = {}
+    for k, row in enumerate(rows):
+        if len(row) != 1:
+            continue
+        best: Optional[Tuple[float, int]] = None
+        for r in (k - 1, k + 1):
+            if not 0 <= r < len(rows) or not in_column[r] or not _is_label(rows[r][-1]):
+                continue
+            label = rows[r][-1]
+            if beside(row, label) and overlap(row[0], label) > 0:
+                if best is None or overlap(row[0], label) > best[0]:
+                    best = (overlap(row[0], label), r)
+        if best is not None:
+            taken.setdefault(best[1], []).append(k)
+    for r, values in list(taken.items()):
+        first = rows[values[0]][0]
+        if any(abs(rows[k][0].x0 - first.x0) > tolerance(first) for k in values):
+            del taken[r]
+    moved = {k for values in taken.values() for k in values}
+
+    out: List[List[_Unit]] = []
+    for r, row in enumerate(rows):
+        if r in moved:
+            continue
+        joined: List[_Unit] = []
+        k = 0
+        while k < len(row):
+            seg = row[k]
+            nxt = row[k + 1] if k + 1 < len(row) else None
+            if in_column[r] and nxt is not None and _is_label(seg) and not _is_label(nxt):
+                joined.append(
+                    _Unit(
+                        x0=seg.x0,
+                        top=min(seg.top, nxt.top),
+                        x1=max(seg.x1, nxt.x1),
+                        bottom=max(seg.bottom, nxt.bottom),
+                        words=seg.words + nxt.words,
+                    )
+                )
+                k += 2
+                continue
+            if nxt is None and r in taken:
+                parts = [seg, *sorted((rows[v][0] for v in taken[r]), key=lambda u: u.top)]
+                seg = _Unit(
+                    x0=seg.x0,
+                    top=min(u.top for u in parts),
+                    x1=max(u.x1 for u in parts),
+                    bottom=max(u.bottom for u in parts),
+                    words=[w for u in parts for w in u.words],
+                )
+            joined.append(seg)
+            k += 1
+        out.append(joined)
+    return out
 
 
 def _gutters(units: Sequence[_Unit]) -> List[Tuple[float, float]]:
@@ -1778,6 +1912,88 @@ def _has_letter(text: str) -> bool:
     return any(ch.isalpha() for ch in text)
 
 
+def _references(lines: Sequence[DigitalLine]) -> List[Tuple[str, float]]:
+    """The footnote references set in `lines`: `(mark, top)` of each word that is a mark alone,
+    smaller than the word before it, touching it and raised over it (`FOOTNOTE_MARK_*`)."""
+    found: List[Tuple[str, float]] = []
+    for line in lines:
+        for (before, box_before), (word, box) in zip(line.words, line.words[1:], strict=False):
+            mark = FOOTNOTE_MARK.match(word)
+            if mark is None or mark.group(1) != word or not before:
+                continue
+            height, height_before = box[3] - box[1], box_before[3] - box_before[1]
+            if (
+                height < FOOTNOTE_MARK_SIZE * height_before
+                and -1.0 <= box[0] - box_before[2] <= FOOTNOTE_MARK_TOUCH
+                and box_before[3] - box[3] > FOOTNOTE_MARK_RAISE
+                and (before[-1].isalpha() or before[-1] in '.,;:)"\u201c\u201d')
+            ):
+                found.append((word, float(box[1])))
+    return found
+
+
+def _mark_footnotes(document: DigitalDocument, body: float) -> int:
+    """Mark the footnotes of each `digital` page (`FOOTNOTE_*`), in place: their lines are
+    `REGION_FOOTNOTE`, no heading, one group per footnote (`fn{mark}-p{page}`, the Markdown's
+    `[^mark]`). Returns how many footnotes it marked."""
+    marked = 0
+    for page in document.pages:
+        if page.text_layer != TEXT_LAYER_DIGITAL:
+            continue
+        lines = [
+            line
+            for line in page.lines
+            if line.region is None
+            and line.picture is None
+            and not in_table(line.group_id)
+            and line.bbox
+            and line.size
+        ]
+        references = _references(lines)
+        if not references:
+            continue
+        small = [line.size < FOOTNOTE_MAX_SIZE * body for line in lines]
+        start = None
+        for i, line in enumerate(lines):
+            mark = FOOTNOTE_MARK.match(line.text)
+            if (
+                small[i]
+                and mark is not None
+                and any(m == mark.group(1) and top < line.bbox[1] for m, top in references)
+                and not any(
+                    not small[k] and other.bbox[1] > line.bbox[1] for k, other in enumerate(lines)
+                )
+            ):
+                start = i
+                break
+        if start is None:
+            continue
+        group = None
+        previous: Optional[str] = None
+        seen: Counter = Counter()
+        for line in lines[start:]:
+            if line.size >= FOOTNOTE_MAX_SIZE * body:
+                break
+            mark = FOOTNOTE_MARK.match(line.text)
+            if mark is not None and (
+                any(m == mark.group(1) for m, _ in references)
+                or (
+                    previous is not None
+                    and previous.isdigit()
+                    and mark.group(1) == str(int(previous) + 1)
+                )
+            ):
+                previous = mark.group(1)
+                seen[mark.group(1)] += 1
+                suffix = f".{seen[mark.group(1)]}" if seen[mark.group(1)] > 1 else ""
+                group = f"fn{mark.group(1)}{suffix}-p{page.page_index}"
+                marked += 1
+            line.region = REGION_FOOTNOTE
+            line.group_id = group
+            line.heading_level = None
+    return marked
+
+
 def _assign_headings(document: DigitalDocument) -> None:
     """Heading levels by font size against the document's body size (char-weighted mode).
 
@@ -1822,6 +2038,8 @@ def _assign_headings(document: DigitalDocument) -> None:
         if line.size in levels and len(line.text) <= HEADING_MAX_CHARS and _has_letter(line.text):
             line.heading_level = levels[line.size]
     _bold_titles(document, body, min(len(heading_sizes) + 1, MAX_HEADING_LEVEL))
+    # #5, 12-10: footnotes, by the same body size.
+    document.structure_stats["footnotes"] += _mark_footnotes(document, body)
 
 
 def _bold_titles(document: DigitalDocument, body: float, level: int) -> None:
@@ -2358,7 +2576,8 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             placements.append(page_placed)
             identities.append(page_data)
             flat = [w for w in words if not w.get("vertical")]
-            segments = [seg for line in _cluster_lines(flat) for seg in _segments(line)]
+            rows = _label_values([_segments(line) for line in _cluster_lines(flat)])
+            segments = [seg for row in rows for seg in row]
             unruled, segments = _unruled_tables(segments, label, table_counter)
             units = table_units + unruled + segments
             # A vertical run is a line of its own: clustered by `top` it would join whatever

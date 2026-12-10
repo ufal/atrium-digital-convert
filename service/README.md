@@ -129,8 +129,9 @@ page, and a page with nothing on it is `empty`.
 
 **What a page shows.** Each picture is a `figure` block after the page's text and table blocks. In a PDF, raster
 images and vector drawings (curves and diagonal lines, a chart or a plan) closer than `FIGURE_MERGE_GAP_PT` are one
-picture, and one covering less than `FIGURE_MIN_PAGE_SHARE` or more than `FIGURE_MAX_PAGE_SHARE` of its page (a
-logo, a background, a full-page scan) is not a figure; neither is one under 24 pt either way or a logo that recurs
+picture (two images only when they touch), and one covering less than `FIGURE_MIN_PAGE_SHARE` (a drawing) or
+`FIGURE_MIN_IMAGE_SHARE` (holding an image), or more than `FIGURE_MAX_PAGE_SHARE` of its page (a logo, a
+background, a full-page scan) is not a figure; neither is one under 24 pt either way or a logo that recurs
 at the same place on other pages, the same image there ([formats](../docs/reference/formats.md)). In a DOCX, each chart, SmartArt
 diagram, shape and embedded object is one, boxed on the rendering from its size in the DOCX. A figure block has a
 `bbox` and no `lines`, `content` or `imageRef`: the docproc holds where a picture is, not the picture
@@ -188,7 +189,9 @@ checks this table against `tool_limits.py` and `.env.example`.
 | `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured |
 | `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off               |
 | `lost_letter_word_share`        | `LOST_LETTER_WORD_SHARE`            | 0.05    | share   | policy: a PDF page whose words (header and footer too) lose a letter (U+FFFD) in this share, two or more, is `garbled`; 0 = off         |
+| `lost_letter_document_share`    | `LOST_LETTER_DOCUMENT_SHARE`        | 0.5     | share   | policy: when this share of a PDF's text-layer pages are `garbled`, its other text-layer pages with a letter are too; 0 = off            |
 | `figure_min_page_share`         | `FIGURE_MIN_PAGE_SHARE`             | 0.03    | share   | policy: a PDF picture (images and drawings close together merged) covering less of its page is a logo: no `figure` block                |
+| `figure_min_image_share`        | `FIGURE_MIN_IMAGE_SHARE`            | 0.01    | share   | policy: a PDF picture holding a raster image covering less of its page gets no `figure` block (drawings: the 0.03 above)                |
 | `figure_max_page_share`         | `FIGURE_MAX_PAGE_SHARE`             | 0.9     | share   | policy: a PDF picture covering more of its page is a background or a full-page scan: no `figure` block                                  |
 | `figure_merge_gap_pt`           | `FIGURE_MERGE_GAP_PT`               | 10      | pt      | policy: PDF images and drawings closer than this on a page are one picture, one `figure` block                                          |
 | `max_line_chars`                | `MAX_LINE_CHARS`                    | 1000    | chars   | a longer line of a text-only input or a spreadsheet row is wrapped; each wrap is a `split` in the paradata `limits`; 0 = never          |
@@ -231,10 +234,13 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 - A PDF page whose fonts do not map to Unicode for some letters goes to the ATR when 5 % of its words, two or more,
   lost a letter (`LOST_LETTER_WORD_SHARE`, its running header and footer counted); below that it keeps its text
   layer, the lost letters shown as U+FFFD. A layer that does not decode at all is `garbled` and goes to the ATR
-  (`needsAtr`).
-- An unruled table of two columns is read by column and footnotes are not marked; unruled tables of three or more
-  columns (centred cells, cells that run together and cells of two lines included), letter-spaced captions and
-  doubled letters are repaired
+  (`needsAtr`). When half of a PDF's text-layer pages are `garbled` (`LOST_LETTER_DOCUMENT_SHARE`), all its
+  text-layer pages with a letter go.
+- An unruled table of two columns is read by column; unruled tables of three or more columns (centred cells, cells
+  that run together and cells of two lines included), letter-spaced captions and doubled letters are repaired.
+  Since 12-10 a form's labels are read with their values, and captions ("Obr. 1" by a figure or table), list
+  items (lines opening with one bullet glyph) and footnotes (with a raised reference above them) are their own
+  blocks
   ([the AMČR samples](../docs/evaluation/amcr-samples.md)).
 - The upload is held in memory: the default 250 MB accepts most reports, and larger originals need
   `MAX_UPLOAD_MB` raised per deployment; above 250 MB that is not yet tested (see Large documents).

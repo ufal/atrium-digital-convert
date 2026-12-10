@@ -139,6 +139,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import unicodedata
 import zipfile
@@ -168,6 +169,7 @@ from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine`
     DigitalTable,
     damaged_page_words,
     font_flags,
+    in_table,
     is_inverted,
     missing_dependency,
     page_graphics,
@@ -314,6 +316,37 @@ GARBLE_CHAR_SHARE = 0.15
 #: page's text is missing letters throughout.
 LOST_LETTER_WORD_SHARE = 0.05
 LOST_LETTER_MIN_WORDS = 2
+
+#: The default of `LOST_LETTER_DOCUMENT_SHARE` (tool_limits.py): when at least this share of a PDF's
+#: pages with a text layer are `garbled` (they do not decode, or they lose letters), every other page
+#: of it with a text layer that holds a letter goes to the ATR too (`_assess_document`; #5, 12-10:
+#: Dana asked for every page of CTX202000362, 76 of its 83 pages garbled; the next report of the 15
+#: has 11 %). The others lost no letter (their fonts, a CID font and Consolas, map to Unicode); the
+#: report is read by one engine rather than its last pages kept beside the ATR's reading of the rest.
+LOST_LETTER_DOCUMENT_SHARE = 0.5
+
+#: Captions of a PDF's figures and tables (#5, 12-10; `_mark_captions`): a block of at most
+#: `CAPTION_MAX_LINES` lines that opens with a caption label and a number or a code ("Obr. 5",
+#: "Obrázek 10:", "Tab. 01", "Foto 18:", "Obr. A1"), set directly below or above a figure or a table
+#: of its page, within `CAPTION_MAX_GAP` of its line height and overlapping it across. On the 15 AMČR
+#: reports 475 blocks; a label alone (a list of figures, a reference in the text) or the place alone
+#: (a scale's "1 m", a plan's letter beside it) makes none.
+CAPTION_LABEL = re.compile(
+    r"^(?:Obr\.?|Obrázek|Tab\.?|Tabulka|Foto|Fotografie|Graf|Fig\.?|Figure)\s*(?:č\.\s*)?"
+    r"(?:\d+|[IVXLC]+\b|[A-Z]\d+)"
+)
+CAPTION_MAX_LINES = 3
+CAPTION_MAX_GAP = 1.5
+
+#: List items of a PDF (#5, 12-10; `_mark_lists`): `LIST_MIN_ITEMS` or more lines that open, at one x,
+#: with the same marker, one glyph that is no letter or digit ("–", "-", "•", a symbol font's bullet
+#: in the private use area, U+FFFD) and a space before the item's text; each such line, with the lines
+#: indented under it, is one item. A letter is no marker: Czech "o" opens sentences as well as Word's
+#: second-level bullets.
+LIST_MARKERS = "\ufffd\u2022\u25cf\u25aa\u25e6\u25a0\u2013-*\u00b7"
+LIST_MIN_ITEMS = 2
+#: Items lie within this many line heights of each other.
+LIST_MAX_GAP = 1.5
 
 #: The mojibake verdict needs positive evidence the line is Czech read through the wrong
 #: code page, not merely one of the four misread letters — which are ordinary French and
@@ -612,6 +645,15 @@ def lost_letter_word_share() -> float:
     return float(tool_limits.LOST_LETTER_WORD_SHARE.get())
 
 
+def lost_letter_document_share() -> float:
+    """The effective `LOST_LETTER_DOCUMENT_SHARE` (the setting, else the module default)."""
+    try:
+        import tool_limits  # noqa: PLC0415  (repo root)
+    except ImportError:  # pragma: no cover - the repo root is on sys.path when the CLI runs
+        return LOST_LETTER_DOCUMENT_SHARE
+    return float(tool_limits.LOST_LETTER_DOCUMENT_SHARE.get())
+
+
 def _reason_lost_letters(page: DigitalPage) -> str:
     """Why a page whose words lose letters goes to the ATR, or "" when it keeps its text.
 
@@ -747,6 +789,194 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     page.needs_ocr_reason = " ".join(reasons)
 
 
+def _assess_document(doc: DigitalDocument) -> None:
+    """Send every page of a PDF missing letters throughout to the ATR, in place (#5, 12-10).
+
+    The pages judged are those with a text layer of their own (`digital` by the census, not a
+    rendered office page); a page of the textual workflow has nothing to render. When at least
+    `LOST_LETTER_DOCUMENT_SHARE` of them are `garbled` (`assess_page`: they do not decode, or they
+    lose letters), each of the others that holds a letter is `garbled` too, though its own words
+    decode: the document is read by one engine. A page of digits alone keeps its text. 0 switches
+    the rule off."""
+    share = lost_letter_document_share()
+    if share <= 0 or doc.workflow == WORKFLOW_TEXTUAL:
+        return
+    pages = [
+        page
+        for page in doc.pages
+        if page.text_layer == TEXT_LAYER_DIGITAL and page.render_words is None
+    ]
+    garbled = sum(1 for page in pages if page.needs_ocr)
+    if not garbled or garbled < share * len(pages):
+        return
+    for page in pages:
+        if page.needs_ocr or not any(char.isalpha() for line in page.lines for char in line.text):
+            continue
+        page.needs_ocr = True
+        page.needs_ocr_reason = (
+            f"lost letters in the document: {garbled} of its {len(pages)} pages with a text layer "
+            f"do not decode or lose letters to glyphs without a Unicode mapping (U+FFFD), at least "
+            f"{share:.0%} (LOST_LETTER_DOCUMENT_SHARE). This page's words decode; the ATR reads it "
+            f"with the rest of the document."
+        )
+
+
+def structure_rule() -> Dict[str, Any]:
+    """The rules for captions, list items and footnotes as the paradata record them
+    (`parameters.structure`; #5, 12-10)."""
+    from api_util import digital_pdf  # noqa: PLC0415
+
+    return {
+        "captions": {
+            "label": CAPTION_LABEL.pattern,
+            "max_lines": CAPTION_MAX_LINES,
+            "max_gap_lines": CAPTION_MAX_GAP,
+            "of": "the nearest figure or table above or below, overlapping it across",
+        },
+        "list_items": {
+            "markers": "one glyph, no letter or digit, then a space",
+            "min_items": LIST_MIN_ITEMS,
+            "max_gap_lines": LIST_MAX_GAP,
+        },
+        "footnotes": {
+            "max_size": digital_pdf.FOOTNOTE_MAX_SIZE,
+            "mark": digital_pdf.FOOTNOTE_MARK.pattern,
+            "reference_size": digital_pdf.FOOTNOTE_MARK_SIZE,
+            "reference_touch_pt": digital_pdf.FOOTNOTE_MARK_TOUCH,
+            "reference_raise_pt": digital_pdf.FOOTNOTE_MARK_RAISE,
+            "where": "the bottom of the page's text, no line at the body size below it",
+        },
+    }
+
+
+def _blocks(page: DigitalPage) -> List[List[DigitalLine]]:
+    """The page's own text as its blocks: consecutive lines of one `group_id` with a box, neither
+    furniture nor a table cell nor a picture's text."""
+    blocks: List[List[DigitalLine]] = []
+    for line in page.lines:
+        if line.region is not None or line.picture is not None or in_table(line.group_id):
+            continue
+        if not line.bbox or line.group_id is None:
+            continue
+        if blocks and blocks[-1][-1].group_id == line.group_id:
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+    return blocks
+
+
+def _box(lines: Sequence[DigitalLine]) -> List[float]:
+    return [
+        min(float(ln.bbox[0]) for ln in lines),
+        min(float(ln.bbox[1]) for ln in lines),
+        max(float(ln.bbox[2]) for ln in lines),
+        max(float(ln.bbox[3]) for ln in lines),
+    ]
+
+
+def _mark_captions(page: DigitalPage) -> int:
+    """Mark the captions of a PDF page's figures and tables (`CAPTION_*`), in place: each line of a
+    caption names its figure or table (`DigitalLine.caption`) and is no heading. A figure or table
+    takes the nearest of its captions; the others stay as they are. Returns how many it marked."""
+    targets: List[Tuple[str, List[float]]] = [
+        (f"figure:{index}", [float(v) for v in picture.bbox])
+        for index, picture in enumerate(page.pictures or [])
+        if picture.bbox
+    ]
+    cells: Dict[str, List[DigitalLine]] = {}
+    for line in page.lines:
+        if in_table(line.group_id) and line.bbox:
+            cells.setdefault(str(line.group_id).split("-", 1)[0], []).append(line)
+    targets += [(f"table:{key}", _box(lines)) for key, lines in cells.items()]
+    if not targets:
+        return 0
+    nearest: Dict[str, Tuple[float, List[DigitalLine]]] = {}
+    for block in _blocks(page):
+        if len(block) > CAPTION_MAX_LINES or not CAPTION_LABEL.match(block[0].text):
+            continue
+        x0, top, x1, bottom = _box(block)
+        reach = CAPTION_MAX_GAP * (block[0].bbox[3] - block[0].bbox[1])
+        found: Optional[Tuple[float, str]] = None
+        for key, (tx0, ttop, tx1, tbottom) in targets:
+            if min(x1, tx1) - max(x0, tx0) <= 0:
+                continue
+            for gap in (top - tbottom, ttop - bottom):
+                if -2.0 <= gap <= reach and (found is None or abs(gap) < found[0]):
+                    found = (abs(gap), key)
+        if found is not None and (found[1] not in nearest or found[0] < nearest[found[1]][0]):
+            nearest[found[1]] = (found[0], block)
+    for key, (_, block) in nearest.items():
+        for line in block:
+            line.caption = key
+            line.heading_level = None
+    return len(nearest)
+
+
+def _list_marker(line: DigitalLine) -> Optional[str]:
+    head, _, rest = line.text.partition(" ")
+    if len(head) != 1 or not rest.strip():
+        return None
+    if head in LIST_MARKERS or 0xE000 <= ord(head) <= 0xF8FF:
+        return head
+    return None
+
+
+def _mark_lists(page: DigitalPage) -> int:
+    """Mark a PDF page's list items (`LIST_*`), in place: each item, its marker's line and the lines
+    under it (indented past the marker, or at its x when another item follows), is a block of its
+    own (`group_id` `p{page}-li{n}`) whose lines carry the marker (`DigitalLine.list_marker`) and are
+    no heading. Their text is kept as read, marker and all. Returns how many items it marked."""
+    lines = [
+        ln
+        for ln in page.lines
+        if ln.region is None and ln.picture is None and not in_table(ln.group_id) and ln.bbox
+    ]
+    marked = 0
+    i = 0
+    while i < len(lines):
+        marker = _list_marker(lines[i])
+        if marker is None:
+            i += 1
+            continue
+        first = lines[i]
+        x = float(first.bbox[0])
+        items: List[List[DigitalLine]] = [[first]]
+        pending: List[DigitalLine] = []
+        j = i + 1
+        while j < len(lines):
+            line, previous = lines[j], (pending or items[-1])[-1]
+            height = max(float(previous.bbox[3]) - float(previous.bbox[1]), 1.0)
+            if (
+                line.column != first.column
+                or line.bbox[1] - previous.bbox[3] > LIST_MAX_GAP * height
+            ):
+                break
+            if _list_marker(line) == marker and abs(float(line.bbox[0]) - x) <= 1.0:
+                items[-1].extend(pending)
+                pending = []
+                items.append([line])
+            elif _list_marker(line) is None and float(line.bbox[0]) > x + 1.0 and not pending:
+                items[-1].append(line)
+            elif _list_marker(line) is None and float(line.bbox[0]) >= x - 1.0:
+                pending.append(line)
+            else:
+                break
+            j += 1
+        j -= len(pending)
+        if len(items) < LIST_MIN_ITEMS:
+            i += 1
+            continue
+        for item in items:
+            group = f"p{page.page_index}-li{marked}"
+            marked += 1
+            for line in item:
+                line.group_id = group
+                line.list_marker = marker
+                line.heading_level = None
+        i = j
+    return marked
+
+
 def normalize(doc: DigitalDocument) -> DigitalDocument:
     """Run Layer B over an extracted document, in place, and return it.
 
@@ -786,7 +1016,12 @@ def normalize(doc: DigitalDocument) -> DigitalDocument:
                 ):
                     line.decode = DECODE_GARBLED
         assign_group_ids(page.lines, prefix=f"p{page.page_index}-")
+        if doc.kind == "pdf" and doc.workflow == WORKFLOW_VISUAL:
+            # #5, 12-10: list items, then the captions of figures and tables.
+            doc.structure_stats["list_items"] += _mark_lists(page)
+            doc.structure_stats["captions"] += _mark_captions(page)
         assess_page(page, textual=doc.workflow == WORKFLOW_TEXTUAL, pictures=shown)
+    _assess_document(doc)
     return doc
 
 
@@ -1494,8 +1729,14 @@ def record_run(
                 "word_share": lost_letter_word_share(),
                 "min_words": LOST_LETTER_MIN_WORDS,
                 "scope": "the page's words, its running header and footer included",
+                "document_share": lost_letter_document_share(),
             },
         )
+        # #5 (12-10): the captions, list items and footnotes the text was found to hold, and how.
+        logger.set_parameter("structure", structure_rule())
+        for key in ("captions", "list_items", "footnotes"):
+            if document.structure_stats.get(key):
+                logger.set_parameter(f"{key}_num", int(document.structure_stats[key]))
     versions: Dict[str, str] = {}
     if document.rendering is not None:
         from api_util.office_render import CONVERT_TO  # noqa: PLC0415

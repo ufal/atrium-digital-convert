@@ -43,7 +43,10 @@ the following about the collection, and the converter handles each point as stat
   re-read, and a page missing letters is damaged) it is `garbled` and goes to the ATR again when at least
   `LOST_LETTER_WORD_SHARE` (5 %) of its words lose a letter, two words or more; the page alone. Since 12-10 the
   running header and footer count too (Dana: every page of that report, not only the garbled ones): 76 of its
-  83 pages go, against 36 on the body text alone, and no page of another report.
+  83 pages go, against 36 on the body text alone, and no page of another report. Its 7 others lose no letter
+  (their fonts map to Unicode); since `LOST_LETTER_DOCUMENT_SHARE` (12-10: 50 % of a PDF's text-layer pages
+  `garbled`) they go too, 83 of 83. The next report has 11 % of its text-layer pages `garbled`, so it keeps the
+  rest.
 * **A page number over a scan.** A scanned page that Acrobat numbered has a text layer: the number. The page is
   `none` when its only text is furniture and its images cover at least `FURNITURE_ONLY_IMAGE_COVERAGE` of it (2
   pages: a drawing and a photograph). 36 pages of another report carry a running header over figures covering
@@ -149,9 +152,32 @@ the following about the collection, and the converter handles each point as stat
     its text under a quarter of it (1 page); a catalogue typed with tab stops reads as small tables where two or
     three entries share their wording, and as text elsewhere; and that report's bold titles at its catalogue's
     size are no headings (7).
+* **The gaps after the cluster run of 12-10, in 2.1.0-beta** (the run on `test` after atrium-digital-convert#37,
+  whose docprocs equal the ones made here; the 15 PDFs again here, identical on Python 3.11 and 3.13; against that
+  run no word is missing or added):
+  * a form's labels are read with their values: "Okres: Pardubice", not "Okres: | K. ú.: | …" and the values much
+    later. A label column is two or more lines in a row whose first segment ends with a colon at one x; a value
+    set off its label's baseline, on lines of its own beside the column, is the label's too (a title page's list
+    of authors). Lines that are a label alone go from 812 to 545 on 6 reports; the rest are mostly lead-ins of
+    their own ("Nálezy:");
+  * one report sends 82 of its 83 pages to the ATR, not 76 (`LOST_LETTER_DOCUMENT_SHARE`: 92 % of its text-layer
+    pages are `garbled`; the next report has 11 %). Its 7 other pages lose no letter, their fonts (a CID font,
+    Consolas) map to Unicode; the one kept is a table of coordinates without a letter, read exactly;
+  * a photo is a picture from 1 % of the page (`FIGURE_MIN_IMAGE_SHARE`; drawings keep 3 %), and two images join
+    only when they touch: the images close together on the 15 reports touch or overlap (2,173 pairs, 2 more within
+    1 pt), the photos of a plate are set 1.5–10 pt apart. 124 pictures of 7 reports had merged such photos;
+    pictures go from 3,793 to 4,030. A logo or an emblem of 1–3 % of a title page is a picture now;
+  * captions, list items and footnotes are blocks of their own: 440 captions (a caption label and a number, just
+    above or below a figure or a table; 23 of them were headings), 212 list items (a dash, a symbol font's bullet
+    or U+FFFD opening two lines or more at one x), 26 footnotes on 6 reports (their reference set raised in the
+    text above; a plan's legend "1 - navážka" or a height at the foot of a page has none). Headings go from 833
+    to 810;
+  * the passes cost under 0.3 s on a 431-page report;
+  * left as they are: a caption beside its figure (7) or further from it than 1.5 of its line height; lists whose
+    marker is the letter "o" (161 lines: Czech "o" opens sentences too); a label whose value runs into the next
+    label in one segment ("Autor výzkumu:" before "Mgr. … Datum výzkumu:").
 * **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
-  lines), footnotes (the light engine finds none in the 15; Docling 0–12 per document), and Docling's own cell
-  text, which keeps doubled glyphs.
+  lines), and Docling's own cell text, which keeps doubled glyphs.
 * **Resources** (2026-10-14, an A40 node; times differ between nodes, memory does not):
   * the light engine takes 3–50 s per document. Its peak is at most 0.7 GB on the command line and 0.8 GB in the
     service (783 MB for a 282-page report; 560 MB for the 156 MB one);

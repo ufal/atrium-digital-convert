@@ -10,9 +10,10 @@ startup, naming the variable (``atrium_limits.LimitConfigError``). ``.env.exampl
 checks that they agree.
 
 What happens over each limit — refused (with the HTTP status), or a policy threshold — is said
-beside it. Six entries are POLICY thresholds rather than size caps
+beside it. Eight entries are POLICY thresholds rather than size caps
 (``FURNITURE_ONLY_IMAGE_COVERAGE``, ``BOLD_HEADING_MAX_SHARE``, ``LOST_LETTER_WORD_SHARE``,
-``FIGURE_MIN_PAGE_SHARE``, ``FIGURE_MAX_PAGE_SHARE``, ``FIGURE_MERGE_GAP_PT``): they are declared here all the same, because
+``LOST_LETTER_DOCUMENT_SHARE``, ``FIGURE_MIN_PAGE_SHARE``, ``FIGURE_MIN_IMAGE_SHARE``,
+``FIGURE_MAX_PAGE_SHARE``, ``FIGURE_MERGE_GAP_PT``): they are declared here all the same, because
 a value a deployment may change and a client must be able to read back is exactly what ``/info``
 ``limits`` is for. ``ROUTE_DAMAGED_WORD_SHARE`` (#5, 10-22) went with atrium-digital-convert#9
 (11-13); since 2.1.0-beta (#5, 12-08) ``LOST_LETTER_WORD_SHARE`` sends a page losing letters to the
@@ -84,11 +85,27 @@ LOST_LETTER_WORD_SHARE = limit(
     "LOST_LETTER_WORD_SHARE", 0.05, unit="share", kind=float, minimum=0, maximum=1
 )
 
+#: POLICY. When at least this share of a PDF's pages with a text layer are `garbled` (they do not
+#: decode, or they lose letters by ``LOST_LETTER_WORD_SHARE``), every other page of it with a text
+#: layer that holds a letter is `garbled` too and re-read by the ATR: the document is read by one
+#: engine (atrium-digital-convert#5, 12-10). 0 switches it off.
+LOST_LETTER_DOCUMENT_SHARE = limit(
+    "LOST_LETTER_DOCUMENT_SHARE", 0.5, unit="share", kind=float, minimum=0, maximum=1
+)
+
 #: POLICY. A PDF page's pictures (atrium-digital-convert#5, 12-08: images and drawings close together
 #: merged into one picture, its box their union) cover at least this share of the page; a smaller one
 #: is a corner logo and gets no `figure` block. Judged after merging, so a picture cut into tiles stays.
+#: Since 12-10 the floor of a drawing alone: a picture holding an image has ``FIGURE_MIN_IMAGE_SHARE``.
 FIGURE_MIN_PAGE_SHARE = limit(
     "FIGURE_MIN_PAGE_SHARE", 0.03, unit="share", kind=float, minimum=0, maximum=1
+)
+
+#: POLICY. A PDF picture that holds a raster image covers at least this share of the page; a smaller
+#: one gets no `figure` block (atrium-digital-convert#5, 12-10: photos of 1-3 % of the page on a
+#: photo plate are pictures; a logo repeated on several pages is furniture whatever its size).
+FIGURE_MIN_IMAGE_SHARE = limit(
+    "FIGURE_MIN_IMAGE_SHARE", 0.01, unit="share", kind=float, minimum=0, maximum=1
 )
 
 #: POLICY. A PDF picture covering more than this share of its page is a background or a full-page
@@ -128,7 +145,9 @@ LIMITS = LimitSet(
     FURNITURE_ONLY_IMAGE_COVERAGE,
     BOLD_HEADING_MAX_SHARE,
     LOST_LETTER_WORD_SHARE,
+    LOST_LETTER_DOCUMENT_SHARE,
     FIGURE_MIN_PAGE_SHARE,
+    FIGURE_MIN_IMAGE_SHARE,
     FIGURE_MAX_PAGE_SHARE,
     FIGURE_MERGE_GAP_PT,
     MAX_LINE_CHARS,

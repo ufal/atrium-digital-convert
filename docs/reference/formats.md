@@ -41,12 +41,16 @@ Each type takes one of two workflows:
   layer that does not decode (`garbled`: mojibake, or lines over 15 % unmapped glyphs), and since 2.1.0-beta a page
   whose words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two words
   or more; `garbled`, reason `lost letters: …`), counted over all of its lines, its running header and footer
-  included (since 12-10). Only the damaged pages are flagged; the whole document goes to the ATR with them forced. A page of a mixed PDF that is born-digital keeps its text.
+  included (since 12-10). Only the damaged pages are flagged, unless at least `LOST_LETTER_DOCUMENT_SHARE` (50 %)
+  of the PDF's pages with a text layer are `garbled`: then every page of it with a text layer that holds a letter
+  is `garbled` too (reason `lost letters in the document: …`), so one engine reads the document (since 12-10). A
+  page of a mixed PDF that is born-digital keeps its text.
 * **A PDF's pictures** (`digital_graphics.py`, since 2.1.0-beta, #5):
   * Raster images and vector drawings (curves, diagonal lines, filled shapes; never rules, borders, table grids
     or white boxes) that overlap or lie within `FIGURE_MERGE_GAP_PT` (10 pt) of each other are **one picture**,
-    on every page, its `bbox` the union of theirs: a photo or a plan saved as tiles is one `figure` block. A
-    drawing sheet (an unfilled frame over 30 % of the page holding 50 curves and diagonal lines or more) is one
+    on every page, its `bbox` the union of theirs: a photo or a plan saved as tiles is one `figure` block. Two
+    raster images join only when they touch (within 1 pt, since 12-10): a photo's tiles touch, the photos of a
+    plate set 2-10 pt apart are a `figure` each. A drawing sheet (an unfilled frame over 30 % of the page holding 50 curves and diagonal lines or more) is one
     picture with everything inside its frame.
   * An image or a stroke is where the page shows it: its placement cut by its clipping path (a picture cropped in
     Word, map tiles shown in part). A line drawn as a filled rectangle thinner than 1.5 pt is a rule, however long
@@ -54,7 +58,8 @@ Each type takes one of two workflows:
     row drawn as an image strip, a text box), not a picture. An image of one colour (a stencil mask, or an image
     without a mask whose pixels are all alike: the coloured layer of a section, a coloured bar) draws a filled
     rectangle and counts as one (since 12-10): a fill of the drawing it lies in, alone no picture.
-  * A picture covering less than `FIGURE_MIN_PAGE_SHARE` (3 %) of its page is a corner logo, one covering more
+  * A drawing covering less than `FIGURE_MIN_PAGE_SHARE` (3 %) of its page is a corner logo, and so is a picture
+    holding an image that covers less than `FIGURE_MIN_IMAGE_SHARE` (1 %, since 12-10); one covering more
     than `FIGURE_MAX_PAGE_SHARE` (90 %) a background or a full-page scan: neither is a `figure` block (the
     scan's page still goes to the ATR by its text layer). Neither is a picture under 24 pt either way, one
     repeated at the same place on several pages (a logo in the running header), or one at least a quarter
@@ -79,6 +84,23 @@ Each type takes one of two workflows:
 * **Doubled letters** (since 2.1.0-beta, #5): a glyph painted twice (a text shadow, fake bold, a doubled header
   font: "eexxaammppllee") is read once, including a shadow offset by more than half a narrow letter and letter
   pairs whose copies overlap. The line carries the flag `repair:doubled-glyphs`.
+* **A PDF's text structure** (since 12-10, #5):
+  * **Labels with their values.** On two or more lines in a row whose first segment ends with a colon at one x
+    (a form's "Okres:", "K. ú.:"), each label is read with the segment after it on its line ("Okres: Pardubice"),
+    and with the lines of a value set off its baseline beside the column, when they overlap it. Before, the
+    labels and the values were read as two page columns, one after the other.
+  * **Captions**: a block of up to 3 lines that opens with "Obr.", "Obrázek", "Tab.", "Tabulka", "Foto",
+    "Fotografie", "Graf" or "Fig." and a number or a code ("Obr. A1"), set directly below or above a figure or
+    a table (within 1.5 of its line height, overlapping it across), is its `caption` block (`parentBlockId`;
+    the figure or table names it in `captionBlockId`), and no heading. A label alone or the place alone makes
+    none.
+  * **List items**: two or more lines that open, at one x, with the same marker (one glyph that is no letter or
+    digit: "–", "-", "•", a symbol font's bullet, U+FFFD) are `list_item` blocks (`listMarker`), each with the
+    lines indented under it; the text keeps its marker. "o" is no marker.
+  * **Footnotes**: a block at the foot of the page's text, set under 95 % of the body size, that opens with a
+    mark the text above sets as a reference (the mark alone, smaller than the word it follows, touching it and
+    raised over it), is a `footnote` block, and so is each note after it opening with a referenced mark or the
+    next number. A legend's "1 - navážka" or a height at the foot of a plan has no reference: no footnote.
 * **Refused with a reason:**
   * images: `unsupported`, HTTP 415. Images skip digital-convert and go to the ATR;
   * PPTX, ODP, EPUB, Markdown, JSON Lines, HTML, XML (ALTO, PAGE, hOCR among them), compressed files and any other
@@ -186,10 +208,12 @@ Each type takes one of two workflows:
 | Headings                  | size over body, not a 2nd body; bold title; a letter   | outline level, then style name (`Heading N`, `Nadpis N`)           | —                        | —                | —                                          | `type: heading`, `level` (`style.heading_level`)                         |
 | Bold / italic             | font name                                              | run → character style → paragraph style                            | —                        | —                | —                                          | — (`style.bold` / `.italic`)                                             |
 | Running header / footer   | margin lines repeated across pages, page numbers       | each section's header and footer                                   | —                        | —                | —                                          | `type: header` / `footer` (`style.region`)                               |
-| Footnotes                 | —                                                      | footnotes and endnotes                                             | —                        | —                | —                                          | `type: footnote` (`style.region = footnote`)                             |
+| Footnotes                 | small type at the foot, a raised mark above it (12-10) | footnotes and endnotes                                             | —                        | —                | —                                          | `type: footnote` (`style.region = footnote`)                             |
+| Captions                  | "Obr. 1", "Tab. 2"… just above or below (12-10)        | —                                                                  | —                        | —                | —                                          | `type: caption`, `parentBlockId`; the target's `captionBlockId`          |
+| List items                | 2+ lines opening with one bullet glyph (12-10)         | —                                                                  | —                        | —                | —                                          | `type: list_item` with `listMarker`, the text as read                    |
 | Tables                    | ruled; unruled of 3+ lined-up columns (gutters)        | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
 | Bounding boxes, page size | exact, points, top-left origin                         | measured on the rendering, points                                  | the same                 | none             | none                                       | block and line `bbox`, `bboxPrecision`, page `width`/`height` (`canvas`) |
-| Graphics                  | images and drawings merged, 3-90 % of the page         | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
+| Graphics                  | photos 1-90 %, drawings 3-90 % of the page, merged     | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
 | Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
 | A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | page `needsAtr`, `needsAtrReason`; routing `atr`                         |
 

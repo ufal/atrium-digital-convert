@@ -1609,7 +1609,7 @@
         },
         {
           "id": "p9-b2",
-          "type": "paragraph",
+          "type": "caption",
           "bbox": [
             70.0,
             554.048,
@@ -1630,7 +1630,8 @@
               ],
               "bboxPrecision": "measured"
             }
-          ]
+          ],
+          "parentBlockId": "p9-b4"
         },
         {
           "id": "p9-b3",
@@ -1670,7 +1671,8 @@
           "confidence": 1.0,
           "flags": [
             "source:raster"
-          ]
+          ],
+          "captionBlockId": "p9-b2"
         }
       ],
       "textLayer": "digital"

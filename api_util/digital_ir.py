@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -236,6 +237,14 @@ class DigitalLine:
     #: for the page's own text. Such a line has `region` `REGION_FIGURE`; the docproc writes it in
     #: its figure's text block. Internal.
     picture: Optional[int] = None
+    #: What the line's block captions (#5, 12-10; `digital_to_json._mark_captions`): `figure:<n>`, the
+    #: n-th of the page's pictures, or `table:<key>`, a table's group (`tbl3`); None for any other
+    #: line. The docproc writes such a block as a `caption` linked to its figure or table. Internal.
+    caption: Optional[str] = None
+    #: The marker that opens the list item the line is part of (#5, 12-10;
+    #: `digital_to_json._mark_lists`): one glyph, as read ("\u2013", "\uf0b7", U+FFFD); None for any
+    #: other line. The docproc writes such a block as a `list_item` with its `listMarker`. Internal.
+    list_marker: Optional[str] = None
 
 
 #: `group_id` prefix of the lines that are table cells (`tbl{n}-r{r}c{c}`), in every adapter.
@@ -792,6 +801,9 @@ class DigitalDocument:
     #: pictures' text by the part they lie on (`figure_text:<part>`). The run's paradata record
     #: them. Empty when no rule ran (an office document, a text input).
     picture_stats: Dict[str, int] = field(default_factory=dict)
+    #: The structure a PDF's text was found to have (#5, 12-10; `digital_to_json.normalize`):
+    #: `list_items`, `captions`, `footnotes`. The run's paradata record them.
+    structure_stats: Counter = field(default_factory=Counter)
 
     def all_lines(self) -> List[DigitalLine]:
         return [line for page in self.pages for line in page.lines]

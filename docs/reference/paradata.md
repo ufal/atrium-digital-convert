@@ -30,7 +30,8 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   `render_dpi`, `ink_level`; D29). For a PDF since 2.1.0-beta (#5, 12-08; 12-09): the picture rule (`pictures`: the
   merge gap, the drawing-sheet frame, the page shares, the smallest side, the text share of a background, since
   12-09 `clipped`, `rule_max_thickness_pt`, `image_max_text_share` and the drawn `frame`'s guards, and since 12-10
-  what a repeat is, `repeated`: the same image data and strokes at the same place) and the rule
+  what a repeat is, `repeated`: the same image data and strokes at the same place, the floor of a picture holding
+  an image, `min_image_share`, and the gap at which two images join, `image_gap_pt`) and the rule
   for the text of pictures (`figure_text`: the parts a line can belong to, how, and that it is written as the
   figure's `.t0` block); how many pictures the document shows (`spatial_images_num`) and, when not zero, how many
   images were merged into another's picture (`images_merged`), the groups left out as logos, backgrounds, repeats or
@@ -41,7 +42,10 @@ Paradata schema 3.0. What a run read and wrote is named by AMČR distribution na
   (`figure_frames`), and the lines that are part of a picture, all kept, by the part they lie on
   (`figure_text_lines`: `form`, `image`, `drawing`, `sheet`, `frame`), since 12-10 the images of one colour taken as
   fills (`images_one_colour`, the rule `pictures.one_colour_image`); and the lost-letter rule (`lost_letters`:
-  `word_share`, `min_words`, and since 12-10 `scope`: the page's words, its running header and footer included). These are rules of the reading, not limits: nothing is cut, and `limits` stays for
+  `word_share`, `min_words`, and since 12-10 `scope`: the page's words, its running header and footer included,
+  and `document_share`, the share of `garbled` text-layer pages at which the whole document goes); since 12-10 the
+  rules for the text's structure (`structure`: `captions`, `list_items`, `footnotes`) and, when not zero, how many
+  of each the docproc holds (`captions_num`, `list_items_num`, `footnotes_num`). These are rules of the reading, not limits: nothing is cut, and `limits` stays for
   splits.
 * **Limits**: the splits the output rests on: `max_line_chars` when lines of a textual input were wrapped.
 * **A failed conversion** writes no docproc, and its paradata say `action_status: failed` with the error. On the

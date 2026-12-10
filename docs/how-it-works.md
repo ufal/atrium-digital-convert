@@ -51,6 +51,8 @@ digital-convert writes the layout as docproc and no record; ocr-postprocess buil
   * a text layer that does not decode (broken font encodings, replacement characters): `garbled`;
   * since 2.1.0-beta, a layer that decodes but whose words lose letters to unmapped glyphs, in 5 % of the page's
     words or more, its running header and footer included (`LOST_LETTER_WORD_SHARE`): `garbled` too;
+  * since 12-10, every other page with a text layer and a letter of a PDF whose text-layer pages are `garbled` in
+    50 % or more (`LOST_LETTER_DOCUMENT_SHARE`): `garbled` too, so one engine reads that document;
   * a prior OCR run: `ocr`.
   An office page needs the ATR for its objects (above), never for its layer. Those pages are routed `atr` in
   `metadata.routing.pages[]`. An empty page is routed `empty` and is not in

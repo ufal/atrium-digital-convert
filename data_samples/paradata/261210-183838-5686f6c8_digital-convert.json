@@ -6,13 +6,13 @@
   "runner_ref": "",
   "docker_image": "",
   "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
-  "run_id": "261210-135351",
-  "run_uuid": "urn:uuid:e6a85423-c1b7-459c-8c41-276b74562764",
+  "run_id": "261210-183838",
+  "run_uuid": "urn:uuid:5686f6c8-2da2-4fca-908d-bbd0c09a4939",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-12-10T13:53:51.121114+00:00",
-  "end_time": "2026-12-10T13:53:51.327533+00:00",
-  "duration_seconds": 0.206,
+  "start_time": "2026-12-10T18:38:38.990606+00:00",
+  "end_time": "2026-12-10T18:38:39.135852+00:00",
+  "duration_seconds": 0.145,
   "config": {
     "engine": "light"
   },
@@ -37,10 +37,12 @@
     },
     "pictures": {
       "gap_pt": 10.0,
+      "image_gap_pt": 1.0,
       "sheet_min_share": 0.3,
       "sheet_min_strokes": 50,
       "min_side_pt": 24.0,
       "min_page_share": 0.03,
+      "min_image_share": 0.01,
       "max_page_share": 0.9,
       "drawing_min_members": 3,
       "max_text_share": 0.25,
@@ -71,7 +73,29 @@
     "lost_letters": {
       "word_share": 0.05,
       "min_words": 2,
-      "scope": "the page's words, its running header and footer included"
+      "scope": "the page's words, its running header and footer included",
+      "document_share": 0.5
+    },
+    "structure": {
+      "captions": {
+        "label": "^(?:Obr\\.?|Obrázek|Tab\\.?|Tabulka|Foto|Fotografie|Graf|Fig\\.?|Figure)\\s*(?:č\\.\\s*)?(?:\\d+|[IVXLC]+\\b|[A-Z]\\d+)",
+        "max_lines": 3,
+        "max_gap_lines": 1.5,
+        "of": "the nearest figure or table above or below, overlapping it across"
+      },
+      "list_items": {
+        "markers": "one glyph, no letter or digit, then a space",
+        "min_items": 2,
+        "max_gap_lines": 1.5
+      },
+      "footnotes": {
+        "max_size": 0.95,
+        "mark": "^(\\d{1,3}|\\*{1,3})(?![\\d*])",
+        "reference_size": 0.85,
+        "reference_touch_pt": 1.5,
+        "reference_raise_pt": 1.0,
+        "where": "the bottom of the page's text, no line at the body size below it"
+      }
     }
   },
   "inputs": [
@@ -85,7 +109,7 @@
   "outputs": [
     {
       "name": "atr/docproc-json",
-      "sha512": "ebb073dbafdb749accf7ef382a9685dea66da2848ab4ec146cc8625b2b7739b6b05d66e0c45b98407ecfc5a278f0142b8c9b4b8fe88bd825fb7248c6d8b29bae",
+      "sha512": "4eb200ed908b8092b7e1b42656c6f1fed5154dd00c214f18e757131fbd63c8731991b17c85a757b9d2f7aa0d800a45888099becc1eaaae23e2bf597b151cc1cb",
       "media_type": "application/json",
       "stored": false
     }
@@ -120,7 +144,7 @@
       "docproc_json": 1
     },
     "performance_per_minute": {
-      "docproc_json": 290.6709
+      "docproc_json": 413.0923
     }
   },
   "skipped_files_detail": [],
