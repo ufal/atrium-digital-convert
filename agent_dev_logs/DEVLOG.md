@@ -2166,3 +2166,44 @@ Documentation only; no code, test or configuration change.
   or Dana's alone (`PAGES=dana`); `/reformat` as `markdown`, `amcr` and `bare` with three refusals; 14 settings of
   the rules; Dana's pages one by one; a counts archive and a files archive.
 * **Not pushed.**
+
+## 2026-12-10 (third round) — #5: the gaps after the cluster run, for 2.1.0-beta
+
+* **Asked:**
+  * the user (12-10): find what remains from the PDFs, Dana's notes and the cluster run on `test` after
+    atrium-digital-convert#37 (`e3d2206`, job 7639673), and plan how to solve it;
+  * the user's decisions: an image floor of 1 % with drawings at 3 %; CTX202000362's lost letters decided for the
+    whole document; fixes first, then the `research` sync and one cluster run with every engine; captions, list
+    items and footnotes included.
+* **Found (read-only probes on the run and the PDFs):** 374 labels read apart from their values on 6 reports;
+  CTX202000362's 7 pages without a damaged word; 25 photos under the 3 % floor; 124 pictures of 7 reports merging
+  photos set 1.5–10 pt apart (2,173 pairs of images touch or overlap, 2 more within 1 pt, none between 1 and
+  1.5 pt); 54 captions typed as headings; symbol bullets; footnotes never marked.
+* **Changed:**
+  * `digital_pdf._label_values` (`LABEL_MIN_LINES`, `LABEL_MAX_GAP`): a label column's labels joined to the segment
+    after them, and to the value lines beside the column that overlap them; such a line does not break the column;
+  * `digital_to_json._assess_document` (`LOST_LETTER_DOCUMENT_SHARE`, 0.5, a setting): when half of a PDF's
+    text-layer pages are `garbled`, its other text-layer pages with a letter are too; paradata
+    `lost_letters.document_share`;
+  * `digital_graphics`: `FIGURE_MIN_IMAGE_SHARE` (0.01, a setting) for a picture holding an image;
+    `IMAGE_TOUCH_PT` (1 pt) for two images in `group_members`; paradata `pictures.min_image_share`,
+    `pictures.image_gap_pt`;
+  * captions (`CAPTION_*`, `_mark_captions`), list items (`LIST_*`, `_mark_lists`) in `normalize`, footnotes
+    (`FOOTNOTE_*`, `_mark_footnotes`, `_references`) in `digital_pdf`; `DigitalLine.caption`, `list_marker`;
+    `DigitalDocument.structure_stats`; `docproc_writer` writes `caption` (`parentBlockId`, `captionBlockId`),
+    `list_item` (`listMarker`) and `footnote`; `json_to_md._note_id` reads a PDF note's mark; paradata
+    `structure`, `captions_num`, `list_items_num`, `footnotes_num`.
+* **Tests:** fixtures `label_values` (a value off its label's baseline) and `structure`; `split_picture`'s tiles
+  touch; new tests for the document rule, the image floor, the touch rule, the label column, captions, list
+  markers and footnotes; each fails without its rule.
+* **Checked on the 15 PDFs** (here; outputs in the scratchpad only):
+  * the docprocs and Markdown are identical on Python 3.11 and 3.13;
+  * against `e3d2206`: no word missing or added; CTX202000362 82 of 83 pages on the ATR (p. 81 is coordinates
+    only); pictures 3,793 → 4,030; headings 833 → 810; 440 captions, 212 list items, 26 footnotes; lines that are a
+    label alone 812 → 545; tables unchanged (798);
+  * renders of the changed pictures: plates of photos and drawings split into their photos, a cover collage into
+    its 3 photos; title-page logos of 1–3 % are pictures now;
+  * the new passes cost 0.27 s on a 431-page report.
+* **Residues:** captions beside a figure or further than 1.5 line heights; "o" bullets; a value run into the next
+  label in one segment.
+* **Not pushed.**

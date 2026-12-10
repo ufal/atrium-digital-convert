@@ -15,7 +15,9 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   from the vertical gaps, a DOCX paragraph, a sheet, a TXT paragraph, a JSON string value), ids
   ``p{page}-b{n}`` (``n`` from 0), ``readingOrder``
   dense from 0. The type follows the line style: ``heading`` with ``level``, ``header``,
-  ``footer``, ``footnote``, else ``paragraph``. A table is one ``table`` block with its
+  ``footer``, ``footnote``, ``caption`` (since 12-10: linked to its figure or table, ``parentBlockId``
+  on it and ``captionBlockId`` on the target), ``list_item`` (with its ``listMarker``), else
+  ``paragraph``. A table is one ``table`` block with its
   ``cellGrid`` and its plain text (rows by line, cells by tab). A block's ``content`` is its
   lines joined by line breaks, its ``bbox`` the union of its line boxes. Each picture the page
   shows (``digital_ir.page_pictures``: a raster image of at least 24 pt that is not a repeated logo,
@@ -198,6 +200,10 @@ def _block_type(lines: Sequence[DigitalLine]) -> Tuple[str, Optional[int]]:
         return "footer", None
     if first.region == REGION_FOOTNOTE:
         return "footnote", None
+    if first.caption:
+        return "caption", None
+    if first.list_marker:
+        return "list_item", None
     if first.heading_level:
         return "heading", max(1, min(6, int(first.heading_level)))
     return "paragraph", None
@@ -295,6 +301,9 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
     place = _placer(page)
     tables = {str(t.group_id or t.table_id): t for t in page.tables}
     blocks: List[Dict[str, Any]] = []
+    # #5, 12-10: what each caption captions (`DigitalLine.caption`), and the block of each target.
+    captions: List[Tuple[Dict[str, Any], str]] = []
+    targets: Dict[str, Dict[str, Any]] = {}
     for kind, lines in _groups(page):
         n = len(blocks)
         if kind.startswith("table:"):
@@ -304,6 +313,8 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
             block = {"type": block_type, "content": "\n".join(line.text for line in lines)}
             if level is not None:
                 block["level"] = level
+            if block_type == "list_item":
+                block["listMarker"] = lines[0].list_marker
             block["lines"] = [_line(line, place) for line in lines]
         bbox = _union([place(line.bbox) for line in lines if line.bbox])
         ordered: Dict[str, Any] = {"id": f"p{page.page_index}-b{n}", "type": block["type"]}
@@ -313,6 +324,10 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         ordered["confidence"] = 1.0  # native text extraction (the schema's own convention)
         ordered.update({k: v for k, v in block.items() if k != "type"})
         blocks.append(ordered)
+        if kind.startswith("table:"):
+            targets["table:" + kind.split(":", 1)[1]] = ordered
+        elif block["type"] == "caption":
+            captions.append((ordered, str(lines[0].caption)))
     # Block ids count the page's blocks, a figure's text block (`.t0`) not among them, as the ATR
     # numbers them; `readingOrder` counts every block.
     for index, picture in enumerate(pictures):
@@ -327,9 +342,18 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         if flags:
             figure["flags"] = flags
         blocks.append(figure)
+        targets[f"figure:{index}"] = figure
         own = [line for line in page.lines if line.picture == index]
         if own:
             blocks.append(_figure_text_block(figure, own, len(blocks), place))
+
+    for caption, key in captions:
+        target = targets.get(key)
+        if target is not None:
+            caption["parentBlockId"] = target["id"]
+            target["captionBlockId"] = caption["id"]
+        else:  # its figure or table is not written: a paragraph again
+            caption["type"] = "paragraph"
 
     out: Dict[str, Any] = {"pageNumber": page.page_index}
     width, height = page.frame.size if page.frame is not None else (page.width, page.height)

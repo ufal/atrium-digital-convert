@@ -1820,13 +1820,14 @@ def shadow_heading_pdf() -> bytes:
 def split_picture_pdf() -> bytes:
     """One photo as four tiles, and what else a page draws (#5, 12-08: "1 photo = 1 image").
 
-    The photo is four 100 x 80 pt tiles 2 pt apart: one picture of four images. A second photo
-    stands 56 pt to the right: a picture of its own. A 30 pt logo in the top corner covers 0.2 % of
-    the page: under FIGURE_MIN_PAGE_SHARE, no picture. A 16 pt icon is no picture at any share.
+    The photo is four 100 x 80 pt tiles that touch (as a photo's tiles do, 12-10): one picture of
+    four images. A second photo stands 58 pt to the right: a picture of its own. A 30 pt logo in the
+    top corner covers 0.2 % of the page: under FIGURE_MIN_IMAGE_SHARE, no picture. A 16 pt icon is
+    no picture at any share.
     Inside the tiled photo are a label ("A1", left out) and a legend line long and in words (kept);
     the caption below the photo and the paragraph above it are the page's text.
     """
-    tiles = [_image_at(x, y, 100, 80) for x in (72, 174) for y in (400, 482)]
+    tiles = [_image_at(x, y, 100, 80) for x in (72, 172) for y in (400, 480)]
     parts = [
         _text_at(72, 700, [b"Zprava o vyzkumu. Na obrazku jsou sondy a profily."]),
         *tiles,
@@ -1838,6 +1839,67 @@ def split_picture_pdf() -> bytes:
         _text_at(72, 380, [b"Obr. 1 Sonda 3, pohled od severu."], size=10),
     ]
     return _build_pdf_ex([b"\n".join(parts)])
+
+
+def structure_pdf() -> bytes:
+    """Captions, list items and footnotes (#5, 12-10). Page 1: body text at 11 pt with a footnote
+    reference (a 7 pt "1" raised by `Ts` right after a word); a list of three "- " items, the second
+    wrapped onto an indented line; a lone "- " line further down (one marker line is no list); a
+    photo with "Obr. 1 ..." just below it (its caption) and "1 m" beside it (no label: no caption);
+    a sentence "Obr. 2 ukazuje ..." far from any picture (no caption); at the bottom, in 8 pt, "1 ..."
+    (its reference is above: a footnote) and "2 ..." (the next number: a footnote too). Page 2: body
+    text and, at the bottom in 8 pt, a legend "1 - novodoba navazka" with no reference: no footnote.
+    """
+    body = [
+        b"Archeologicky vyzkum probehl v lete roku 2019 na plose budouci",
+        b"stavby rodinneho domu. Odkryto bylo nekolik zahloubenych objektu",
+        b"a vrstev, ktere byly zdokumentovany kresebne i fotograficky.",
+    ]
+    note_ref = b"\n".join(
+        [
+            b"BT",
+            b"/F1 11 Tf",
+            b"72 646 Td",
+            b"(Nalezy byly predany do muzea) Tj /F1 7 Tf 4 Ts (1) Tj 0 Ts /F1 11 Tf ( v Jicine.) Tj",
+            b"ET",
+        ]
+    )
+    items = [
+        _text_at(72, 616, [b"- 1 x valoun kremene; NK."], size=11),
+        _text_at(72, 602, [b"- 2 x zlomky drtidel z pevneho piskovce, oba s otlucenou"], size=11),
+        _text_at(80, 588, [b"hranou a stopami pouziti."], size=11),
+        _text_at(72, 574, [b"- 15 x belavy kremenec; NK."], size=11),
+    ]
+    lone = _text_at(72, 540, [b"- jen jedna radka s pomlckou na zacatku."], size=11)
+    photo = _image_at(150, 330, 300, 180)
+    caption = _text_at(150, 314, [b"Obr. 1 Sonda 3, pohled od severu."], size=10)
+    scale = _text_at(460, 335, [b"1 m"], size=9)
+    later = _text_at(72, 270, [b"Obr. 2 ukazuje situaci po skryvce ornice v sonde 4."], size=11)
+    notes = [
+        _text_at(72, 90, [b"1 Muzeum a galerie v Jicine, prirustkove cislo 12/2019."], size=8),
+        _text_at(72, 79, [b"2 Za pomoc pri vyzkumu dekuji kolegum z muzea."], size=8),
+    ]
+    first = b"\n".join(
+        [
+            _text_at(72, 730, [b"Nalezova zprava"], size=16),
+            _text_at(72, 690, body, size=11, leading=14),
+            note_ref,
+            *items,
+            lone,
+            photo,
+            caption,
+            scale,
+            later,
+            *notes,
+        ]
+    )
+    second = b"\n".join(
+        [
+            _text_at(72, 700, body + body, size=11, leading=14),
+            _text_at(72, 90, [b"1 - novodoba navazka"], size=8),
+        ]
+    )
+    return _build_pdf_ex([first, second])
 
 
 def vector_plan_pdf() -> bytes:
@@ -2233,6 +2295,71 @@ def photo_list_pdf() -> bytes:
     return _build_pdf_ex([b"\n".join(parts)])
 
 
+def label_values_pdf() -> bytes:
+    """Label-value blocks (CTX201600915 p. 3, CTX201400303's title pages; #5 12-10). Page 1: a column
+    of five labels ending with a colon, each value at a tab stop beside it, the last value on two
+    lines; then two lines of two pairs each (label, value, label, value); then a title page's block:
+    a pair, a label whose value is two lines set 7.5 pt above and below it (CTX201400303 p. 1), and a
+    pair under it. Each label reads with its value. Page 2: two columns of prose, one left-column line ending with a colon beside a line of
+    the right column: no label column, the columns read one after the other."""
+    size = 10
+    pairs = [
+        ("Okres:", "Pardubice"),
+        ("K. u.:", "Libisany"),
+        ("Parc. c.:", "837/23"),
+        ("Ulice:", "-"),
+        ("Souradnice S-JTSK (y-x):", "647263, 1047353;"),
+    ]
+    parts = [_text_at(72, 760, [b"Zakladni udaje o akci"], size=14)]
+    for r, (label, value) in enumerate(pairs):
+        y = 720 - 16 * r
+        parts.append(_text_at(72, y, [label.encode("ascii")], size=size))
+        parts.append(_text_at(240, y, [value.encode("ascii")], size=size))
+    parts.append(_text_at(240, 720 - 16 * 5, [b"647247, 1047360"], size=size))
+    for r, (a, b, c, d) in enumerate(
+        [
+            ("Okres:", "Jicin", "Kraj:", "Kralovehradecky"),
+            ("Autor:", "R. Novak", "Datum:", "duben 2013"),
+        ]
+    ):
+        y = 600 - 16 * r
+        for x, text in ((72, a), (150, b), (330, c), (400, d)):
+            parts.append(_text_at(x, y, [text.encode("ascii")], size=size))
+    for x, y, text in (
+        (72, 540, b"Organizace:"),
+        (240, 540, b"Muzeum v Jicine"),
+        (240, 527.5, b"Mgr. R. Novak; Ing. L. Kovacikova;"),
+        (72, 520, b"Autori zpravy:"),
+        (240, 512.5, b"RNDr. J. Novak"),
+        (72, 496, b"Datum NZ:"),
+        (330, 496, b"8. listopadu 2013"),
+    ):
+        parts.append(_text_at(x, y, [text], size=size))
+    first = b"\n".join(parts)
+    left = [
+        "Vyzkum probihal v lete roku",
+        "dva tisice dvacet na plose",
+        "Nalezy byly tyto:",
+        "keramika, mazanice a kosti",
+        "zvirat z mladsi doby",
+        "kamenne a bronzove.",
+    ]
+    right = [
+        "Druhy sloupec pokracuje",
+        "popisem situace v sonde",
+        "a vrstvy byly zdokumentovany",
+        "kresebne i fotograficky",
+        "podle platne metodiky",
+        "archeologickeho vyzkumu.",
+    ]
+    second = b"\n".join(
+        _text_at(x, 700 - 14 * r, [text.encode("ascii")], size=size)
+        for column, x in ((left, 72), (right, 320))
+        for r, text in enumerate(column)
+    )
+    return _build_pdf_ex([first, second])
+
+
 def one_colour_pdf() -> bytes:
     """Images of one colour (CTX201006925's section layers, CTX200914045's coloured bars; #5 12-10).
     Page 1: a drawing of three curves with a stencil mask painted red as one of its layers and a
@@ -2337,6 +2464,8 @@ BUILDERS = {
     "sparse_matrix.pdf": sparse_matrix_pdf,
     "one_colour.pdf": one_colour_pdf,
     "photo_list.pdf": photo_list_pdf,
+    "label_values.pdf": label_values_pdf,
+    "structure.pdf": structure_pdf,
     "form_plan.pdf": form_plan_pdf,
     "rotated_clip.pdf": rotated_clip_pdf,
 }
@@ -2386,6 +2515,8 @@ NOTES = {
     "one_colour.pdf": "a drawing with a stencil-mask layer and a one-colour image beside it; one-colour images alone; a two-tone image — fills, not rasters (#5, 12-10)",
     "sparse_matrix.pdf": "a ruled matrix with 25 of 96 cells filled and a ruled box round one caption — the matrix a table, the box none (#5, 12-10)",
     "photo_list.pdf": "an unruled list of photos: centred cells, a cell over 60 characters, two cells run together, a cell of two lines — one 6 x 6 table (#5, 12-10)",
+    "label_values.pdf": "a column of labels with their values at a tab stop, a value of two lines, two rows of two pairs; two prose columns with one line ending in a colon — each label read with its value, the prose columns apart (#5, 12-10)",
+    "structure.pdf": "a caption below a photo, a scale label beside it and a caption-like sentence far from it; a list of three items, one wrapped, and a lone dash line; a footnote with its raised reference and the next note, and a legend line without a reference — only the caption, the items and the two footnotes marked (#5, 12-10)",
     "form_plan.pdf": "a plan as a Form XObject with its labels, one on no stroke — all the plan's text by the form (#5, 12-09)",
     "rotated_clip.pdf": "a clipped image on a /Rotate 90 page with an offset MediaBox — the clip lands where pdfplumber reads (#5, 12-09)",
 }

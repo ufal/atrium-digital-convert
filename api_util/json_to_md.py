@@ -247,8 +247,9 @@ def _decorate(row: dict, detail: str = L.DEFAULT_DETAIL) -> str:
 
 
 def _note_id(group_id: object, fallback: int) -> str:
-    """`fn12` → `12`, `en3` → `e3`: the label a `[^…]` definition shows."""
-    value = str(group_id or "")
+    """`fn12` → `12`, `en3` → `e3`: the label a `[^…]` definition shows. A PDF footnote's group
+    names its page too (`fn3-p8` → `3`; #5, 12-10)."""
+    value = str(group_id or "").split("-", 1)[0]
     if value.startswith("fn") and value[2:]:
         return value[2:]
     if value.startswith("en") and value[2:]:

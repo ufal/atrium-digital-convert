@@ -441,6 +441,37 @@ def test_a_header_centred_over_short_and_long_cells_heads_its_table(tmp_path):
     assert cells["r0c2"] == ["Popis"] and cells["r2c2"] == ["Jizni cast rezu R01 v sonde S01."]
 
 
+def test_a_label_column_reads_each_label_with_its_value(tmp_path):
+    """label_values.pdf (CTX201600915 p. 3, CTX201400303's title pages; #5 12-10): labels ending with
+    a colon in a column, each value at a tab stop beside it. Each label reads with its value, and a
+    value's second line follows its pair; two pairs on one line stay pairs; a value set off its
+    label's baseline, a line above and a line below it, is the label's, and does not cut the label
+    under it from the column (CTX201400303 p. 1, where both values read as headings). A line of
+    prose ending with a colon beside another column is no label column: the columns read one after
+    the other."""
+    document, _ = d2j.prepare(str(_built(tmp_path, "label_values.pdf")))
+    first = [line.text for line in document.pages[0].lines]
+    for pair in (
+        "Okres: Pardubice",
+        "K. u.: Libisany",
+        "Parc. c.: 837/23",
+        "Ulice: -",
+        "Souradnice S-JTSK (y-x): 647263, 1047353;",
+        "Autor: R. Novak",
+    ):
+        assert any(pair in text for text in first), pair
+    wrapped = next(i for i, t in enumerate(first) if t.startswith("Souradnice"))
+    assert first[wrapped + 1] == "647247, 1047360"
+    assert any("Kraj: Kralovehradecky" in text for text in first)
+    assert "Organizace: Muzeum v Jicine" in first
+    assert "Autori zpravy: Mgr. R. Novak; Ing. L. Kovacikova; RNDr. J. Novak" in first
+    assert "Datum NZ: 8. listopadu 2013" in first
+    assert not any(line.heading_level for line in document.pages[0].lines[1:])
+    second = [line.text for line in document.pages[1].lines]
+    assert "Nalezy byly tyto:" in second, "a single line ending with a colon stays alone"
+    assert second.index("kamenne a bronzove.") < second.index("Druhy sloupec pokracuje")
+
+
 def test_a_header_line_without_the_first_cell_starts_no_table(tmp_path):
     """CTX201006925 pp. 67-69 (#5 12-10): the header's first cell ("SJ" over "Ulozenina") sits on
     lines of its own, so the header line has no gutter between the first two columns, and a table

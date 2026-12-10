@@ -146,27 +146,44 @@ def _paradata(path, document, docproc):
 # ── grouping ──────────────────────────────────────────────────────────────────
 
 
-def test_tiles_close_together_are_one_picture_and_its_box_their_union():
-    tiles = [[100, 100, 200, 180], [202, 100, 302, 180], [100, 182, 200, 262], [202, 182, 302, 262]]
+def test_tiles_that_touch_are_one_picture_and_its_box_their_union():
+    """Tiles of one photo touch (or overlap; #5, 12-10: 2,173 pairs of images on the 15 reports, 2
+    more within 1 pt, none between 1 and 1.5 pt)."""
+    tiles = [
+        [100, 100, 200, 180],
+        [200, 100, 300, 180],
+        [100, 180, 200, 260],
+        [200.5, 180, 300, 260],
+    ]
     (picture,) = G.page_candidates(*PAGE, tiles, [])
-    assert picture.bbox == [100.0, 100.0, 302.0, 262.0]
+    assert picture.bbox == [100.0, 100.0, 300.0, 260.0]
     assert (picture.images, picture.source) == (4, G.SOURCE_RASTER)
 
 
-def test_pictures_apart_stay_apart():
-    a, b = [100, 100, 200, 180], [100 + 100 + G.PICTURE_GAP + 1, 100, 400, 180]
+@pytest.mark.parametrize("apart", [2.0, 6.5, G.PICTURE_GAP + 1])
+def test_photos_apart_stay_apart(apart):
+    """The photos of a plate are set 2-10 pt apart (#5, 12-10: 124 pictures of 7 reports had merged
+    them): two images join only within `IMAGE_TOUCH_PT`."""
+    a, b = [100, 100, 200, 180], [200 + apart, 100, 400, 180]
     assert len(G.page_candidates(*PAGE, [a, b], [])) == 2
 
 
-def test_the_merge_gap_is_a_setting(monkeypatch):
-    """FIGURE_MERGE_GAP_PT (10 pt by default): two photos 8 pt apart are one picture; with the gap
-    at 5 pt, two."""
-    a, b = [100, 100, 200, 180], [208, 100, 308, 180]
+def test_a_drawing_joins_a_photo_within_the_merge_gap(monkeypatch):
+    """FIGURE_MERGE_GAP_PT (10 pt by default) joins a stroke to an image or a stroke: a photo with a
+    drawn scale bar 8 pt below it is one picture; with the gap at 5 pt, the photo stands alone (the
+    scale bar, three strokes, a drawing too small to keep). The images' own gap follows a smaller
+    merge gap."""
+    photo = [[100, 100, 300, 260]]
+    bar = [(100, 268, 160, 274, G.KIND_LINE), (160, 268, 220, 274, G.KIND_CURVE)]
+    bar.append((220, 268, 280, 274, G.KIND_CURVE))
     assert G.figure_merge_gap() == 10.0
-    assert len(G.page_candidates(*PAGE, [a, b], [])) == 1
+    (picture,) = G.page_candidates(*PAGE, photo, bar)
+    assert picture.bbox == [100.0, 100.0, 300.0, 274.0] and picture.source == G.SOURCE_MIXED
     monkeypatch.setenv("FIGURE_MERGE_GAP_PT", "5")
-    assert len(G.page_candidates(*PAGE, [a, b], [])) == 2
-    assert G.rule()["gap_pt"] == 5.0
+    assert [c.source for c in G.page_candidates(*PAGE, photo, bar)] == [G.SOURCE_RASTER]
+    assert (G.rule()["gap_pt"], G.rule()["image_gap_pt"]) == (5.0, G.IMAGE_TOUCH_PT)
+    monkeypatch.setenv("FIGURE_MERGE_GAP_PT", "0")
+    assert G.rule()["image_gap_pt"] == 0.0
 
 
 def _scattered(n, x0=60.0, y0=120.0, step=40.0, cols=10):
@@ -235,11 +252,30 @@ def test_logos_and_backgrounds_are_no_pictures(box, reason):
 
 def test_the_shares_are_settings(monkeypatch):
     logo = [[550, 20, 590, 60]]
-    monkeypatch.setenv("FIGURE_MIN_PAGE_SHARE", "0.001")
+    monkeypatch.setenv("FIGURE_MIN_IMAGE_SHARE", "0.001")
     (pictures,) = G.keep_pictures([(*PAGE, G.page_candidates(*PAGE, logo, []))])
     assert len(pictures) == 1
     monkeypatch.setenv("FIGURE_MAX_PAGE_SHARE", "0.002")
     (pictures,) = G.keep_pictures([(*PAGE, G.page_candidates(*PAGE, logo, []))])
+    assert pictures == []
+
+
+def test_a_small_photo_is_a_picture_and_a_drawing_as_small_is_not(monkeypatch):
+    """#5 (12-10): a photo plate sets photos at 1-3 % of the page (CTX201600915 pp. 85-94). A picture
+    holding an image has the floor `FIGURE_MIN_IMAGE_SHARE` (1 %), a drawing alone keeps
+    `FIGURE_MIN_PAGE_SHARE` (3 %): a 2 % photo is a picture, a 2 % drawing is a logo; under 1 %, the
+    photo is one too."""
+    photo = [[100, 100, 200, 197]]  # 2.0 % of the page
+    drawing = [(100, 300, 150, 350, G.KIND_CURVE), (150, 350, 200, 397, G.KIND_LINE)]
+    drawing.append((100, 350, 200, 397, G.KIND_CURVE))
+    stats = Counter()
+    candidates = G.page_candidates(*PAGE, photo, drawing)
+    (pictures,) = G.keep_pictures([(*PAGE, candidates)], stats=stats)
+    assert [(p.kind, p.bbox) for p in pictures] == [("image", [100.0, 100.0, 200.0, 197.0])]
+    assert stats["dropped_small"] == 1
+    assert (G.rule()["min_image_share"], G.rule()["min_page_share"]) == (0.01, 0.03)
+    monkeypatch.setenv("FIGURE_MIN_IMAGE_SHARE", "0.03")
+    (pictures,) = G.keep_pictures([(*PAGE, candidates)])
     assert pictures == []
 
 

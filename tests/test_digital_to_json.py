@@ -605,10 +605,13 @@ def test_an_ocr_layer_page_is_flagged_even_without_lines():
     assert page.needs_ocr and page.needs_ocr_reason.startswith("the text layer is a prior OCR run")
 
 
-def test_every_page_row_carries_its_text_layer_and_it_matches_needs_ocr():
+def test_every_page_row_carries_its_text_layer_and_it_matches_needs_ocr(monkeypatch):
     """`pages[].text_layer` (hub schema, 2026-10-05): the closed enum a routing step reads, the
-    same function `/describe` reports, and `garbled`/`ocr`/`none` are exactly the flagged pages."""
+    same function `/describe` reports, and `garbled`/`ocr`/`none` are exactly the flagged pages.
+    The document rule is off: one of the two text-layer pages is half (`LOST_LETTER_DOCUMENT_SHARE`)."""
     from api_util import digital_ir, digital_report
+
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0")
 
     clean = d2j.DigitalPage(page="i", page_index=1)
     clean.lines = [d2j.DigitalLine(page="i", line=0, text="Zpráva o sondě číslo 3.")]
@@ -1621,12 +1624,65 @@ def test_a_page_losing_letters_goes_to_the_atr(digital_fixtures):
 
 def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
     """LOST_LETTER_WORD_SHARE (tool_limits.py): raised over the page's 20 %, or 0, the page keeps its
-    text layer, as it did from #9 (11-13) to #5's review (12-08)."""
+    text layer, as it did from #9 (11-13) to #5's review (12-08). The document rule is off here: page
+    1 alone is half of the PDF's text-layer pages (the next test)."""
     pytest.importorskip("pdfplumber")
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0")
     for value in ("0.25", "0"):
         monkeypatch.setenv("LOST_LETTER_WORD_SHARE", value)
         routes, _ = _routes(digital_fixtures / "unmapped.pdf")
         assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+
+
+def test_a_document_missing_letters_goes_to_the_atr_whole(digital_fixtures, monkeypatch):
+    """LOST_LETTER_DOCUMENT_SHARE (#5, 12-10: Dana, every page of CTX202000362): page 2 of
+    `unmapped.pdf` loses letters under a raised page share, yet page 1 does not decode, half of the
+    PDF's text-layer pages, so page 2 goes too, its reason the document's. Raised over 50 %, or 0,
+    page 2 keeps its text layer."""
+    pytest.importorskip("pdfplumber")
+    monkeypatch.setenv("LOST_LETTER_WORD_SHARE", "0.25")
+    routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
+    page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    assert (routes[1], routes[2]) == ("atr", "atr")
+    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
+    assert page_two["needsAtrReason"].startswith("lost letters in the document: 1 of its 2 pages")
+    for value in ("0.6", "0"):
+        monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", value)
+        routes, _ = _routes(digital_fixtures / "unmapped.pdf")
+        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+
+
+def _letter_pages(*texts):
+    return [
+        d2j.DigitalPage(
+            page=str(n), page_index=n, lines=[d2j.DigitalLine(page=str(n), line=0, text=text)]
+        )
+        for n, text in enumerate(texts, start=1)
+    ]
+
+
+def test_the_document_rule_sends_the_pages_with_a_letter_and_counts_text_layer_pages_only():
+    """Two of four text-layer pages lose letters: the third, clean, goes with them; the fourth holds
+    digits alone and keeps its text. A page without a text layer (`none`) is not counted: with it,
+    two of five pages would be under the share."""
+    damaged = "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
+    pages = _letter_pages(damaged, damaged, "Zprava o sonde cislo 4.", "647263 1047353 12,5")
+    scan = d2j.DigitalPage(page="5", page_index=5, text_layer=d2j.TEXT_LAYER_NONE)
+    doc = d2j.normalize(
+        d2j.DigitalDocument(doc_id="D", origin=d2j.ORIGIN_PDF, media_type="", pages=[*pages, scan])
+    )
+    assert [d2j.text_layer_of(p) for p in doc.pages[:4]] == [
+        "garbled",
+        "garbled",
+        "garbled",
+        "digital",
+    ]
+    assert "LOST_LETTER_DOCUMENT_SHARE" in doc.pages[2].needs_ocr_reason
+    pages = _letter_pages(damaged, "Zprava o sonde cislo 4.", "Zprava o sonde cislo 5.")
+    doc = d2j.normalize(
+        d2j.DigitalDocument(doc_id="D", origin=d2j.ORIGIN_PDF, media_type="", pages=pages)
+    )
+    assert [d2j.text_layer_of(p) for p in doc.pages] == ["garbled", "digital", "digital"]
 
 
 def test_one_lost_letter_on_a_sparse_page_sends_nothing():

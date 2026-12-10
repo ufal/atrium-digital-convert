@@ -32,7 +32,9 @@ So a PDF page's pictures are now found in four steps (`page_candidates`, `keep_p
    CTX202100048 pp. 52-53) is one picture with everything inside the frame, the frame its box. The
    other members that overlap or lie within the merge gap of each other (`FIGURE_MERGE_GAP_PT`, 10 pt
    by default) are one picture, on every page: its box is the union of their boxes, clipped to the
-   page (`group_members`). An image covering more than `FIGURE_MAX_PAGE_SHARE` of the page on its own
+   page (`group_members`). Two raster images join only when they touch (`IMAGE_TOUCH_PT`, 12-10):
+   the tiles of one photo touch, the photos of a plate are set 2-10 pt apart (124 pictures of 7
+   reports had merged such photos). An image covering more than `FIGURE_MAX_PAGE_SHARE` of the page on its own
    stays alone (a background must not swallow the photo on it). Strokes alone are a drawing only when
    there are at least `DRAWING_MIN_MEMBERS` of them and one is a curve or a diagonal line: one
    rounded box, one underline, or shaded cells and panels are not drawings. A group at least
@@ -45,9 +47,11 @@ So a PDF page's pictures are now found in four steps (`page_candidates`, `keep_p
    a page template (a photo plate, page after page) are a picture each; so are two photos shown
    through one frame. An image whose data could not be read is no repeat of any other.
 4. **Size.** A group narrower or lower than `digital_ir.GRAPHIC_MIN_SIDE` is no picture (an icon, a
-   bullet); one covering less than `FIGURE_MIN_PAGE_SHARE` of the page is a corner logo, and one
-   covering more than `FIGURE_MAX_PAGE_SHARE` a background or a full-page scan (whose page the
-   text-layer census still judges). Both shares and the merge gap are settings (`tool_limits.py`).
+   bullet); a drawing covering less than `FIGURE_MIN_PAGE_SHARE` of the page is a corner logo, and
+   so is a picture holding an image that covers less than `FIGURE_MIN_IMAGE_SHARE` (12-10: a photo
+   of a plate of small photos is a picture; a repeated logo is dropped by step 3 whatever its size);
+   one covering more than `FIGURE_MAX_PAGE_SHARE` is a background or a full-page scan (whose page
+   the text-layer census still judges). The shares and the merge gap are settings (`tool_limits.py`).
    Size is judged after grouping: a picture cut into small tiles stays one picture, a logo is
    dropped whatever it is made of.
 
@@ -89,6 +93,11 @@ from api_util.digital_ir import (
 #: The default of `FIGURE_MERGE_GAP_PT` (tool_limits.py): members closer than this (pt) are one
 #: picture. Tiles of one photo touch or nearly touch; two photos on one page are set further apart.
 PICTURE_GAP = 10.0
+#: Two raster images are one picture only when they lie within this (pt) of each other, or the merge
+#: gap if smaller (#5, 12-10): tiles of one photo touch (CTX200802472 pp. 223-234), photos of a
+#: plate are set 2-10 pt apart (3 photos 6.5 pt apart, page after page, on one report). A stroke
+#: joins an image, or another stroke, within the merge gap.
+IMAGE_TOUCH_PT = 1.0
 #: A drawing sheet (step 2 of the module docstring): an unfilled rectangle over at least this share
 #: of the page, holding at least this many curves and diagonal lines.
 SHEET_MIN_SHARE = 0.3
@@ -105,8 +114,11 @@ AXIS_TOLERANCE = 1.0
 #: How far (pt) a ruled table's box is widened when strokes on it are left out; also how far a
 #: drawn frame may sit inside a part's box and still be around it.
 TABLE_MARGIN = 2.0
-#: The defaults of `FIGURE_MIN_PAGE_SHARE` and `FIGURE_MAX_PAGE_SHARE` (tool_limits.py).
+#: The defaults of `FIGURE_MIN_PAGE_SHARE`, `FIGURE_MIN_IMAGE_SHARE` and `FIGURE_MAX_PAGE_SHARE`
+#: (tool_limits.py). A picture holding an image has the lower floor (#5, 12-10): the photo plates of
+#: one report set 25 photos at 1-3 % of the page each, which the drawings' floor dropped.
 FIGURE_MIN_PAGE_SHARE = 0.03
+FIGURE_MIN_IMAGE_SHARE = 0.01
 FIGURE_MAX_PAGE_SHARE = 0.90
 
 #: What a picture is made of: the `source:<kind>` flag of its `figure` block.
@@ -149,6 +161,15 @@ def figure_min_page_share() -> float:
     return float(tool_limits.FIGURE_MIN_PAGE_SHARE.get())
 
 
+def figure_min_image_share() -> float:
+    """The effective `FIGURE_MIN_IMAGE_SHARE` (the setting, else the module default)."""
+    try:
+        import tool_limits  # noqa: PLC0415  (repo root)
+    except ImportError:  # pragma: no cover - the repo root is on sys.path when the CLI runs
+        return FIGURE_MIN_IMAGE_SHARE
+    return float(tool_limits.FIGURE_MIN_IMAGE_SHARE.get())
+
+
 def figure_max_page_share() -> float:
     """The effective `FIGURE_MAX_PAGE_SHARE` (the setting, else the module default)."""
     try:
@@ -167,15 +188,25 @@ def figure_merge_gap() -> float:
     return float(tool_limits.FIGURE_MERGE_GAP_PT.get())
 
 
-def rule(min_share: Optional[float] = None, max_share: Optional[float] = None) -> Dict[str, Any]:
+def rule(
+    min_share: Optional[float] = None,
+    max_share: Optional[float] = None,
+    min_image_share: Optional[float] = None,
+) -> Dict[str, Any]:
     """The picture rule as the paradata record it (`parameters.pictures`)."""
     max_share = figure_max_page_share() if max_share is None else max_share
     return {
         "gap_pt": figure_merge_gap(),
+        # #5, 12-10: two raster images join only when they touch.
+        "image_gap_pt": min(IMAGE_TOUCH_PT, figure_merge_gap()),
         "sheet_min_share": SHEET_MIN_SHARE,
         "sheet_min_strokes": SHEET_MIN_STROKES,
         "min_side_pt": GRAPHIC_MIN_SIDE,
         "min_page_share": figure_min_page_share() if min_share is None else min_share,
+        # #5, 12-10: the floor of a picture that holds an image.
+        "min_image_share": (
+            figure_min_image_share() if min_image_share is None else min_image_share
+        ),
         "max_page_share": max_share,
         "drawing_min_members": DRAWING_MIN_MEMBERS,
         "max_text_share": PICTURE_MAX_TEXT_SHARE,
@@ -348,11 +379,20 @@ def outlines(strokes: Sequence[Member]) -> List[List[float]]:
 # ── groups ─────────────────────────────────────────────────────────────────────
 
 
-def group_members(boxes: Sequence[Sequence[float]], gap: float = PICTURE_GAP) -> List[List[int]]:
+def group_members(
+    boxes: Sequence[Sequence[Any]],
+    gap: float = PICTURE_GAP,
+    image_gap: Optional[float] = None,
+) -> List[List[int]]:
     """The boxes that overlap or lie within `gap` of each other, transitively, as groups of their
     indices: union-find over a grid, so a plan of thousands of strokes is not compared pairwise.
-    Groups come in the order of their first box."""
+    Two members of kind `KIND_IMAGE` (a fifth item) join within `image_gap` instead, when given (no
+    further than `gap`). Groups come in the order of their first box."""
     parent = list(range(len(boxes)))
+    near = gap if image_gap is None else min(float(image_gap), gap)
+
+    def image(box: Sequence[Any]) -> bool:
+        return len(box) > 4 and box[4] == KIND_IMAGE
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -369,11 +409,12 @@ def group_members(boxes: Sequence[Sequence[float]], gap: float = PICTURE_GAP) ->
                 bucket = grid.setdefault((gx, gy), [])
                 for j in bucket:
                     b = boxes[j]
+                    g = near if image(box) and image(b) else gap
                     if (
-                        x0 - gap <= float(b[2])
-                        and float(b[0]) - gap <= x1
-                        and top - gap <= float(b[3])
-                        and float(b[1]) - gap <= bottom
+                        x0 - g <= float(b[2])
+                        and float(b[0]) - g <= x1
+                        and top - g <= float(b[3])
+                        and float(b[1]) - g <= bottom
                     ):
                         parent[find(i)] = find(j)
                 bucket.append(i)
@@ -522,7 +563,8 @@ def page_candidates(
     least `SHEET_MIN_STROKES` curves and diagonal lines takes every member inside it, the larger frame
     first. An image covering more than `max_share` of the page on its own (a background, a full-page
     scan) is a candidate alone: grouped, it would take every picture drawn on it down with it. The
-    rest is grouped within `gap` (`FIGURE_MERGE_GAP_PT`). Strokes alone are a drawing only when there
+    rest is grouped within `gap` (`FIGURE_MERGE_GAP_PT`), two images within `IMAGE_TOUCH_PT` (they
+    touch: a photo's tiles; a plate's photos stay apart). Strokes alone are a drawing only when there
     are at least `DRAWING_MIN_MEMBERS` of them and one is a curve or a diagonal line (filled boxes
     alone are shaded cells or panels). Icons narrower or lower than `GRAPHIC_MIN_SIDE` are left out.
     `KIND_OUTLINE` members are never grouped: they are frames for `frame_pictures`."""
@@ -555,7 +597,10 @@ def page_candidates(
             groups.append((frame, inside))  # type: ignore[arg-type]
             taken = {id(m) for m in inside}
             members = [m for m in members if id(m) not in taken]
-    groups += [(None, [members[i] for i in group]) for group in group_members(members, gap)]
+    groups += [
+        (None, [members[i] for i in group])
+        for group in group_members(members, gap, image_gap=IMAGE_TOUCH_PT)
+    ]
     groups += [(None, [member]) for member in alone]
     out: List[Candidate] = []
     for frame, group in groups:
@@ -596,15 +641,20 @@ def keep_pictures(
     min_share: Optional[float] = None,
     max_share: Optional[float] = None,
     stats: Optional[Counter] = None,
+    min_image_share: Optional[float] = None,
 ) -> List[List[PagePicture]]:
     """Each page's pictures from its candidates (steps 2-4 of the module docstring): repeated
     furniture (the same content placed at the same place on another page: `Candidate.content`,
     `Candidate.placed`), groups outside the size shares and text backgrounds left out, the rest in
     reading order (top, then x0), each with its parts. `pages` are `(width, height, candidates)`.
+    The floor is `min_image_share` for a group holding an image, `min_share` for a drawing alone.
     `stats`
     counts `pictures`, `images_merged` (raster images that joined another's picture),
     `dropped_repeated`, `dropped_small`, `dropped_background` and `dropped_under_text`."""
     min_share = figure_min_page_share() if min_share is None else float(min_share)
+    min_image_share = (
+        figure_min_image_share() if min_image_share is None else float(min_image_share)
+    )
     max_share = figure_max_page_share() if max_share is None else float(max_share)
     stats = Counter() if stats is None else stats
 
@@ -634,7 +684,7 @@ def keep_pictures(
             if key(c) in repeated and (area <= 0 or share < FURNITURE_GRAPHIC_MAX_SHARE):
                 stats["dropped_repeated"] += 1
                 continue
-            if area > 0 and share < min_share:
+            if area > 0 and share < (min_image_share if c.images else min_share):
                 stats["dropped_small"] += 1
                 continue
             if area > 0 and share > max_share:
@@ -756,7 +806,9 @@ def form_picture(box: Sequence[float], pictures: Sequence[PagePicture]) -> Optio
 __all__ = [
     "DRAWING_MIN_MEMBERS",
     "FIGURE_MAX_PAGE_SHARE",
+    "FIGURE_MIN_IMAGE_SHARE",
     "FIGURE_MIN_PAGE_SHARE",
+    "IMAGE_TOUCH_PT",
     "KIND_OUTLINE",
     "PARTS",
     "PART_DRAWING",
@@ -776,6 +828,7 @@ __all__ = [
     "fill_members",
     "figure_max_page_share",
     "figure_merge_gap",
+    "figure_min_image_share",
     "figure_min_page_share",
     "form_picture",
     "frame_pictures",

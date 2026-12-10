@@ -25,14 +25,17 @@ light engine.
 | `CTX000000005` | 1, 2         | typewritten scan with an invisible OCR text layer (render mode 3)                    | `ocr`     |
 |                | 3            | scanned sketch, no text                                                              | `none`    |
 |                | 4            | typewritten scan whose only text is a stamped page number                            | `none`    |
-| `CTX000000006` | 1            | clean text                                                                           | `digital` |
+| `CTX000000006` | 1            | clean text, in a document whose other pages do not decode or lose letters            | `garbled` |
 |                | 2            | a font with no Unicode for ř ě č ů: some words carry U+FFFD                          | `garbled` |
 |                | 3            | a font whose every glyph maps to U+FFFD                                              | `garbled` |
 |                | 4            | CP1250 bytes under a WinAnsi font (mojibake)                                         | `garbled` |
 
 Page 2 of `CTX000000006` is `garbled` and goes to the ATR again: 8 of its 46 words (17 %), its running
-header and footer counted, lost a letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08 and 12-10). The caption on page 4 of
-`CTX000000004` is letter-spaced in the PDF, and the converter joins it into words.
+header and footer counted, lost a letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08 and 12-10). Since
+`LOST_LETTER_DOCUMENT_SHARE` (12-10), page 1 goes with the rest: 3 of the document's 4 text-layer pages are
+`garbled`, at least 50 %, so one engine reads the whole document, and with no page's text layer used its
+`sourceFormat` is `pdf-scanned`. The caption on page 4 of `CTX000000004` is letter-spaced in the PDF, and the
+converter joins it into words; the caption on page 7 is a `caption` block linked to its figure (12-10).
 
 ## The outputs
 
