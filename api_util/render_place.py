@@ -491,6 +491,7 @@ def place(native: DigitalDocument, rendered: DigitalDocument) -> DigitalDocument
                 text_layer=rp.text_layer,
                 images=rp.images,
                 image_boxes=[list(box) for box in rp.image_boxes],
+                image_data=list(rp.image_data),
                 vector_boxes=[list(box) for box in rp.vector_boxes],
                 vector_paths=rp.vector_paths,
                 text_objects=rp.text_objects,

@@ -34,14 +34,15 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NLP_ENRICH = REPO_ROOT.parent / "atrium-nlp-enrich"
 
-#: The owner revision the copies were taken from (atrium-project#82): 328da74, atrium-nlp-enrich's
-#: v2.0.0-beta (2026-11-28). Only the writer's sample (`data_samples/TEITOK/CTX000000002.teitok.xml`)
-#: changed since afc5aaf (2026-11-25): it was made again for #84's decision 1 (#50). "release" is the
-#: nlp-enrich release that first carries it.
+#: The owner revision the copies were taken from (atrium-project#82): 9093313, atrium-nlp-enrich's
+#: master of 2026-12-07. Only the writer's sample (`data_samples/TEITOK/CTX000000002.teitok.xml`)
+#: changed since 328da74 (v2.0.0-beta): it was made again for the pilot release
+#: (atrium-project#77), and only its `<change when>` dates differ. "release" is the nlp-enrich
+#: release that first carries it.
 ADOPTED = {
     "owner": "atrium-nlp-enrich",
-    "commit": "328da74640e285cabb9698078dcb57cf6a258250",
-    "release": "v2.0.0-beta",
+    "commit": "9093313ea6c84255f19e3899b36e0f7e52debf78",
+    "release": "v2.1.0-beta",
 }
 
 VENDORED = {
@@ -55,7 +56,7 @@ VENDORED = {
     "tests/fixtures/teitok/flexiconv/md.teitok.xml": "fac1588e979eb0273938a584fe8446e1bc22f380908572372fc8092617a088e1",
     "tests/fixtures/teitok/flexiconv/page.teitok.xml": "b5749dfd7ee4317d62a6f5771b44479d202f5db3545a9dec0b741e2e03138190",
     "tests/fixtures/teitok/flexiconv/txt.teitok.xml": "178a152004ce337819e0ad0c08680a8b5d686911558d21ddef99e35ca9501e35",
-    "tests/fixtures/teitok/writer/CTX000000002.teitok.xml": "e146875825c6100b7e2ae7a7b8a36134e122168dbc319b728baa7f62a4989185",
+    "tests/fixtures/teitok/writer/CTX000000002.teitok.xml": "b3b356fbbbd601113b6e995970c7afa85385061a5199b3223d5b129e3039365a",
 }
 
 #: Copies kept under another path than in atrium-nlp-enrich: the writer's released sample

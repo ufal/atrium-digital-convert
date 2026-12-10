@@ -70,6 +70,9 @@ def test_header_footer_and_watermark():
     assert L.header_end() == "<!-- HEADER_END -->"
     assert L.footer_start() == "<!-- FOOTER_START -->"
     assert L.footer_end() == "<!-- FOOTER_END -->"
+    assert L.figure_text_start() == "<!-- FIGURE_TEXT_START -->"
+    assert L.figure_text_end() == "<!-- FIGURE_TEXT_END -->"
+    assert all(L.emits(detail, "FIGURE_TEXT_START") for detail in L.DETAIL_LEVELS)
     assert L.watermark("CONFIDENTIAL DRAFT") == '<!-- WATERMARK: "CONFIDENTIAL DRAFT" -->'
 
 

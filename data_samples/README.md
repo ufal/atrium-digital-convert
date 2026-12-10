@@ -25,14 +25,17 @@ light engine.
 | `CTX000000005` | 1, 2         | typewritten scan with an invisible OCR text layer (render mode 3)                    | `ocr`     |
 |                | 3            | scanned sketch, no text                                                              | `none`    |
 |                | 4            | typewritten scan whose only text is a stamped page number                            | `none`    |
-| `CTX000000006` | 1            | clean text                                                                           | `digital` |
-|                | 2            | a font with no Unicode for ř ě č ů: some words carry U+FFFD                          | `digital` |
+| `CTX000000006` | 1            | clean text, in a document whose other pages do not decode or lose letters            | `garbled` |
+|                | 2            | a font with no Unicode for ř ě č ů: some words carry U+FFFD                          | `garbled` |
 |                | 3            | a font whose every glyph maps to U+FFFD                                              | `garbled` |
 |                | 4            | CP1250 bytes under a WinAnsi font (mojibake)                                         | `garbled` |
 
-Page 2 of `CTX000000006` stays `digital` because a few damaged words are a question of text
-quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 of
-`CTX000000004` is letter-spaced in the PDF, and the converter joins it into words.
+Page 2 of `CTX000000006` is `garbled` and goes to the ATR again: 8 of its 46 words (17 %), its running
+header and footer counted, lost a letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08 and 12-10). Since
+`LOST_LETTER_DOCUMENT_SHARE` (12-10), page 1 goes with the rest: 3 of the document's 4 text-layer pages are
+`garbled`, at least 50 %, so one engine reads the whole document, and with no page's text layer used its
+`sourceFormat` is `pdf-scanned`. The caption on page 4 of `CTX000000004` is letter-spaced in the PDF, and the
+converter joins it into words; the caption on page 7 is a `caption` block linked to its figure (12-10).
 
 ## The outputs
 
@@ -43,6 +46,10 @@ quality, left to ocr-postprocess's scoring of its lines. The caption on page 4 o
 | `markdown/full/`, `standard/`, `minimal/` | `<doc>.<detail>.md`   | The document as Markdown at three levels of detail. A page without usable text carries a `<!-- NEEDS_OCR: … -->` cue.                                                           |
 | `reports/reformat/`                       | `<doc>.reformat.json` | The service's `/reformat` answer with `markdown=true`: the docproc and its Markdown.                                                                                            |
 | `reports/describe/none/`                  | `<doc>.describe.json` | `/describe`, which calls no other service: per page, its text layer and where it goes next (`route`, `route_reason`).                                                           |
+| `paradata/`                               | one per docproc       | The paradata 3.0 file of each `docproc/light/` run: the PDF as `original` and the docproc as `atr/docproc-json`, by SHA-512.                                                    |
+
+The Docling engine's docprocs (`docproc/docling/`) are on the
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research/data_samples/docproc/docling) since 2.1.0-beta, with the engine.
 
 The `reports/describe/` answers come from the per-page assessment, parked during the AMČR pilot
 ([parked features](../docs/reference/parked.md)). Until v2.0.0-beta `/describe` could also call page-classification
@@ -60,7 +67,7 @@ python3 data_samples/pdf/make_synthetic_pdfs.py
 Then, for each `X` in `data_samples/pdf/`:
 
 ```bash
-python3 api_util/digital_to_json.py X.pdf --docproc-out data_samples/docproc/light/X.docproc.json
+python3 api_util/digital_to_json.py X.pdf --docproc-out data_samples/docproc/light/X.docproc.json --paradata-dir data_samples/paradata
 python3 api_util/digital_to_json.py X.pdf --engine docling --docproc-out data_samples/docproc/docling/X.docproc.json
 python3 api_util/doc_to_visual_md.py X.pdf --detail full --output data_samples/markdown/full/X.full.md
 curl -F file=@X.pdf -F markdown=true http://localhost:8000/reformat       # this service on port 8000

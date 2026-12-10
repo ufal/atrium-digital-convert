@@ -605,10 +605,13 @@ def test_an_ocr_layer_page_is_flagged_even_without_lines():
     assert page.needs_ocr and page.needs_ocr_reason.startswith("the text layer is a prior OCR run")
 
 
-def test_every_page_row_carries_its_text_layer_and_it_matches_needs_ocr():
+def test_every_page_row_carries_its_text_layer_and_it_matches_needs_ocr(monkeypatch):
     """`pages[].text_layer` (hub schema, 2026-10-05): the closed enum a routing step reads, the
-    same function `/describe` reports, and `garbled`/`ocr`/`none` are exactly the flagged pages."""
+    same function `/describe` reports, and `garbled`/`ocr`/`none` are exactly the flagged pages.
+    The document rule is off: one of the two text-layer pages is half (`LOST_LETTER_DOCUMENT_SHARE`)."""
     from api_util import digital_ir, digital_report
+
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0")
 
     clean = d2j.DigitalPage(page="i", page_index=1)
     clean.lines = [d2j.DigitalLine(page="i", line=0, text="Zpráva o sondě číslo 3.")]
@@ -925,7 +928,9 @@ def test_a_page_whose_census_fails_goes_to_the_atr(digital_fixtures, monkeypatch
 
 def test_layout_frames_are_not_tables(digital_fixtures):
     """A ruled grid round the whole page (sample.pdf's page frames) is not a table: its
-    words stay in the reading-order flow instead of becoming one giant cell each."""
+    words stay in the reading-order flow instead of becoming one giant cell each. Nor is a
+    grid holding text in one cell only (a box round a caption); a sparse matrix is a table
+    however many of its cells are empty (#5, 12-10: Dana's "Tabulka 4")."""
     pytest.importorskip("pdfplumber")
     from api_util import digital_pdf
 
@@ -945,7 +950,19 @@ def test_layout_frames_are_not_tables(digital_fixtures):
         (1, 0): (100.0, 120.0, 300.0, 140.0),
     }
     assert not digital_pdf._plausible_table(small, real, [], area), "no text at all"
-    assert digital_pdf._plausible_table(small, {(0, 0): cell}, [word], area)
+    assert not digital_pdf._plausible_table(small, real, [word], area), "a box round one text"
+    second = {"x0": 110, "x1": 150, "top": 124, "bottom": 136}
+    assert digital_pdf._plausible_table(small, real, [word, second], area), "two cells of three"
+    sparse = {
+        (r, c): (100.0 + 40 * c, 100.0 + 10 * r, 140.0 + 40 * c, 110.0 + 10 * r)
+        for r in range(4)
+        for c in range(5)
+    }
+    marks = [
+        {"x0": 105, "x1": 135, "top": 102, "bottom": 108},
+        {"x0": 265, "x1": 295, "top": 132, "bottom": 138},
+    ]
+    assert digital_pdf._plausible_table(small, sparse, marks, area), "2 of 20 cells: a matrix"
 
 
 def test_an_ocr_layer_pdf_is_converted_with_its_pages_routed_to_the_atr(digital_fixtures, tmp_path):
@@ -1396,6 +1413,61 @@ def test_text_on_a_90_degree_baseline_is_one_word_per_run_read_in_its_direction(
     assert {w["direction"] for w in words} == {"ttb", "btt"}
 
 
+def test_a_heading_holds_a_letter():
+    """A large year, page number or north arrow is no heading, and its size makes no heading level
+    (#5, 12-10: 31 such "headings" in the 15 AMČR reports, "±" on four map pages among them)."""
+    from api_util import digital_pdf
+
+    def line(n, text, size):
+        return d2j.DigitalLine(page="1", line=n, text=text, size=size)
+
+    body = "Tento odstavec je obycejny text zpravy o vyzkumu sondy a jejich vrstev."
+    page = d2j.DigitalPage(
+        page="1",
+        page_index=1,
+        lines=[
+            line(0, "2013", 24.0),
+            line(1, "Úvod", 16.0),
+            line(2, "\u00b1", 16.0),
+            line(3, body, 10.0),
+            line(4, body, 10.0),
+        ],
+    )
+    document = d2j.DigitalDocument(
+        doc_id="d", origin="digital-born-pdf", media_type="application/pdf", pages=[page]
+    )
+    digital_pdf._assign_headings(document)
+    assert [(ln.text, ln.heading_level) for ln in page.lines[:3]] == [
+        ("2013", None),
+        ("Úvod", 1),
+        ("\u00b1", None),
+    ]
+
+
+def test_a_size_that_sets_a_tenth_of_the_text_is_no_heading_size():
+    """A report set in three sizes, its appendix in 9 pt, its catalogue in 11 pt and its prose in
+    12 pt: 9 pt is the body, and 11 and 12 pt set too much of the text for headings, a tenth of it and
+    a page or more (#5, 12-10, `HEADING_MAX_SIZE_SHARE`). The 16 pt title is one."""
+    from api_util import digital_pdf
+
+    def line(n, text, size):
+        return d2j.DigitalLine(page="1", line=n, text=text, size=size)
+
+    appendix = "Fotografie 12: pohled na sondu S2 od jihu, v popredi zakladove zdivo."
+    catalogue = "Obj. 4509 zkouman z 1/2, stredne zretelna jama."
+    prose = "Vyzkum navazal na starsi nalezy z poloh u obce."
+    lines = [line(0, "Nalezova zprava", 16.0)]
+    lines += [line(1 + i, appendix, 9.0) for i in range(120)]
+    lines += [line(200 + i, catalogue, 11.0) for i in range(60)]
+    lines += [line(300 + i, prose, 12.0) for i in range(45)]
+    page = d2j.DigitalPage(page="1", page_index=1, lines=lines)
+    document = d2j.DigitalDocument(
+        doc_id="d", origin="digital-born-pdf", media_type="application/pdf", pages=[page]
+    )
+    digital_pdf._assign_headings(document)
+    assert [ln.text for ln in page.lines if ln.heading_level] == ["Nalezova zprava"]
+
+
 def test_headings_are_judged_on_the_body_text_of_digital_pages():
     """#5: table cells in smaller type, an OCR layer's text and a vertical run never set the
     body size and are never headings; only the title is."""
@@ -1522,15 +1594,18 @@ def test_a_few_unmapped_glyphs_do_not_condemn_a_line_and_mostly_unmapped_ones_do
     assert many.is_undecodable and many.is_garbage
 
 
-def test_unmapped_pdf_flags_the_page_that_does_not_decode_only(digital_fixtures):
+def test_unmapped_pdf_flags_the_page_that_does_not_decode_and_the_page_losing_letters(
+    digital_fixtures,
+):
     """Page 1 does not decode; page 2 decodes but loses letters (2 of its 10 words). #5 flagged
-    page 2 too (10-22); since #9 (11-13) words losing letters are scoring's question, not a reason
-    for the ATR, so page 2 stays `digital` with its text as read."""
+    page 2 from 10-22, #9 left it to scoring from 11-13, and since #5's review of 12-08 it is
+    flagged again (`LOST_LETTER_WORD_SHARE`): only the damaged pages are re-read, and a page missing
+    letters is damaged. Its text stays as read, U+FFFD and all."""
     pytest.importorskip("pdfplumber")
     record = d2j.build_development(str(digital_fixtures / "unmapped.pdf"))
-    assert [p["text_layer"] for p in record["pages"]] == ["garbled", "digital"]
+    assert [p["text_layer"] for p in record["pages"]] == ["garbled", "garbled"]
     assert "over 15% glyphs without a Unicode mapping" in record["pages"][0]["needs_ocr_reason"]
-    assert not record["pages"][1].get("needs_ocr")
+    assert record["pages"][1]["needs_ocr_reason"].startswith("lost letters: 2 of 10 words (20%)")
     assert not any("(cid:" in line["text"] for line in record["lines"])
     assert (
         record["lines"][1]["text"] == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
@@ -1545,21 +1620,101 @@ def _routes(path):
     return {r["page"]: r["route"] for r in docproc["metadata"]["routing"]["pages"]}, docproc
 
 
-def test_a_page_losing_letters_stays_on_its_text_layer(digital_fixtures):
-    """atrium-digital-convert#9 point 3 (11-13): a page whose words lose letters to unmapped glyphs
-    decodes, so it is not routed to the ATR (#5 routed it from 10-22, at a share of 5 %): its lines,
-    with their U+FFFD characters, go to ocr-postprocess's scoring."""
+def test_a_page_losing_letters_goes_to_the_atr(digital_fixtures):
+    """#5 (12-08): a page whose words lose letters to unmapped glyphs is re-read by the ATR, the page
+    alone; its docproc lines keep the text as read, U+FFFD and all."""
     pytest.importorskip("pdfplumber")
     routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
     page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
-    assert (routes[1], routes[2]) == ("atr", "text-layer")
-    assert (page_two["textLayer"], page_two.get("needsAtr", False)) == ("digital", False)
+    assert (routes[1], routes[2]) == ("atr", "atr")
+    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
+    assert "LOST_LETTER_WORD_SHARE" in page_two["needsAtrReason"]
     (line,) = [ln for block in page_two["blocks"] for ln in block.get("lines") or []]
     assert line["text"] == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
 
 
-def test_a_header_that_loses_letters_flags_nothing():
-    """Body text only: a running header that lost a letter leaves the page `digital` (#5)."""
+def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
+    """LOST_LETTER_WORD_SHARE (tool_limits.py): raised over the page's 20 %, or 0, the page keeps its
+    text layer, as it did from #9 (11-13) to #5's review (12-08). The document rule is off here: page
+    1 alone is half of the PDF's text-layer pages (the next test)."""
+    pytest.importorskip("pdfplumber")
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0")
+    for value in ("0.25", "0"):
+        monkeypatch.setenv("LOST_LETTER_WORD_SHARE", value)
+        routes, _ = _routes(digital_fixtures / "unmapped.pdf")
+        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+
+
+def test_a_document_missing_letters_goes_to_the_atr_whole(digital_fixtures, monkeypatch):
+    """LOST_LETTER_DOCUMENT_SHARE (#5, 12-10: Dana, every page of CTX202000362): page 2 of
+    `unmapped.pdf` loses letters under a raised page share, yet page 1 does not decode, half of the
+    PDF's text-layer pages, so page 2 goes too, its reason the document's. Raised over 50 %, or 0,
+    page 2 keeps its text layer."""
+    pytest.importorskip("pdfplumber")
+    monkeypatch.setenv("LOST_LETTER_WORD_SHARE", "0.25")
+    routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
+    page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    assert (routes[1], routes[2]) == ("atr", "atr")
+    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
+    assert page_two["needsAtrReason"].startswith("lost letters in the document: 1 of its 2 pages")
+    for value in ("0.6", "0"):
+        monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", value)
+        routes, _ = _routes(digital_fixtures / "unmapped.pdf")
+        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+
+
+def _letter_pages(*texts):
+    return [
+        d2j.DigitalPage(
+            page=str(n), page_index=n, lines=[d2j.DigitalLine(page=str(n), line=0, text=text)]
+        )
+        for n, text in enumerate(texts, start=1)
+    ]
+
+
+def test_the_document_rule_sends_the_pages_with_a_letter_and_counts_text_layer_pages_only():
+    """Two of four text-layer pages lose letters: the third, clean, goes with them; the fourth holds
+    digits alone and keeps its text. A page without a text layer (`none`) is not counted: with it,
+    two of five pages would be under the share."""
+    damaged = "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
+    pages = _letter_pages(damaged, damaged, "Zprava o sonde cislo 4.", "647263 1047353 12,5")
+    scan = d2j.DigitalPage(page="5", page_index=5, text_layer=d2j.TEXT_LAYER_NONE)
+    doc = d2j.normalize(
+        d2j.DigitalDocument(doc_id="D", origin=d2j.ORIGIN_PDF, media_type="", pages=[*pages, scan])
+    )
+    assert [d2j.text_layer_of(p) for p in doc.pages[:4]] == [
+        "garbled",
+        "garbled",
+        "garbled",
+        "digital",
+    ]
+    assert "LOST_LETTER_DOCUMENT_SHARE" in doc.pages[2].needs_ocr_reason
+    pages = _letter_pages(damaged, "Zprava o sonde cislo 4.", "Zprava o sonde cislo 5.")
+    doc = d2j.normalize(
+        d2j.DigitalDocument(doc_id="D", origin=d2j.ORIGIN_PDF, media_type="", pages=pages)
+    )
+    assert [d2j.text_layer_of(p) for p in doc.pages] == ["garbled", "digital", "digital"]
+
+
+def test_one_lost_letter_on_a_sparse_page_sends_nothing():
+    """`LOST_LETTER_MIN_WORDS`: one damaged word on a page of ten is over 5 %, but one odd glyph is
+    not a page missing letters."""
+    body = d2j.DigitalLine(page="1", line=0, text="Zprava o sond\ufffd cislo 3, vrstva mela 30 cm.")
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[body])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (False, "digital")
+    two = d2j.DigitalLine(
+        page="1", line=0, text="Zprava o sond\ufffd cislo 3, vrstva m\ufffdla 30 cm."
+    )
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[two])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (True, "garbled")
+
+
+def test_the_running_header_and_footer_count_for_lost_letters():
+    """The page's words, its running header and footer included (#5, 12-10: Dana, every page of
+    CTX202000362, not only its garbled ones). One damaged word in the header is still one odd
+    glyph (`LOST_LETTER_MIN_WORDS`); a header and a footer losing letters send the page."""
     header = d2j.DigitalLine(page="1", line=0, text="Zpr\ufffdva", region=d2j.REGION_HEADER)
     body = d2j.DigitalLine(
         page="1", line=1, text="Zprava o sonde cislo 3, vrstva mela mocnost 30 cm."
@@ -1567,6 +1722,11 @@ def test_a_header_that_loses_letters_flags_nothing():
     page = d2j.DigitalPage(page="1", page_index=1, lines=[header, body])
     d2j.assess_page(page)
     assert (page.needs_ocr, d2j.text_layer_of(page)) == (False, "digital")
+    footer = d2j.DigitalLine(page="1", line=2, text="Kol\ufffdn 2012", region=d2j.REGION_FOOTER)
+    page = d2j.DigitalPage(page="1", page_index=1, lines=[header, body, footer])
+    d2j.assess_page(page)
+    assert (page.needs_ocr, d2j.text_layer_of(page)) == (True, "garbled")
+    assert "running header and footer included" in page.needs_ocr_reason
 
 
 def test_a_page_number_over_a_full_page_image_is_none_and_flagged(digital_fixtures):
