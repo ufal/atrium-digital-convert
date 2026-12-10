@@ -97,7 +97,7 @@ IMPLEMENTED_DETAIL_LEVELS = frozenset(L.DETAIL_LEVELS)
 #: `api_util/digital_ir.py`) and where each renders on its page: running header first,
 #: then the body, then footnotes, then the running footer. Absent = body, which is every
 #: line on the ALTO path — its order is unchanged.
-REGION_RANK = {"page_header": 0, None: 1, "footnote": 2, "page_footer": 3}
+REGION_RANK = {"page_header": 0, None: 1, "figure": 2, "footnote": 3, "page_footer": 4}
 
 #: Headings sit INSIDE the `## Page N` sections, so a level-1 heading renders as `###`. A
 #: `##` heading would compete with the page markers the citation locator reads (#11).
@@ -257,8 +257,9 @@ def _note_id(group_id: object, fallback: int) -> str:
 
 
 def _assemble_regions(rows: List[dict], detail: str = L.DEFAULT_DETAIL) -> List[dict]:
-    """Per page: headers inside HEADER cues, decorated body, footnotes as `[^n]:`
-    definitions, footers inside FOOTER cues. Rows without `style` pass through unchanged."""
+    """Per page: headers inside HEADER cues, decorated body, the text of each picture inside
+    FIGURE_TEXT cues (one pair per picture, its `group_id`), footnotes as `[^n]:` definitions,
+    footers inside FOOTER cues. Rows without `style` pass through unchanged."""
     out: List[dict] = []
     index = 0
     while index < len(rows):
@@ -267,9 +268,27 @@ def _assemble_regions(rows: List[dict], detail: str = L.DEFAULT_DETAIL) -> List[
         while index < len(rows) and rows[index]["page_num"] == page:
             page_rows.append(rows[index])
             index += 1
-        for region in ("page_header", None, "footnote", "page_footer"):
+        for region in ("page_header", None, "figure", "footnote", "page_footer"):
             members = [r for r in page_rows if _region(r) == region]
             if not members:
+                continue
+            if region == "figure":
+                # #5, 12-09: each picture's text, kept apart from the page's and marked as its.
+                pictures: Dict[str, List[dict]] = {}
+                for row in members:
+                    pictures.setdefault(str(row.get("group_id")), []).append(row)
+                for group_id, group in pictures.items():
+                    first = dict(group[0])
+                    first.pop("bbox", None)
+                    first["group_id"] = f"__figure__{group_id}"
+                    first["text"] = "\n".join(
+                        [
+                            L.figure_text_start(),
+                            *(L.escape_line_start(r["text"]) for r in group),
+                            L.figure_text_end(),
+                        ]
+                    )
+                    out.append(first)
                 continue
             if region is None:
                 for row in members:

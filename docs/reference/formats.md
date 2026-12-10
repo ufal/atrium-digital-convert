@@ -48,19 +48,32 @@ Each type takes one of two workflows:
     on every page, its `bbox` the union of theirs: a photo or a plan saved as tiles is one `figure` block. A
     drawing sheet (an unfilled frame over 30 % of the page holding 50 curves and diagonal lines or more) is one
     picture with everything inside its frame.
+  * An image or a stroke is where the page shows it: its placement cut by its clipping path (a picture cropped in
+    Word, map tiles shown in part). A line drawn as a filled rectangle thinner than 1.5 pt is a rule, however long
+    (table grids, photo borders). An image its text covers a quarter or more of is that text's background (a table
+    row drawn as an image strip, a text box), not a picture.
   * A picture covering less than `FIGURE_MIN_PAGE_SHARE` (3 %) of its page is a corner logo, one covering more
     than `FIGURE_MAX_PAGE_SHARE` (90 %) a background or a full-page scan: neither is a `figure` block (the
     scan's page still goes to the ATR by its text layer). Neither is a picture under 24 pt either way, one
     repeated at the same place on several pages (a logo in the running header), or one at least a quarter
-    covered by text (a watermark, a text box).
+    covered by text (a watermark, a text box). A repeat is the same image data and the same strokes at the
+    same place (since 12-10): a page template that shows a different photo at the same place on every page (a
+    photo plate) shows a picture there on every page.
+  * A picture drawn inside its own frame (an unfilled rectangle around it that holds no other picture, covers at
+    most 90 % of the page and is less than a quarter text: a chart's border, a map's frame) has that frame as its
+    `bbox` and as one of its parts.
   * A `figure` block's `flags` say what it is made of (`source:raster`, `source:vector`, `source:mixed`) and how
     many images it merges (`images:<n>`, when more than one).
-* **Text inside a PDF's pictures** (since 2.1.0-beta, #5): a line whose centre lies in a picture is written only
-  when it is long (20 characters or more) and reads as words (words of three letters or more with a vowel make at
-  least half of it). Labels, dimensions, axis ticks and codes are left out; titles, legends and captions stay. On
-  a figure-only page (its pictures cover half of it or more and hold 80 % of its text or more) the three longest
-  lines inside pictures stay anyway: a plan's title block. The figure block counts the lines left out
-  (`labels-dropped:<n>`); running headers and footers and ruled tables are never left out.
+* **The text of a PDF's pictures** (since 2.1.0-beta, #5; 12-09): every line is kept, and none is chosen by what it
+  says. A line is part of a picture when it lies (by its centre) on one of the picture's parts: one of its images
+  where it is shown, one of its drawings (its strokes within the merge gap of each other, boxed together), its
+  drawing sheet, or its drawn frame; or when it is a text object of an embedded drawing (a Form XObject) that
+  draws the picture. The box of pictures merged together is not a part: a caption set between two photos is the
+  page's text. Such a line is the figure's child block `p{page}-b{n}.t0` (`type: text`, `parent` the figure, the
+  figure's `children` naming it), right after the figure; it takes no part in the page's reading order, paragraphs
+  or headings. In the Markdown it follows the page's body, between `FIGURE_TEXT_START` and `FIGURE_TEXT_END`.
+  Running headers and footers and ruled tables stay the page's. Only pages whose text layer is `digital` are read
+  so.
 * **Doubled letters** (since 2.1.0-beta, #5): a glyph painted twice (a text shadow, fake bold, a doubled header
   font: "eexxaammppllee") is read once, including a shadow offset by more than half a narrow letter and letter
   pairs whose copies overlap. The line carries the flag `repair:doubled-glyphs`.

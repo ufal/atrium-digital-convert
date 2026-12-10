@@ -1,0 +1,127 @@
+{
+  "schema_version": "3.0",
+  "program": "digital-convert",
+  "tool_version": "v2.0.2-beta",
+  "repository": "https://github.com/ufal/atrium-digital-convert",
+  "runner_ref": "",
+  "docker_image": "",
+  "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
+  "run_id": "261210-083232",
+  "run_uuid": "urn:uuid:f25decdb-69c0-42e2-9a5c-9af8483aaab3",
+  "run_agent": "",
+  "action_status": "completed",
+  "start_time": "2026-12-10T08:32:32.285110+00:00",
+  "end_time": "2026-12-10T08:32:32.563532+00:00",
+  "duration_seconds": 0.278,
+  "config": {
+    "engine": "light"
+  },
+  "parameters": {
+    "engine": "light",
+    "workflow": "visual",
+    "graphic_min_side_pt": 24.0,
+    "overprint": {
+      "min_overlap": 0.5,
+      "size_ratio": 1.15,
+      "shadow": {
+        "max_offset_em": 0.3,
+        "min_rise_em": 0.02,
+        "min_overlap": 0.25,
+        "min_run": 3,
+        "min_chars": 2
+      },
+      "pairs": {
+        "min_pairs": 3,
+        "min_overlap": 0.1
+      }
+    },
+    "pictures": {
+      "gap_pt": 10.0,
+      "sheet_min_share": 0.3,
+      "sheet_min_strokes": 50,
+      "min_side_pt": 24.0,
+      "min_page_share": 0.03,
+      "max_page_share": 0.9,
+      "drawing_min_members": 3,
+      "max_text_share": 0.25,
+      "repeated_max_share": 0.5,
+      "repeated": "the same image data and strokes at the same place",
+      "clipped": true,
+      "rule_max_thickness_pt": 1.5,
+      "image_max_text_share": 0.25,
+      "frame": {
+        "single_picture": true,
+        "max_page_share": 0.9,
+        "max_text_share": 0.25
+      }
+    },
+    "figure_text": {
+      "parts": [
+        "form",
+        "image",
+        "drawing",
+        "sheet",
+        "frame"
+      ],
+      "position": "line centre on a part; an embedded drawing's own text objects",
+      "written_as": "figure child block (.t0)"
+    },
+    "spatial_images_num": 3,
+    "images_clipped": 1,
+    "lost_letters": {
+      "word_share": 0.05,
+      "min_words": 2
+    }
+  },
+  "inputs": [
+    {
+      "name": "original",
+      "sha512": "327d9c5c01db34d119b46a21163793cc999cf970efb1c6d6dd0f106a8fb3e2ab6984020b4e52012600d348bb39e43be8686a7a448a182cc04dfe5476c330f832",
+      "media_type": "application/pdf",
+      "stored": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "atr/docproc-json",
+      "sha512": "c19730367e07b229ae85efe020efcf2303a26e2dbedf9816a21664ec924d303890c97fd5691a18f35cebfe72207212d730cee2e1141cc3c99c02f1cfc280dd55",
+      "media_type": "application/json",
+      "stored": false
+    }
+  ],
+  "components": [
+    {
+      "name": "pdfplumber",
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit/"
+    },
+    {
+      "name": "pdfminer.six",
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit/"
+    },
+    {
+      "name": "pypdfium2",
+      "license": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "jsonschema",
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit/"
+    }
+  ],
+  "statistics": {
+    "input_files_total": 1,
+    "successfully_processed": 1,
+    "skipped_files": 0,
+    "output_counts_by_type": {
+      "docproc_json": 1
+    },
+    "performance_per_minute": {
+      "docproc_json": 215.5002
+    }
+  },
+  "skipped_files_detail": [],
+  "limits": []
+}

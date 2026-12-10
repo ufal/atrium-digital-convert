@@ -38,14 +38,30 @@ Coordinates stay pdfplumber's `top`/`bottom` pair — top-left origin, points �
 
 from __future__ import annotations
 
+import ctypes
+import hashlib
 import os
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import AbstractSet, Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import (
+    AbstractSet,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
 from api_util import digital_graphics
 from api_util.digital_ir import (
+    FIGURE_GROUP_PREFIX,
+    REGION_FIGURE,
     REGION_FOOTER,
     REGION_HEADER,
     REPAIR_DOUBLED_GLYPHS,
@@ -69,7 +85,7 @@ from api_util.digital_ir import (
     sha512_file,
     unmapped_to_replacement,
 )
-from api_util.pdf_coverage import image_coverage
+from api_util.pdf_coverage import FORM_DEPTH, image_coverage, object_box, to_page
 
 #: A page without text is `blank` (D29: routed `empty`, not to the ATR) only when its rendering, at this
 #: resolution, has no pixel darker than `BLANK_INK_LEVEL` (0 black, 255 white). Any mark keeps it `none`.
@@ -234,9 +250,11 @@ class _Unit:
     spanning: bool = False
     #: `REGION_HEADER` / `REGION_FOOTER` once `_mark_furniture` has judged it furniture.
     region: Optional[str] = None
-    #: An unruled table's segments, row by row (`_table_unit`): inside a picture such a "table" is
-    #: the picture's labels, and is read as its segments again (`_figure_text`).
+    #: An unruled table's segments, row by row (`_table_unit`): on a picture such a "table" is the
+    #: picture's labels, and is read as its segments again (`_figure_text`).
     cells: List["_Unit"] = field(default_factory=list)
+    #: The index of the page's picture this unit is part of (`_figure_text`, #5 12-09), else None.
+    picture: Optional[int] = None
 
     @property
     def text(self) -> str:
@@ -1103,12 +1121,108 @@ def _table_unit(block: List[List[_Unit]], label: str, counter: List[int]) -> _Un
 
 # ── the page census (pypdfium2) ───────────────────────────────────────────────
 
+#: A box in the PDF's user space or in the reader's frame: `(x0, y0, x1, y1)` / `[x0, top, x1, bottom]`.
+_Box = Tuple[float, float, float, float]
+
+
+class _PageGraphics(NamedTuple):
+    """What pypdfium2 tells of a page's pictures and pdfplumber cannot (#5, 12-09), in the PDF's user
+    space (carried out of their forms, `pdf_coverage.to_page`): each image's placement and the part
+    of it its clipping path shows (None when it shows none of it); each path its clip cuts, its
+    bounds and the part shown; and each embedded drawing (a Form XObject that draws paths or images)
+    with the boxes of its own text objects. `error` says why they could not be read (None when they
+    were): the page's images then keep their placement, which the paradata count."""
+
+    images: List[Tuple[_Box, Optional[_Box]]]
+    clipped_paths: List[Tuple[_Box, Optional[_Box]]]
+    forms: List[Tuple[_Box, List[_Box]]]
+    error: Optional[str] = None
+
+
+def _clip_box(obj: Any, pdfium_c: Any) -> Optional[_Box]:
+    """The box of a pypdfium2 object's clipping path, in the object's own space: the intersection
+    of its paths' boxes (an empty one when they do not meet); None when it has no clipping path."""
+    clip = pdfium_c.FPDFPageObj_GetClipPath(obj.raw)
+    if not clip:
+        return None
+    box: Optional[_Box] = None
+    for i in range(max(0, pdfium_c.FPDFClipPath_CountPaths(clip))):
+        xs: List[float] = []
+        ys: List[float] = []
+        for j in range(max(0, pdfium_c.FPDFClipPath_CountPathSegments(clip, i))):
+            segment = pdfium_c.FPDFClipPath_GetPathSegment(clip, i, j)
+            x, y = ctypes.c_float(), ctypes.c_float()
+            if segment and pdfium_c.FPDFPathSegment_GetPoint(
+                segment, ctypes.byref(x), ctypes.byref(y)
+            ):
+                xs.append(x.value)
+                ys.append(y.value)
+        if not xs:
+            continue
+        b = (min(xs), min(ys), max(xs), max(ys))
+        box = (
+            b
+            if box is None
+            else (max(box[0], b[0]), max(box[1], b[1]), min(box[2], b[2]), min(box[3], b[3]))
+        )
+    return box
+
+
+def _shown(box: _Box, clip: Optional[_Box]) -> Optional[_Box]:
+    """The part of `box` a clip box shows: `box` without a clip, None when it shows none of it."""
+    if clip is None:
+        return box
+    shown = (max(box[0], clip[0]), max(box[1], clip[1]), min(box[2], clip[2]), min(box[3], clip[3]))
+    return shown if shown[2] > shown[0] and shown[3] > shown[1] else None
+
+
+def _page_graphics(objects: Sequence[Any], pdfium_c: Any) -> _PageGraphics:
+    """A pypdfium2 page's `_PageGraphics` from its objects (forms included, `FORM_DEPTH` deep)."""
+    images: List[Tuple[_Box, Optional[_Box]]] = []
+    clipped: List[Tuple[_Box, Optional[_Box]]] = []
+    forms: Dict[int, Tuple[Any, List[_Box], List[bool]]] = {}
+    for obj in objects:
+        kind = obj.type
+        if kind == pdfium_c.FPDF_PAGEOBJ_FORM:
+            forms.setdefault(id(obj), (obj, [], [False]))
+        if kind not in (
+            pdfium_c.FPDF_PAGEOBJ_IMAGE,
+            pdfium_c.FPDF_PAGEOBJ_PATH,
+            pdfium_c.FPDF_PAGEOBJ_TEXT,
+        ):
+            continue
+        own = object_box(obj)
+        container = obj.container
+        if container is not None:
+            entry = forms.setdefault(id(container), (container, [], [False]))
+            if kind == pdfium_c.FPDF_PAGEOBJ_TEXT:
+                entry[1].append(to_page(obj, own))
+            else:
+                entry[2][0] = True
+        if kind == pdfium_c.FPDF_PAGEOBJ_TEXT:
+            continue
+        clip = _clip_box(obj, pdfium_c)
+        shown = _shown(own, clip)
+        visible = to_page(obj, shown) if shown is not None else None
+        if kind == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+            images.append((to_page(obj, own), visible))
+        elif clip is not None and (shown is None or shown != own):
+            clipped.append((to_page(obj, own), visible))
+    drawings = [
+        (to_page(form, object_box(form)), texts)
+        for form, texts, draws in forms.values()
+        if draws[0] and texts
+    ]
+    return _PageGraphics(images, clipped, drawings)
+
 
 def _census(
     path: str, n_pages: int
-) -> Tuple[List[str], List[Tuple[int, int]], List[Optional[str]]]:
-    """Page labels, (text objects, invisible text objects) per page, and per page why its census
-    could not be taken (None when it was).
+) -> Tuple[List[str], List[Tuple[int, int]], List[Optional[str]], List[_PageGraphics]]:
+    """Page labels, (text objects, invisible text objects) per page, per page why its census
+    could not be taken (None when it was), and what each page's objects tell of its pictures
+    (`_PageGraphics`: images where their clip shows them, paths their clip cuts, embedded drawings
+    and their text; #5, 12-09).
 
     pypdfium2 because pdfplumber (pdfminer) exposes neither the /PageLabels tree nor the
     text render mode. Ported from atrium-alto-postprocess `text_formats.read_pdf` (#31) so
@@ -1127,7 +1241,9 @@ def _census(
       it `none`, and `digital_to_json` names the census in its reason), as a page the
       furniture-only check cannot measure does.
 
-    A page label that cannot be read keeps the page's physical number: a label is not content.
+    A page label that cannot be read keeps the page's physical number: a label is not content. The
+    pictures' graphics are read on the same pass; a page whose graphics cannot be read keeps its
+    census, and its images their placements (`_PageGraphics.error`).
     """
     labels = [str(i + 1) for i in range(n_pages)]
     try:
@@ -1141,6 +1257,7 @@ def _census(
         raise _open_error(exc) from exc
     counts: List[Tuple[int, int]] = []
     errors: List[Optional[str]] = []
+    graphics: List[_PageGraphics] = []
     try:
         if len(pdf) != n_pages:
             raise DigitalInputError(
@@ -1155,24 +1272,34 @@ def _census(
             n_text = n_invisible = 0
             error = None
             page = None
+            page_graphics = _PageGraphics([], [], [], None)
             try:
                 page = pdf[i]
-                for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_TEXT,), max_depth=4):
+                objects = list(page.get_objects(max_depth=FORM_DEPTH))
+                for obj in objects:
+                    if obj.type != pdfium_c.FPDF_PAGEOBJ_TEXT:
+                        continue
                     n_text += 1
                     mode = pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw)
                     if mode == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
                         n_invisible += 1
+                try:
+                    page_graphics = _page_graphics(objects, pdfium_c)
+                except Exception as exc:  # the census stands; the images keep their placement
+                    page_graphics = _PageGraphics([], [], [], f"{type(exc).__name__}: {exc}")
             except Exception as exc:  # one unreadable page goes to the ATR, not a failed PDF
                 n_text = n_invisible = 0
                 error = f"{type(exc).__name__}: {exc}"
+                page_graphics = _PageGraphics([], [], [], error)
             finally:
                 if page is not None:
                     page.close()
             counts.append((n_text, n_invisible))
             errors.append(error)
+            graphics.append(page_graphics)
     finally:
         pdf.close()
-    return labels, counts, errors
+    return labels, counts, errors, graphics
 
 
 # ── document-level passes ────────────────────────────────────────────────────
@@ -1505,22 +1632,188 @@ def _bold_titles(document: DigitalDocument, body: float, level: int) -> None:
                 line.heading_level = level
 
 
-# ── pictures (atrium-digital-convert#5, 12-08) ───────────────────────────────
+# ── pictures (atrium-digital-convert#5, 12-08; the parts and the text of pictures, 12-09) ─────
+
+#: How far (pt) a pypdfium2 box carried to the reader's frame may lie from pdfplumber's for the two
+#: to be one image, and how far a stroke may stick out of a clipped path's bounds and still be one of
+#: its pieces: float noise and pdfplumber's rounding, under the width of a hairline.
+CLIP_MATCH_PT = 1.5
+
+
+def _reader_frame(page: Any) -> Callable[[Sequence[float]], List[float]]:
+    """How a box in the PDF's user space (pypdfium2's, y up) is a box in the reader's frame
+    (pdfplumber's `[x0, top, x1, bottom]`): pdfminer's /Rotate transform over the page's MediaBox,
+    then pdfplumber's offsets (`Page.mediabox`, `Page.height`), as pdfplumber places its objects."""
+    x0, y0, x1, y1 = (float(v) for v in page.page_obj.mediabox)
+    rotation = int(page.rotation or 0) % 360
+    if rotation == 90:
+        ctm = (0.0, -1.0, 1.0, 0.0, -y0, x1)
+    elif rotation == 180:
+        ctm = (-1.0, 0.0, 0.0, -1.0, x1, y1)
+    elif rotation == 270:
+        ctm = (0.0, 1.0, -1.0, 0.0, y1, -x0)
+    else:
+        ctm = (1.0, 0.0, 0.0, 1.0, -x0, -y0)
+    a, b, c, d, e, f = ctm
+    ox, oy = float(page.mediabox[0]), float(page.mediabox[1])
+    height = float(page.height)
+
+    def convert(box: Sequence[float]) -> List[float]:
+        xs, ys = [], []
+        for x in (float(box[0]), float(box[2])):
+            for y in (float(box[1]), float(box[3])):
+                xs.append(a * x + c * y + e)
+                ys.append(b * x + d * y + f)
+        return [min(xs) + ox, height - max(ys) + oy, max(xs) + ox, height - min(ys) + oy]
+
+    return convert
+
+
+def _area(box: Sequence[float]) -> float:
+    return max(0.0, float(box[2]) - float(box[0])) * max(0.0, float(box[3]) - float(box[1]))
+
+
+def _image_data(image: Dict[str, Any]) -> Optional[str]:
+    """A digest of an image's data as the PDF stores it, and of its size in pixels (#5, 12-10): two
+    placements with the same digest show the same image, however many times the PDF stores it (the
+    repeat rule, `digital_graphics.keep_pictures`). None when the data cannot be read."""
+    stream = image.get("stream")
+    try:
+        data = stream.get_rawdata()
+        if data is None:
+            data = stream.get_data()
+    except Exception:
+        return None
+    if not data:
+        return None
+    digest = hashlib.sha1(bytes(data))
+    digest.update(repr(image.get("srcsize")).encode("ascii"))
+    return digest.hexdigest()
+
+
+def _shown_images(
+    placements: List[List[float]],
+    graphics: _PageGraphics,
+    convert: Callable[[Sequence[float]], List[float]],
+    stats: Counter,
+) -> List[Tuple[int, List[float]]]:
+    """The images a page shows, as `(index, box)`: the index of each in `placements` (pdfplumber's,
+    `page.images`) and its box cut to what its clipping path shows (#5, 12-09). Each is matched to
+    pypdfium2's image at its place (`CLIP_MATCH_PT`). An image its clip shows nothing of is left out
+    (`images_clipped_away`); one it cuts is counted (`images_clipped`); one without a match keeps its
+    placement (`images_clip_unread`)."""
+    found = [
+        (convert(box), convert(shown) if shown is not None else None)
+        for box, shown in graphics.images
+    ]
+    used: Set[int] = set()
+    out: List[Tuple[int, List[float]]] = []
+    for index, box in enumerate(placements):
+        match = next(
+            (
+                j
+                for j, (at, _) in enumerate(found)
+                if j not in used
+                and all(abs(at[k] - float(box[k])) <= CLIP_MATCH_PT for k in range(4))
+            ),
+            None,
+        )
+        if match is None:
+            stats["images_clip_unread"] += 1
+            out.append((index, list(box)))
+            continue
+        used.add(match)
+        visible = found[match][1]
+        if visible is None:
+            stats["images_clipped_away"] += 1
+            continue
+        shown = [
+            max(float(box[0]), visible[0]),
+            max(float(box[1]), visible[1]),
+            min(float(box[2]), visible[2]),
+            min(float(box[3]), visible[3]),
+        ]
+        if shown[2] <= shown[0] or shown[3] <= shown[1]:
+            stats["images_clipped_away"] += 1
+            continue
+        if _area(shown) < _area(box) - CLIP_MATCH_PT * CLIP_MATCH_PT:
+            stats["images_clipped"] += 1
+        out.append((index, [round(v, 2) for v in shown]))
+    return out
+
+
+def _clip_strokes(
+    members: List[digital_graphics.Member],
+    clipped: Sequence[Tuple[List[float], Optional[List[float]]]],
+    stats: Counter,
+) -> List[digital_graphics.Member]:
+    """A page's strokes cut to what their clipping paths show (#5, 12-09): a stroke lying within the
+    bounds of a path its clip cuts (`CLIP_MATCH_PT`; the smallest such path) is one of its pieces, cut
+    to the part shown (`strokes_clipped`; it carries where it is drawn, `digital_graphics.placed`) or
+    left out when none of it is (`strokes_clipped_away`)."""
+    if not clipped:
+        return members
+    cell = 64.0
+    grid: Dict[Tuple[int, int], List[int]] = defaultdict(list)
+    for i, (bounds, _) in enumerate(clipped):
+        for gx in range(int(bounds[0] // cell), int(bounds[2] // cell) + 1):
+            for gy in range(int(bounds[1] // cell), int(bounds[3] // cell) + 1):
+                grid[(gx, gy)].append(i)
+    out: List[digital_graphics.Member] = []
+    for member in members:
+        x0, top, x1, bottom = (float(v) for v in member[:4])
+        near = grid.get((int(((x0 + x1) / 2) // cell), int(((top + bottom) / 2) // cell)), [])
+        holders = [
+            i
+            for i in near
+            if clipped[i][0][0] - CLIP_MATCH_PT <= x0
+            and clipped[i][0][1] - CLIP_MATCH_PT <= top
+            and clipped[i][0][2] + CLIP_MATCH_PT >= x1
+            and clipped[i][0][3] + CLIP_MATCH_PT >= bottom
+        ]
+        if not holders:
+            out.append(member)
+            continue
+        visible = clipped[min(holders, key=lambda i: _area(clipped[i][0]))][1]
+        if visible is None:
+            stats["strokes_clipped_away"] += 1
+            continue
+        shown = (
+            max(x0, visible[0]),
+            max(top, visible[1]),
+            min(x1, visible[2]),
+            min(bottom, visible[3]),
+        )
+        if shown[2] < shown[0] or shown[3] < shown[1]:
+            stats["strokes_clipped_away"] += 1
+            continue
+        if shown == (x0, top, x1, bottom):
+            out.append(member)
+            continue
+        stats["strokes_clipped"] += 1
+        out.append((*shown, member[4], tuple(digital_graphics.placed(member))))
+    return out
 
 
 def _strokes(
-    page: Any, tables: Sequence[_Unit], keep_vectors: bool
+    page: Any,
+    tables: Sequence[_Unit],
+    keep_vectors: bool,
+    clipped: Sequence[Tuple[List[float], Optional[List[float]]]] = (),
+    stats: Optional[Counter] = None,
 ) -> List[digital_graphics.Member]:
-    """A PDF page's vector-drawing strokes, without the rules of its ruled `tables`; none for an
-    office document's rendering (`keep_vectors`), whose drawings `digital_ir.page_pictures` finds."""
+    """A PDF page's vector-drawing strokes, without the rules of its ruled `tables`, cut to what
+    their clipping paths show (`_clip_strokes`); none for an office document's rendering
+    (`keep_vectors`), whose drawings `digital_ir.page_pictures` finds."""
     if keep_vectors:
         return []
     try:
-        return digital_graphics.drawing_members(
+        members = digital_graphics.drawing_members(
             page, [(u.x0, u.top, u.x1, u.bottom) for u in tables if u.table is not None]
         )
     except Exception as exc:
         raise _open_error(exc) from exc
+    return _clip_strokes(members, clipped, Counter() if stats is None else stats)
 
 
 def _text_boxes(units: Sequence[_Unit]) -> List[Tuple[float, float, float, float]]:
@@ -1537,77 +1830,120 @@ def _text_boxes(units: Sequence[_Unit]) -> List[Tuple[float, float, float, float
     return boxes
 
 
+#: An embedded drawing on a page (a Form XObject that draws paths or images), in the reader's frame:
+#: its box and the boxes of its own text objects.
+_Form = Tuple[List[float], List[List[float]]]
+
+
 def _pictures(
     document: DigitalDocument,
     pages: List[Tuple[DigitalPage, List[_Unit]]],
     strokes: List[List[digital_graphics.Member]],
+    forms: Optional[List[List[_Form]]] = None,
+    stats: Optional[Counter] = None,
+    placements: Optional[List[Optional[List[List[float]]]]] = None,
+    identities: Optional[List[Optional[List[Optional[str]]]]] = None,
 ) -> None:
-    """Each page's pictures (`DigitalPage.pictures`, `digital_graphics`), and on a `digital` page the
-    text inside them (`_figure_text`); what the rules did goes to `document.picture_stats`.
+    """Each page's pictures (`DigitalPage.pictures`, `digital_graphics`) with their parts and drawn
+    frames, and on a `digital` page the text that is part of them (`_figure_text`); what the rules
+    did goes to `document.picture_stats`. `placements` and `identities` are each page's image
+    placements and the digests of their data (`_image_data`), in the order of its `image_boxes`
+    (`_shown_images`): where the repeat rule compares them, and what.
 
     After the furniture passes, so that what a page's pictures hold never decides its text layer:
-    a plan page keeps its verdict whatever text inside the plan is left out."""
-    stats: Counter = Counter()
+    a plan page keeps its verdict, and its labels are read as the plan's text."""
+    stats = Counter() if stats is None else stats
+    forms = forms if forms is not None else [[] for _ in pages]
+    placements = placements if placements is not None else [None for _ in pages]
+    identities = identities if identities is not None else [None for _ in pages]
+    boxes = [_text_boxes(units) for _, units in pages]
     candidates = [
         (
             page.width,
             page.height,
             digital_graphics.page_candidates(
-                page.width, page.height, page.image_boxes, page_strokes, _text_boxes(units)
+                page.width,
+                page.height,
+                page.image_boxes,
+                page_strokes,
+                text,
+                stats=stats,
+                placements=page_placed,
+                identities=page_data,
             ),
         )
-        for (page, units), page_strokes in zip(pages, strokes, strict=True)
+        for (page, _), page_strokes, text, page_placed, page_data in zip(
+            pages, strokes, boxes, placements, identities, strict=True
+        )
     ]
     kept = digital_graphics.keep_pictures(candidates, stats=stats)
-    for (page, units), pictures in zip(pages, kept, strict=True):
+    for (page, units), page_strokes, text, page_forms, pictures in zip(
+        pages, strokes, boxes, forms, kept, strict=True
+    ):
+        if pictures:
+            digital_graphics.frame_pictures(
+                page.width,
+                page.height,
+                pictures,
+                digital_graphics.outlines(page_strokes),
+                text,
+                stats=stats,
+            )
         page.pictures = pictures
         if pictures and page.text_layer == TEXT_LAYER_DIGITAL:
-            units[:] = _figure_text(page, units, pictures, stats)
+            units[:] = _figure_text(page, units, pictures, page_forms, stats)
     document.picture_stats = {key: int(value) for key, value in sorted(stats.items()) if value}
 
 
 def _figure_text(
-    page: DigitalPage, units: List[_Unit], pictures: List[PagePicture], stats: Counter
+    page: DigitalPage,
+    units: List[_Unit],
+    pictures: List[PagePicture],
+    forms: Sequence[_Form],
+    stats: Counter,
 ) -> List[_Unit]:
-    """A page's units with the text inside its pictures left out where it is not long and words.
+    """A page's units, those that are part of a picture marked with its index (`_Unit.picture`).
 
-    A body segment whose centre lies in a picture stays only when `digital_graphics.keeps_figure_text`
-    holds for it: titles, legends and captions do, labels, dimensions and codes do not. On a
-    figure-only page (`digital_graphics.figure_only`) the `FIGURE_TEXT_KEEP_LONGEST` longest segments
-    inside pictures stay anyway (a plan's title block). An unruled "table" inside a picture is the
-    picture's labels lined up: it is judged as its segments. Running headers and footers and ruled
-    tables stay as they are. Each picture counts the lines it lost (`labels_dropped`)."""
+    Nothing is left out and nothing is chosen by what it says (motyc, #5 12-09). A body segment is
+    part of a picture when it is a text object of the embedded drawing that draws the picture
+    (`digital_graphics.form_picture`), else when its centre lies on one of the picture's parts
+    (`digital_graphics.holder`: an image where it is shown, a drawing, a drawing sheet, a drawn
+    frame); the box of a merged picture is no part. An unruled "table" on a picture is the picture's
+    labels lined up: it is read as its segments, each judged alone. Running headers and footers and
+    ruled tables stay the page's. `stats` counts the lines by part (`figure_text:<part>`)."""
 
-    def held(unit: _Unit) -> Optional[int]:
+    drawings = [
+        (index, texts)
+        for box, texts in forms
+        if (index := digital_graphics.form_picture(box, pictures)) is not None
+    ]
+
+    def owner(unit: _Unit) -> Optional[Tuple[int, str]]:
+        cx, cy = (unit.x0 + unit.x1) / 2, (unit.top + unit.bottom) / 2
+        for index, texts in drawings:
+            if any(t[0] <= cx <= t[2] and t[1] <= cy <= t[3] for t in texts):
+                return index, digital_graphics.PART_FORM
         return digital_graphics.holder((unit.x0, unit.top, unit.x1, unit.bottom), pictures)
 
     expanded: List[_Unit] = []
     for unit in units:
-        if unit.table is not None and unit.cells and unit.region is None and held(unit) is not None:
+        if (
+            unit.table is not None
+            and unit.cells
+            and unit.region is None
+            and owner(unit) is not None
+        ):
             expanded.extend(unit.cells)
         else:
             expanded.append(unit)
-    body = [u for u in expanded if u.table is None and u.region is None]
-    inside = {id(u): held(u) for u in body}
-    within = [u for u in body if inside[id(u)] is not None]
-    if not within:
-        return expanded
-    keep = {id(u) for u in within if digital_graphics.keeps_figure_text(u.text)}
-    chars_in = sum(len(u.text.strip()) for u in within)
-    chars_all = sum(len(u.text.strip()) for u in body)
-    if digital_graphics.figure_only(page.width, page.height, pictures, chars_in, chars_all):
-        stats["figure_only_pages"] += 1
-        longest = sorted(within, key=lambda u: (-len(u.text.strip()), u.top, u.x0))
-        keep.update(id(u) for u in longest[: digital_graphics.FIGURE_TEXT_KEEP_LONGEST])
-    out: List[_Unit] = []
     for unit in expanded:
-        index = inside.get(id(unit))
-        if index is not None and id(unit) not in keep:
-            pictures[index].labels_dropped += 1
-            stats["figure_text_lines_dropped"] += 1
+        if unit.table is not None or unit.region is not None:
             continue
-        out.append(unit)
-    return out
+        found = owner(unit)
+        if found is not None:
+            unit.picture = found[0]
+            stats[f"figure_text:{found[1]}"] += 1
+    return expanded
 
 
 # ── entry point ───────────────────────────────────────────────────────────────
@@ -1626,9 +1962,10 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
     With `keep_vectors` (an office document's rendering) each page also keeps the boxes of its vector
     paths (`DigitalPage.vector_boxes`), from which its drawings are boxed (`digital_ir.page_pictures`).
     Without it (a PDF), each page's pictures are found as it is read (`_pictures`,
-    `digital_graphics`: images and drawings close together are one picture; logos and backgrounds
-    are none), and the text inside them is read only where it is long and reads as words
-    (`_figure_text`, #5)."""
+    `digital_graphics`: images and drawings close together are one picture, each image and stroke
+    where its clipping path shows it; logos and backgrounds are none), and the text that is part of
+    a picture is kept, apart from the page's own: after its body, in the picture's group, region
+    `REGION_FIGURE` (`_figure_text`, #5)."""
     try:
         import pdfplumber  # noqa: PLC0415  (optional dependency, imported on use)
     except ImportError as exc:
@@ -1649,8 +1986,13 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
         raise _open_error(exc) from exc
 
     staged: List[Tuple[DigitalPage, List[_Unit]]] = []
-    # Each page's vector-drawing strokes (`digital_graphics.drawing_members`), for its pictures.
+    # Each page's vector-drawing strokes (`digital_graphics.drawing_members`) and embedded drawings,
+    # for its pictures; and what clipping paths did to its images and strokes.
     strokes: List[List[digital_graphics.Member]] = []
+    forms: List[List[_Form]] = []
+    placements: List[Optional[List[List[float]]]] = []
+    identities: List[Optional[List[Optional[str]]]] = []
+    clip_stats: Counter = Counter()
     table_counter = [0]
     overprinted = [0]
     with pdf:
@@ -1658,7 +2000,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             n_pages = len(pdf.pages)
         except Exception as exc:
             raise _open_error(exc) from exc
-        labels, counts, census_errors = _census(path, n_pages)
+        labels, counts, census_errors, graphics = _census(path, n_pages)
         if any(n for n, _ in counts):
             document.use("pypdfium2")
         for index, page in enumerate(pdf.pages):
@@ -1682,11 +2024,32 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                     [round(float(im[k]), 2) for k in ("x0", "top", "x1", "bottom")]
                     for im in page.images
                 ]
+                page_data: Optional[List[Optional[str]]] = None
                 current.vector_paths = len(page.curves) + len(page.lines) + len(page.rects)
+                page_clips: List[Tuple[List[float], Optional[List[float]]]] = []
+                page_forms: List[_Form] = []
+                page_placed: Optional[List[List[float]]] = None
                 if keep_vectors:
                     current.vector_boxes = [
                         [round(float(obj[k]), 2) for k in ("x0", "top", "x1", "bottom")]
                         for obj in (*page.curves, *page.lines, *page.rects)
+                    ]
+                else:
+                    # #5, 12-09: an image or a stroke is where its clipping path shows it.
+                    convert = _reader_frame(page)
+                    # #5, 12-10: what each image is, for the repeat rule.
+                    data = [_image_data(im) for im in page.images]
+                    shown = _shown_images(current.image_boxes, graphics[index], convert, clip_stats)
+                    page_placed = [current.image_boxes[i] for i, _ in shown]
+                    page_data = [data[i] for i, _ in shown]
+                    current.image_boxes = [box for _, box in shown]
+                    page_clips = [
+                        (convert(bounds), convert(shown) if shown is not None else None)
+                        for bounds, shown in graphics[index].clipped_paths
+                    ]
+                    page_forms = [
+                        (convert(box), [convert(t) for t in texts])
+                        for box, texts in graphics[index].forms
                     ]
             except Exception as exc:
                 raise _open_error(exc) from exc
@@ -1701,7 +2064,10 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 # rendering shows nothing at all becomes `blank` afterwards (`_mark_blank`, D29).
                 current.text_layer = TEXT_LAYER_NONE
                 staged.append((current, []))
-                strokes.append(_strokes(page, [], keep_vectors))
+                strokes.append(_strokes(page, [], keep_vectors, page_clips, clip_stats))
+                forms.append(page_forms)
+                placements.append(page_placed)
+                identities.append(page_data)
                 page.close()
                 continue
             n_text, n_invisible = counts[index]
@@ -1716,7 +2082,10 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 current.text_layer = TEXT_LAYER_DIGITAL
 
             table_units, words = _extract_tables(page, words, label, table_counter)
-            strokes.append(_strokes(page, table_units, keep_vectors))
+            strokes.append(_strokes(page, table_units, keep_vectors, page_clips, clip_stats))
+            forms.append(page_forms)
+            placements.append(page_placed)
+            identities.append(page_data)
             flat = [w for w in words if not w.get("vertical")]
             segments = [seg for line in _cluster_lines(flat) for seg in _segments(line)]
             unruled, segments = _unruled_tables(segments, label, table_counter)
@@ -1744,7 +2113,7 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
     _mark_furniture_only(path, staged)
     _mark_blank(path, staged)
     if not keep_vectors:
-        _pictures(document, staged, strokes)
+        _pictures(document, staged, strokes, forms, clip_stats, placements, identities)
 
     for page, units in staged:
         headers = sorted(
@@ -1753,9 +2122,20 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
         footers = sorted(
             (u for u in units if u.region == REGION_FOOTER), key=lambda u: (u.top, u.x0)
         )
-        body = [u for u in units if u.region is None]
+        # The text of a picture is read apart (#5, 12-09): it moves no column, paragraph or heading
+        # of the page's own text, and it is read picture by picture, top to bottom, left to right.
+        body = [u for u in units if u.region is None and u.picture is None]
         ordered = _reading_order(body, _gutters(body))
-        for region, group in ((REGION_HEADER, headers), (None, ordered), (REGION_FOOTER, footers)):
+        on_pictures = sorted(
+            (u for u in units if u.region is None and u.picture is not None),
+            key=lambda u: (u.picture, u.top, u.x0),
+        )
+        for region, group in (
+            (REGION_HEADER, headers),
+            (None, ordered),
+            (REGION_FIGURE, on_pictures),
+            (REGION_FOOTER, footers),
+        ):
             for unit in group:
                 if unit.table is not None:
                     grid, lines = unit.table
@@ -1767,6 +2147,9 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
                 line = _line_from_words(unit.words, page.page)
                 line.region = region
                 line.column = unit.column if region is None else 0
+                if region == REGION_FIGURE:
+                    line.picture = unit.picture
+                    line.group_id = f"{FIGURE_GROUP_PREFIX}{page.page_index}-{unit.picture}"
                 page.lines.append(line)
         document.pages.append(page)
 

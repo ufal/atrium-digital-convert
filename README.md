@@ -33,7 +33,7 @@ Two workflows:
   a page with no text of its own (no line outside its running header and footer) that shows a picture, such as a
   pasted scan, needs the ATR; a page of a table, a chart or a text box alone keeps its text, and so does a page of
   text with a photo. Each picture a page shows (in a PDF, images and drawings within 10 pt of each other merged
-  into one, between 3 % and 90 % of the page, the short labels and codes inside it left out; a chart, SmartArt
+  into one, between 3 % and 90 % of the page, the text that is part of it kept as its own block; a chart, SmartArt
   diagram, shape or OLE object of a DOCX, boxed on the rendering) is a `figure` block in the docproc. With the
   forced pages, the pages holding one are the ones page-classification reads, from the PDF or from an office
   document's rendered PDF.

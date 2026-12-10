@@ -1378,7 +1378,8 @@ def record_run(
     (`parameters.overprint`, #5), and counts the copies the PDF engine left out when there are any
     (`parameters.overprinted_glyphs`) and the lines they were left out of (`doubled_glyph_lines`).
     A PDF also names its picture rules and what they did (`pictures`, `figure_text`,
-    `spatial_images_num` and the counts beside it; #5, 12-08) and the lost-letter rule
+    `spatial_images_num` and the counts beside it, among them the lines that are part of a picture
+    by the part they lie on, `figure_text_lines`; #5, 12-08 and 12-09) and the lost-letter rule
     (`lost_letters`). A text-only input's wrapped lines are `split` notes in `limits` (D13)."""
     from api_util import docproc_writer  # noqa: PLC0415
 
@@ -1462,11 +1463,24 @@ def record_run(
             ("dropped_background", "figures_dropped_background"),
             ("dropped_repeated", "figures_dropped_repeated"),
             ("dropped_under_text", "figures_dropped_under_text"),
-            ("figure_text_lines_dropped", "figure_text_lines_dropped"),
-            ("figure_only_pages", "figure_only_pages"),
+            ("images_text_background", "images_text_background"),
+            ("images_clipped", "images_clipped"),
+            ("images_clipped_away", "images_clipped_away"),
+            ("images_clip_unread", "images_clip_unread"),
+            ("strokes_clipped", "strokes_clipped"),
+            ("strokes_clipped_away", "strokes_clipped_away"),
+            ("frames", "figure_frames"),
         ):
             if stats.get(key):
                 logger.set_parameter(name, int(stats[key]))
+        # #5, 12-09: the lines that are part of a picture, kept, by the part they lie on.
+        by_part = {
+            part: int(stats[f"figure_text:{part}"])
+            for part in digital_graphics.PARTS
+            if stats.get(f"figure_text:{part}")
+        }
+        if by_part:
+            logger.set_parameter("figure_text_lines", by_part)
     if document.kind == "pdf" and document.workflow != WORKFLOW_TEXTUAL:
         # #5 (12-08): a page losing letters to unmapped glyphs is re-read by the ATR.
         logger.set_parameter(

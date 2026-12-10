@@ -18,8 +18,9 @@ python3 api_util/doc_to_visual_md.py report.odt --output report.md         # con
 `/reformat` does. It transcribes nothing: a page without a usable text layer is marked `NEEDS_OCR` for the ATR.
 
 * **The format.** The Markdown is page-sectioned (`## Page N`). The visual-layout cues ride in HTML
-  comments (`DOC_META`, `BBOX`, `PAGE_BREAK`, `NEEDS_OCR`, `HEADER_*`/`FOOTER_*`, headings, GFM
-  tables, footnotes). The full taxonomy is `CUE_SCHEMA` in [`api_util/layout_md.py`](../../api_util/layout_md.py).
+  comments (`DOC_META`, `BBOX`, `PAGE_BREAK`, `NEEDS_OCR`, `HEADER_*`/`FOOTER_*`, `FIGURE_TEXT_*`, headings,
+  GFM tables, footnotes). A picture's text (a PDF's, since 2.1.0-beta, #5) follows the page's body between
+  `FIGURE_TEXT_START` and `FIGURE_TEXT_END`, one pair per picture, escaped like a header's lines. The full taxonomy is `CUE_SCHEMA` in [`api_util/layout_md.py`](../../api_util/layout_md.py).
 * **Text never forges a cue.**
   Document text that holds `<!--` or `-->` has them escaped (`&lt;!--`, `--&gt;`), and a line of
   text that starts with `#` starts with `\#`, so a line reading `## Page 7` or `<!-- PAGE_BREAK -->`
@@ -51,12 +52,12 @@ Three cue profiles:
 * the cue sets nest (minimal ⊂ standard ⊂ full);
 * `full` is the default.
 
-| Cue                                                                                                                        | `full`   | `standard`                                                                    | `minimal` |
-|----------------------------------------------------------------------------------------------------------------------------|----------|-------------------------------------------------------------------------------|-----------|
-| `# doc`, `## Page`, `PAGE_BREAK`, `NEEDS_OCR`, headings, footnotes, GFM tables, `HEADER_*`/`FOOTER_*`, figure placeholders | ✓        | ✓                                                                             | ✓         |
-| `OCR` provenance, `DOC_META`, whole-line `**bold**`/`*italic*`                                                             | ✓        | ✓                                                                             | –         |
-| `BBOX`                                                                                                                     | per line | one per block (a `group_id` run; a table keeps its own; ungrouped lines none) | –         |
-| `LAYOUT_MARGIN` (canvas minus the body-line union; record route, pages with a canvas and boxes)                            | ✓        | –                                                                             | –         |
+| Cue                                                                                                                                         | `full`   | `standard`                                                                    | `minimal` |
+|---------------------------------------------------------------------------------------------------------------------------------------------|----------|-------------------------------------------------------------------------------|-----------|
+| `# doc`, `## Page`, `PAGE_BREAK`, `NEEDS_OCR`, headings, footnotes, GFM tables, `HEADER_*`/`FOOTER_*`, `FIGURE_TEXT_*`, figure placeholders | ✓        | ✓                                                                             | ✓         |
+| `OCR` provenance, `DOC_META`, whole-line `**bold**`/`*italic*`                                                                              | ✓        | ✓                                                                             | –         |
+| `BBOX`                                                                                                                                      | per line | one per block (a `group_id` run; a table keeps its own; ungrouped lines none) | –         |
+| `LAYOUT_MARGIN` (canvas minus the body-line union; record route, pages with a canvas and boxes)                                             | ✓        | –                                                                             | –         |
 
 What each profile costs, from `python3 scripts/detail_budget.py` (characters; ≈tokens = chars / 4):
 

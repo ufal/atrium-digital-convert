@@ -131,11 +131,14 @@ page, and a page with nothing on it is `empty`.
 images and vector drawings (curves and diagonal lines, a chart or a plan) closer than `FIGURE_MERGE_GAP_PT` are one
 picture, and one covering less than `FIGURE_MIN_PAGE_SHARE` or more than `FIGURE_MAX_PAGE_SHARE` of its page (a
 logo, a background, a full-page scan) is not a figure; neither is one under 24 pt either way or a logo that recurs
-at the same place on other pages ([formats](../docs/reference/formats.md)). In a DOCX, each chart, SmartArt
+at the same place on other pages, the same image there ([formats](../docs/reference/formats.md)). In a DOCX, each chart, SmartArt
 diagram, shape and embedded object is one, boxed on the rendering from its size in the DOCX. A figure block has a
 `bbox` and no `lines`, `content` or `imageRef`: the docproc holds where a picture is, not the picture
-(atrium-project#84 decision 6). A drawing the rendering cannot box keeps no `bbox`. With the pages routed `atr`, the
-pages holding a figure block are the pages page-classification reads (decision 4).
+(atrium-project#84 decision 6). A drawing the rendering cannot box keeps no `bbox`. In a PDF, an image or a stroke
+counts where its clipping path shows it, and the text that is part of a picture (it lies on one of its images,
+drawings, its drawing sheet or its own drawn frame, or belongs to the embedded drawing that draws it) is kept as the
+figure's child block `<id>.t0`, none of it chosen by what it says ([formats](../docs/reference/formats.md)). With
+the pages routed `atr`, the pages holding a figure block are the pages page-classification reads (decision 4).
 
 ### `POST /describe` (parked, deprecated)
 

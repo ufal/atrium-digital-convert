@@ -30,11 +30,17 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   glyphs were painted twice and read once (a text shadow, fake bold, a doubled header font) also
   carries ``repair:doubled-glyphs`` (#5): how the text was read, not a verdict on it.
 * **figures of a PDF** (``digital_graphics``, #5) -- images and drawings close together are one
-  picture, its ``bbox`` their union; corner logos, backgrounds and full-page scans are none. Its
-  ``flags`` say what it is made of (``source:raster``, ``source:vector``, ``source:mixed``), how
-  many images it merges (``images:<n>``, when more than one), and how many lines of text inside it
-  were left out (``labels-dropped:<n>``: labels, dimensions, codes; a figure-only page keeps its
-  three longest lines).
+  picture, its ``bbox`` their union (each image and stroke where its clipping path shows it, and a
+  drawn frame around the picture when it has one); corner logos, backgrounds and full-page scans are
+  none. Its ``flags`` say what it is made of (``source:raster``, ``source:vector``, ``source:mixed``)
+  and how many images it merges (``images:<n>``, when more than one).
+* **the text of a picture** (#5, 12-09) -- every line that is part of a picture (it lies on one of the
+  picture's images, drawings, drawing sheet or drawn frame, or it is a text object of the embedded
+  drawing that draws it; ``digital_pdf._figure_text``) is kept, and none is chosen by what it says. It
+  is the figure's child block, as the schema writes the text found in a figure: ``p{page}-b{n}.t0``,
+  ``type`` ``text``, ``parent`` the figure's id, with its ``content`` and ``lines`` like any text block,
+  right after the figure, whose ``children`` names it. It is not in the page's other blocks, so it
+  changes none of their reading order, paragraphs or headings.
 * **routing** -- ``metadata.routing.pages[]`` lists every page: ``page``, ``route``
   (``text-layer``, ``atr``, ``empty``) and ``text_layer`` (whether the page's text layer is
   used), and nothing else (atrium-project#84 decision 6: the ``graphics`` and ``tables`` counts of
@@ -174,15 +180,13 @@ def _line(line: DigitalLine, place: Callable[[Sequence[float]], List[float]]) ->
 
 
 def _figure_flags(picture: PagePicture) -> List[str]:
-    """A PDF picture's flags (#5): what it is made of, how many images it merges, and how many lines
-    of text inside it were left out. None for an office document's drawings."""
+    """A PDF picture's flags (#5): what it is made of and how many images it merges. None for an
+    office document's drawings."""
     flags = []
     if picture.source:
         flags.append(f"source:{picture.source}")
     if picture.images > 1:
         flags.append(f"images:{picture.images}")
-    if picture.labels_dropped:
-        flags.append(f"labels-dropped:{picture.labels_dropped}")
     return flags
 
 
@@ -235,11 +239,14 @@ def _groups(page: DigitalPage) -> List[Tuple[str, List[DigitalLine]]]:
     """The page's lines as blocks in reading order: `(kind, lines)`, kind `table` or `text`.
 
     Consecutive lines of one `group_id` are one block; every cell line of one table is that
-    table's block, placed where its first cell line is."""
+    table's block, placed where its first cell line is. The text of a picture is its figure's block
+    (`_page`), not one of these."""
     groups: List[Tuple[str, List[DigitalLine]]] = []
     tables: Dict[str, List[DigitalLine]] = {}
     previous: Optional[str] = None
     for line in page.lines:
+        if line.picture is not None:
+            continue
         key = _table_key(line.group_id)
         if key is not None:
             if key not in tables:
@@ -260,6 +267,28 @@ def _groups(page: DigitalPage) -> List[Tuple[str, List[DigitalLine]]]:
             groups.append(("text", [line]))
         previous = group
     return groups
+
+
+def _figure_text_block(
+    figure: Dict[str, Any],
+    lines: Sequence[DigitalLine],
+    reading_order: int,
+    place: Callable[[Sequence[float]], List[float]],
+) -> Dict[str, Any]:
+    """The text of a picture as its figure's child block (#5, 12-09; the schema's `.t0` child):
+    after the figure in reading order, the figure's `children` naming it."""
+    child_id = f"{figure['id']}.t0"
+    figure["children"] = [child_id]
+    block: Dict[str, Any] = {"id": child_id, "type": "text"}
+    bbox = _union([place(line.bbox) for line in lines if line.bbox])
+    if bbox is not None:
+        block["bbox"] = bbox
+    block["readingOrder"] = reading_order
+    block["confidence"] = 1.0  # native text extraction, as every other text block
+    block["parent"] = figure["id"]
+    block["content"] = "\n".join(line.text for line in lines)
+    block["lines"] = [_line(line, place) for line in lines]
+    return block
 
 
 def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, Any]:
@@ -284,9 +313,12 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         ordered["confidence"] = 1.0  # native text extraction (the schema's own convention)
         ordered.update({k: v for k, v in block.items() if k != "type"})
         blocks.append(ordered)
-    for picture in pictures:
+    # Block ids count the page's blocks, a figure's text block (`.t0`) not among them, as the ATR
+    # numbers them; `readingOrder` counts every block.
+    for index, picture in enumerate(pictures):
         n = len(blocks)
-        figure: Dict[str, Any] = {"id": f"p{page.page_index}-b{n}", "type": "figure"}
+        number = sum(1 for block in blocks if "parent" not in block)
+        figure: Dict[str, Any] = {"id": f"p{page.page_index}-b{number}", "type": "figure"}
         if picture.bbox:
             figure["bbox"] = [round(float(v), 3) for v in place(picture.bbox)]
         figure["readingOrder"] = n
@@ -295,6 +327,9 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         if flags:
             figure["flags"] = flags
         blocks.append(figure)
+        own = [line for line in page.lines if line.picture == index]
+        if own:
+            blocks.append(_figure_text_block(figure, own, len(blocks), place))
 
     out: Dict[str, Any] = {"pageNumber": page.page_index}
     width, height = page.frame.size if page.frame is not None else (page.width, page.height)

@@ -30,6 +30,12 @@ REGION_HEADER = "page_header"
 REGION_FOOTER = "page_footer"
 REGION_FOOTNOTE = "footnote"
 REGIONS: Tuple[str, ...] = (REGION_HEADER, REGION_FOOTER, REGION_FOOTNOTE)
+#: Text the PDF draws as part of a picture (#5, 12-09: a plan's labels, a chart's axes, a map's
+#: names): kept, and read apart from the page's text. Not one of `REGIONS`, the values a record
+#: could carry: since record schema 2.0 no record is written here. The docproc writes such lines as
+#: their figure's text block (`docproc_writer`), the development dict as `style.region` for the
+#: Markdown (`json_to_md`), and nothing else reads it.
+REGION_FIGURE = "figure"
 
 #: `DigitalPage.text_layer` — the per-page census the PDF adapters fill in, mirroring
 #: atrium-alto-postprocess `text_formats.classify_text_layer` (#31) so the two tools read a
@@ -226,10 +232,17 @@ class DigitalLine:
     #: painted twice read once, #5). Written as the docproc line flag `repair:<repair>`, a note on
     #: how the text was read, never a quality verdict.
     repairs: List[str] = field(default_factory=list)
+    #: The index in `DigitalPage.pictures` of the picture this line is part of (#5, 12-09), or None
+    #: for the page's own text. Such a line has `region` `REGION_FIGURE`; the docproc writes it in
+    #: its figure's text block. Internal.
+    picture: Optional[int] = None
 
 
 #: `group_id` prefix of the lines that are table cells (`tbl{n}-r{r}c{c}`), in every adapter.
 TABLE_GROUP_PREFIX = "tbl"
+#: `group_id` prefix of a picture's text (`fig{page_index}-{k}`, the k-th picture of the page;
+#: `digital_pdf`, #5): one group per picture.
+FIGURE_GROUP_PREFIX = "fig"
 
 #: `DigitalLine.repairs`: a glyph painted twice or more (a text shadow, fake bold, a doubled
 #: header font: "eexxaammppllee") was read once (`digital_pdf`, #5). The docproc line flag
@@ -436,15 +449,18 @@ class PagePicture:
     the page it is on, when known (a drawing not found on the rendering has none).
 
     A PDF page's pictures (`digital_graphics`, #5) also say what they are made of: `source`
-    (`raster`, `vector` or `mixed`), how many raster `images` were merged into the picture, and how
-    many lines of text inside it were left out (`labels_dropped`). The docproc writes them as the
-    figure block's flags (`source:<kind>`, `images:<n>` when more than one, `labels-dropped:<n>`)."""
+    (`raster`, `vector` or `mixed`) and how many raster `images` were merged into the picture, which
+    the docproc writes as the figure block's flags (`source:<kind>`, `images:<n>` when more than
+    one). Their `areas` are the parts text can lie on, `(kind, box)`: each image's visible box, each
+    drawing's box, a drawing sheet's or a drawn frame's box (`digital_graphics.PART_*`); the box of
+    the merged picture is not one. Internal: the light engine reads which lines are the picture's
+    text by them (`digital_pdf._figure_text`)."""
 
     kind: str
     bbox: Optional[List[float]] = None
     images: int = 0
     source: str = ""
-    labels_dropped: int = 0
+    areas: List[Tuple[str, List[float]]] = field(default_factory=list)
 
 
 def _big(box: Sequence[float]) -> bool:
@@ -760,8 +776,9 @@ class DigitalDocument:
     #: (`overprinted_glyphs`).
     overprinted_glyphs: int = 0
     #: What the PDF light engine's picture rules did (`digital_graphics`, #5): pictures kept, images
-    #: merged, groups dropped and why, lines of text inside pictures left out, figure-only pages.
-    #: The run's paradata record them. Empty when no rule ran (an office document, a text input).
+    #: merged, groups dropped and why, images and strokes cut by their clip, and the lines of
+    #: pictures' text by the part they lie on (`figure_text:<part>`). The run's paradata record
+    #: them. Empty when no rule ran (an office document, a text input).
     picture_stats: Dict[str, int] = field(default_factory=dict)
 
     def all_lines(self) -> List[DigitalLine]:

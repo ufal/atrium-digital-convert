@@ -85,13 +85,42 @@ the following about the collection, and the converter handles each point as stat
     over 90 % of its page is none (`FIGURE_MIN_PAGE_SHARE`, `FIGURE_MAX_PAGE_SHARE`); the small photos of 5–7 %
     stay;
   * plans drawn as vectors had no figure at all. Curves and diagonal lines are drawings now; a drawing sheet's
-    frame (two pages of one report, 950–1,560 curves each) is one picture, and its title block above the frame
-    stays text;
-  * the labels inside plans and graphs were text. A line inside a picture is kept only when it is long and reads
-    as words; a figure-only page keeps its three longest lines;
+    frame (two pages of one report, 950–1,560 curves each) is one picture, and the title block above the frame is
+    not part of it;
+  * the labels inside plans and graphs were text between the paragraphs. They are the picture's text now (12-09,
+    below);
   * a shadowed header font doubled its narrow letters ("Hostiivice"). A shadow is now found by the one offset
     every letter shares with it, and letter pairs whose copies overlap are read once; the line is flagged
     `repair:doubled-glyphs`.
+* **The 15 PDFs again (12-09 on the cluster, 12-10 here), in 2.1.0-beta.** On 12-09 a line inside a picture was
+  kept only when it was long and read as words, and a page holding only a picture kept its three longest lines:
+  8,053 lines were left out. motyc (12-09) asked for a rule that is either grounded or simple. Now nothing is left
+  out and nothing is chosen by what it says:
+  * a line is a picture's text when it lies on one of the picture's own parts: an image where its clipping path
+    shows it, a drawing (its strokes within 10 pt of each other, boxed together), a drawing sheet's frame, or the
+    picture's own drawn frame (one that holds no other picture). A text object of an embedded drawing (a Form
+    XObject) is that drawing's text. The box of pictures merged together is no part, so a caption between two
+    photos stays the page's. The picture's text is the figure's `.t0` block in the docproc and sits between
+    `FIGURE_TEXT` cues in the Markdown, apart from the page's reading order;
+  * over the 2,514 pages, 6,984 lines on 175 pages are pictures' text: 3,500 on drawings, 3,089 in drawing sheets,
+    390 on images, 4 in embedded drawings, 1 in a drawn frame. Against the code before, no word is missing and
+    11,433 words are back. A plan page's 1,783 labels are all its sheet's text, and a bar chart's 105 its own,
+    while their captions stay the page's;
+  * a line drawn as a filled rectangle thinner than 1.5 pt is a rule. A table drawn that way had been a picture
+    and lost its text (8 pages of one report, 1,091 lines); it is the page's again. An image its text covers a
+    quarter of is that text's background (26 images, most of them strips of one report's title pages);
+  * images and strokes count where their clipping paths show them: 2,019 images in 10 reports are cut by one, and
+    839 strokes are cut and 593 hidden. One report's map captions lay on a cut-off part of the map;
+  * a picture repeated at the same place on several pages was furniture. That dropped the photos of photo plates,
+    a different photo at each place of a page template: 3,303 left out, and one report counted 15 pictures for
+    over 2,200 photos. A repeat is now the same image data or the same strokes at the same place: 500 are left
+    out (running logos), and the 15 reports show 3,807 pictures instead of 993;
+  * left as they are: title pages drawn over a background image put the volume title on that image, so it is the
+    picture's text (4 pages of one report); a picture right at the 3 % floor can fall under it once measured as
+    shown (2 pictures); a title block drawn with a logo of its own above a drawing sheet is a picture of its own,
+    its text under a quarter of it (1 page); a north arrow outside its map's frame is page text, read as a
+    one-letter heading; and the same code reads two tables' cells differently on Python 3.11 (the service's) and
+    3.13.
 * **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
   lines), footnotes (the light engine finds none in the 15; Docling 0–12 per document), and Docling's own cell
   text, which keeps doubled glyphs.
