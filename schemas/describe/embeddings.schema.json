@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/embeddings.schema.json",
+  "title": "describe layer `embeddings`: vectors of one document (research)",
+  "description": "One vector per chunk of whole TEITOK sentences of one item, and the token-weighted, normalised mean per item and per page. Vectors are float32 little-endian, base64. The model is named only in the run's paradata.",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "dim",
+    "encoding",
+    "chunks",
+    "items",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dim": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "encoding": {
+      "const": "float32-le-base64"
+    },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "item",
+          "page_index",
+          "sentences",
+          "vector"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+            "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+          },
+          "page_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sentences": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "First and last TEITOK `<s>` id of consecutive sentences (local ids of the document's TEITOK file)."
+          },
+          "part": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "[k, n]: the k-th of n parts of one sentence over the model's window (a `split`)."
+          },
+          "vector": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "item",
+          "vector"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+            "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+          },
+          "vector": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page_index",
+          "vector"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "page_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "vector": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 4
+          }
+        }
+      }
+    }
+  }
+}

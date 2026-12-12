@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/topics.schema.json",
+  "title": "describe layer `topics`: topic distributions of one document (research)",
+  "description": "Sparse topic distributions of the selected items, their pages and the document, over the topic scheme `scheme` names (the corpus topics.model/topic-scheme.json by the first 16 hex of its SHA-512).",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "scheme",
+    "document",
+    "pages",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scheme": {
+      "type": "string",
+      "pattern": "^[a-z-]+@[0-9a-f]{16}$"
+    },
+    "document": {
+      "$ref": "#/$defs/distribution"
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page_index",
+          "topics"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "page_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "topics": {
+            "$ref": "#/$defs/distribution"
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "item",
+          "topics"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+            "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+          },
+          "topics": {
+            "$ref": "#/$defs/distribution"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "distribution": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "topic",
+          "p"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "topic": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    }
+  }
+}

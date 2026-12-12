@@ -1,0 +1,123 @@
+{
+  "scheme": "content-item-type",
+  "title": "ATRIUM content-item type (research)",
+  "description": "The semantic types of the content items the describe layers build from a stored docproc and its record (api_util/describe_items.py). A type is read from the docproc block type of an item's head block and, for pictures, from the page category page-classification wrote; never from the text. Research-local: not in atrium_vocab.py, not part of any contract. URIs follow atrium_vocab.concept_uri('content-item-type', notation); the facets are collections, as atrium_vocab's page-category facets are.",
+  "status": "draft: a domain review by ARÚP/ARÚB is pending (asked through the project's contact)",
+  "concepts": {
+    "page": {
+      "facet": "physical",
+      "definition": "A page of the original, the physical unit: every page of the record has one, whatever it holds.",
+      "topics": false,
+      "embeddings": false
+    },
+    "running_text": {
+      "facet": "textual",
+      "definition": "Body text: paragraphs, lists and list items, and any text block a producer did not type further.",
+      "topics": true,
+      "embeddings": true
+    },
+    "heading": {
+      "facet": "structural",
+      "definition": "A heading or title. Not an index key: it names no item.",
+      "topics": false,
+      "embeddings": true
+    },
+    "table": {
+      "facet": "tabular",
+      "definition": "A table, one item even when it continues over several pages; its cells are the record's lines.",
+      "topics": false,
+      "embeddings": true
+    },
+    "photo": {
+      "facet": "graphical",
+      "definition": "A picture on a page page-classification calls PHOTO or PHOTO_L: a photograph.",
+      "topics": false,
+      "embeddings": "labels"
+    },
+    "drawing": {
+      "facet": "graphical",
+      "definition": "A picture on a page page-classification calls DRAW or DRAW_L: a plan, map, section or drawing.",
+      "topics": false,
+      "embeddings": "labels"
+    },
+    "figure": {
+      "facet": "graphical",
+      "definition": "A picture, chart or drawing on a page with no picture category (not classified, or a text category).",
+      "topics": false,
+      "embeddings": "labels"
+    },
+    "caption": {
+      "facet": "apparatus",
+      "definition": "The caption of a picture or table, linked to it both ways when the docproc names its target.",
+      "topics": true,
+      "embeddings": true
+    },
+    "footnote": {
+      "facet": "apparatus",
+      "definition": "A footnote.",
+      "topics": false,
+      "embeddings": true
+    },
+    "reference": {
+      "facet": "apparatus",
+      "definition": "A bibliographic reference.",
+      "topics": false,
+      "embeddings": true
+    },
+    "toc": {
+      "facet": "apparatus",
+      "definition": "A table of contents.",
+      "topics": false,
+      "embeddings": false
+    },
+    "furniture": {
+      "facet": "furniture",
+      "definition": "A running header or footer as the producer typed it. Repeated lines the producer did not type are found by the repetition layer.",
+      "topics": false,
+      "embeddings": false
+    },
+    "other": {
+      "facet": "textual",
+      "definition": "A formula, code, a form field or a block the producer typed `other`. A form field gets no form semantics.",
+      "topics": false,
+      "embeddings": true
+    }
+  },
+  "facets": {
+    "physical": "the page itself",
+    "textual": "running text",
+    "structural": "marks the structure of the text",
+    "tabular": "laid out as a table",
+    "graphical": "a picture; text inside it is its labels",
+    "apparatus": "text about other text or pictures",
+    "furniture": "repeated on pages for navigation"
+  },
+  "block_types": {
+    "text": "running_text",
+    "paragraph": "running_text",
+    "list": "running_text",
+    "list_item": "running_text",
+    "heading": "heading",
+    "title": "heading",
+    "table": "table",
+    "caption": "caption",
+    "footnote": "footnote",
+    "reference": "reference",
+    "toc": "toc",
+    "header": "furniture",
+    "footer": "furniture",
+    "formula": "other",
+    "code": "other",
+    "form_field": "other",
+    "other": "other"
+  },
+  "picture_block_types": ["figure", "image", "chart"],
+  "picture_by_page_category": {
+    "PHOTO": "photo",
+    "PHOTO_L": "photo",
+    "DRAW": "drawing",
+    "DRAW_L": "drawing"
+  },
+  "picture_default": "figure",
+  "excluded_line_categories": ["Trash", "Empty"]
+}

@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/items.schema.json",
+  "title": "describe layer `items`: the content items of one document (research)",
+  "description": "The logical layer: every page of the record and every content item built from the stored docproc's blocks and the record's lines (api_util/describe_items.py). Content only: no run data.",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "summary",
+    "pages",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "pages",
+        "items",
+        "by_type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_type": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "$defs": {
+    "item_id": {
+      "type": "string",
+      "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+      "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+    },
+    "line_run": {
+      "type": "object",
+      "required": [
+        "page",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "Consecutive record lines of one page: the record's line key (`page` label, `line`) from `from` to `to`.",
+      "properties": {
+        "page": {
+          "type": "string"
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "sentence_run": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "First and last TEITOK `<s>` id of consecutive sentences (local ids of the document's TEITOK file)."
+    },
+    "page": {
+      "type": "object",
+      "required": [
+        "id",
+        "page_index",
+        "page",
+        "content_status",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/item_id"
+        },
+        "page_index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page": {
+          "type": "string"
+        },
+        "content_status": {
+          "enum": [
+            "text",
+            "empty"
+          ]
+        },
+        "category": {
+          "type": "string"
+        },
+        "facets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "quality_band": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item_id"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line_run"
+          },
+          "description": "Lines of a record without docproc blocks (legacy PCSS), which belong to the page."
+        },
+        "sentences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sentence_run"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "pages",
+        "blocks",
+        "lines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/item_id"
+        },
+        "type": {
+          "enum": [
+            "running_text",
+            "heading",
+            "table",
+            "photo",
+            "drawing",
+            "figure",
+            "caption",
+            "footnote",
+            "reference",
+            "toc",
+            "furniture",
+            "other"
+          ]
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line_run"
+          }
+        },
+        "sentences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sentence_run"
+          }
+        },
+        "caption": {
+          "$ref": "#/$defs/item_id"
+        },
+        "caption_of": {
+          "$ref": "#/$defs/item_id"
+        },
+        "lang": {
+          "type": "string"
+        },
+        "quality": {
+          "type": "object",
+          "required": [
+            "by_categ"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mean": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "by_categ": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "block_units": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "entities": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "concepts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://"
+          }
+        }
+      }
+    }
+  }
+}

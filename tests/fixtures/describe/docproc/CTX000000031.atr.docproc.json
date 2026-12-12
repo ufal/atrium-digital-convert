@@ -1,0 +1,197 @@
+{
+  "version": "1.0",
+  "pipeline": "pipeline-e2e/atrium-stand-in",
+  "processedAt": "2026-12-11T00:00:00Z",
+  "sourceFormat": "pdf-scanned",
+  "documentLanguage": "cs",
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "blocks": [
+        {
+          "id": "p1-b0",
+          "type": "text",
+          "bbox": [
+            70,
+            33,
+            300,
+            92
+          ],
+          "readingOrder": 0,
+          "content": "Dolní Lhota 2023 — nálezová zpráva\n1. Důvod výzkumu",
+          "language": "cs"
+        },
+        {
+          "id": "p1-b1",
+          "type": "text",
+          "bbox": [
+            70,
+            101,
+            520,
+            141
+          ],
+          "readingOrder": 1,
+          "content": "Výzkum v Dolní Lhotě navázal na povrchové sběry z roku 2019. Zachyceny byly dva\nsídlištní objekty a mělký příkop při okraji zkoumané plochy.",
+          "language": "cs"
+        },
+        {
+          "id": "p1-b2",
+          "type": "text",
+          "bbox": [
+            70,
+            150,
+            520,
+            210
+          ],
+          "readingOrder": 2,
+          "content": "2. Metodika výzkumu\nOrnice byla odstraněna mechanizací pod dohledem archeologa. Objekty byly vybírány po\npolovinách, výplň byla prosívána. Kresebná dokumentace vznikla v měřítku 1:20 a 1:50, poloha\nsond byla zaměřena totální stanicí v systému S-JTSK.",
+          "language": "cs"
+        },
+        {
+          "id": "p1-b3",
+          "type": "text",
+          "bbox": [
+            295,
+            802,
+            300,
+            812
+          ],
+          "readingOrder": 3,
+          "content": "1",
+          "language": "cs"
+        }
+      ]
+    },
+    {
+      "pageNumber": 2,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "blocks": [
+        {
+          "id": "p2-b0",
+          "type": "text",
+          "bbox": [
+            70,
+            33,
+            300,
+            92
+          ],
+          "readingOrder": 0,
+          "content": "Dolní Lhota 2023 — nálezová zpráva\n3. Nálezy",
+          "language": "cs"
+        },
+        {
+          "id": "p2-b1",
+          "type": "text",
+          "bbox": [
+            70,
+            101,
+            520,
+            141
+          ],
+          "readingOrder": 1,
+          "content": "Z objektu 1 pochází soubor keramiky z mladší doby bronzové, objekt 2 obsahoval\nmazanici a zvířecí kosti.",
+          "language": "cs"
+        },
+        {
+          "id": "p2-b2",
+          "type": "text",
+          "bbox": [
+            70,
+            150,
+            520,
+            180
+          ],
+          "readingOrder": 2,
+          "content": "Dokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce\nB045/2023. Přístup k ní se řídí badatelským řádem společnosti.",
+          "language": "cs"
+        },
+        {
+          "id": "p2-b3",
+          "type": "text",
+          "bbox": [
+            295,
+            802,
+            300,
+            812
+          ],
+          "readingOrder": 3,
+          "content": "2",
+          "language": "cs"
+        }
+      ]
+    },
+    {
+      "pageNumber": 3,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "blocks": [
+        {
+          "id": "p3-b0",
+          "type": "text",
+          "bbox": [
+            70,
+            33,
+            300,
+            92
+          ],
+          "readingOrder": 0,
+          "content": "Dolní Lhota 2023 — nálezová zpráva\n4. Uložení dokumentace",
+          "language": "cs"
+        },
+        {
+          "id": "p3-b1",
+          "type": "text",
+          "bbox": [
+            70,
+            101,
+            520,
+            131
+          ],
+          "readingOrder": 1,
+          "content": "Dokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce\nB045/2023. Přístup k ní se řídí badatelským řádem společnosti.",
+          "language": "cs"
+        },
+        {
+          "id": "p3-b2",
+          "type": "text",
+          "bbox": [
+            295,
+            802,
+            300,
+            812
+          ],
+          "readingOrder": 2,
+          "content": "3",
+          "language": "cs"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "routing": {
+      "pages": [
+        {
+          "page": 1,
+          "route": "atr",
+          "text_layer": false
+        },
+        {
+          "page": 2,
+          "route": "atr",
+          "text_layer": false
+        },
+        {
+          "page": 3,
+          "route": "atr",
+          "text_layer": false
+        }
+      ]
+    }
+  }
+}
