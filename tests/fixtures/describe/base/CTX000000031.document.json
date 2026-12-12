@@ -1,0 +1,358 @@
+{
+  "schema_version": "2.0",
+  "record_type": "atrium-document",
+  "doc_id": "CTX000000031",
+  "source": {
+    "origin": "atr",
+    "page_count": 3,
+    "language": [
+      "cs"
+    ]
+  },
+  "pages": [
+    {
+      "page_index": 1,
+      "page": "1",
+      "content_status": "text",
+      "canvas": {
+        "width": 595.276,
+        "height": 841.89,
+        "unit": "pt"
+      }
+    },
+    {
+      "page_index": 2,
+      "page": "2",
+      "content_status": "text",
+      "canvas": {
+        "width": 595.276,
+        "height": 841.89,
+        "unit": "pt"
+      }
+    },
+    {
+      "page_index": 3,
+      "page": "3",
+      "content_status": "text",
+      "canvas": {
+        "width": 595.276,
+        "height": 841.89,
+        "unit": "pt"
+      }
+    }
+  ],
+  "content": {
+    "text": "Dolní Lhota 2023 — nálezová zpráva\n1. Důvod výzkumu\n\nVýzkum v Dolní Lhotě navázal na povrchové sběry z roku 2019. Zachyceny byly dva\nsídlištní objekty a mělký příkop při okraji zkoumané plochy.\n\n2. Metodika výzkumu\nOrnice byla odstraněna mechanizací pod dohledem archeologa. Objekty byly vybírány po\npolovinách, výplň byla prosívána. Kresebná dokumentace vznikla v měřítku 1:20 a 1:50, poloha\nsond byla zaměřena totální stanicí v systému S-JTSK.\n\n1\n\nDolní Lhota 2023 — nálezová zpráva\n3. Nálezy\n\nZ objektu 1 pochází soubor keramiky z mladší doby bronzové, objekt 2 obsahoval\nmazanici a zvířecí kosti.\n\nDokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce\nB045/2023. Přístup k ní se řídí badatelským řádem společnosti.\n\n2\n\nDolní Lhota 2023 — nálezová zpráva\n4. Uložení dokumentace\n\nDokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce\nB045/2023. Přístup k ní se řídí badatelským řádem společnosti.\n\n3"
+  },
+  "lines": [
+    {
+      "page": "1",
+      "line": 1,
+      "text": "Dolní Lhota 2023 — nálezová zpráva",
+      "block": "p1-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 2,
+      "text": "1. Důvod výzkumu",
+      "block": "p1-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 3,
+      "text": "Výzkum v Dolní Lhotě navázal na povrchové sběry z roku 2019. Zachyceny byly dva",
+      "block": "p1-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        141.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 4,
+      "text": "sídlištní objekty a mělký příkop při okraji zkoumané plochy.",
+      "block": "p1-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        141.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 5,
+      "text": "2. Metodika výzkumu",
+      "block": "p1-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        210.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 6,
+      "text": "Ornice byla odstraněna mechanizací pod dohledem archeologa. Objekty byly vybírány po",
+      "block": "p1-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        210.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 7,
+      "text": "polovinách, výplň byla prosívána. Kresebná dokumentace vznikla v měřítku 1:20 a 1:50, poloha",
+      "block": "p1-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        210.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 8,
+      "text": "sond byla zaměřena totální stanicí v systému S-JTSK.",
+      "block": "p1-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        210.0
+      ]
+    },
+    {
+      "page": "1",
+      "line": 9,
+      "text": "1",
+      "block": "p1-b3",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        295.0,
+        802.0,
+        300.0,
+        812.0
+      ],
+      "unit": "block"
+    },
+    {
+      "page": "2",
+      "line": 1,
+      "text": "Dolní Lhota 2023 — nálezová zpráva",
+      "block": "p2-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 2,
+      "text": "3. Nálezy",
+      "block": "p2-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 3,
+      "text": "Z objektu 1 pochází soubor keramiky z mladší doby bronzové, objekt 2 obsahoval",
+      "block": "p2-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        141.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 4,
+      "text": "mazanici a zvířecí kosti.",
+      "block": "p2-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        141.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 5,
+      "text": "Dokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce",
+      "block": "p2-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        180.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 6,
+      "text": "B045/2023. Přístup k ní se řídí badatelským řádem společnosti.",
+      "block": "p2-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        150.0,
+        520.0,
+        180.0
+      ]
+    },
+    {
+      "page": "2",
+      "line": 7,
+      "text": "2",
+      "block": "p2-b3",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        295.0,
+        802.0,
+        300.0,
+        812.0
+      ],
+      "unit": "block"
+    },
+    {
+      "page": "3",
+      "line": 1,
+      "text": "Dolní Lhota 2023 — nálezová zpráva",
+      "block": "p3-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "3",
+      "line": 2,
+      "text": "4. Uložení dokumentace",
+      "block": "p3-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        33.0,
+        300.0,
+        92.0
+      ]
+    },
+    {
+      "page": "3",
+      "line": 3,
+      "text": "Dokumentace výzkumu je uložena v archivu Archeologické společnosti DEMO pod číslem akce",
+      "block": "p3-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        131.0
+      ]
+    },
+    {
+      "page": "3",
+      "line": 4,
+      "text": "B045/2023. Přístup k ní se řídí badatelským řádem společnosti.",
+      "block": "p3-b1",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        70.0,
+        101.0,
+        520.0,
+        131.0
+      ]
+    },
+    {
+      "page": "3",
+      "line": 5,
+      "text": "3",
+      "block": "p3-b2",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        295.0,
+        802.0,
+        300.0,
+        812.0
+      ],
+      "unit": "block"
+    }
+  ],
+  "quality_summary": {
+    "pages": {
+      "total": 3,
+      "empty": 0,
+      "scored": 0
+    },
+    "lines": {
+      "total": 21,
+      "by_categ": {},
+      "block_units": 3
+    }
+  }
+}

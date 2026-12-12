@@ -147,6 +147,14 @@ Parked during the AMČR pilot: not part of the pipeline. The service still answe
 then a per-page assessment of what the converter read. It calls no other tool (since v2.0.0-beta). Its fields and
 routes are in [parked features](../docs/reference/parked.md).
 
+Research branch: `layers` (`items`, `repetition`, `topics`, `embeddings`) adds the describe layers, built from the
+full record (`document_json`), the stored docproc (`docproc_json`) and the TEITOK file (`teitok_xml`). A layer's
+inputs that are missing, unreadable or not of one document are refused with 422, `reason: null` and a `cause`
+(`unknown_layer`, `layer_inputs_missing`, `layer_inputs_invalid`, `layer_inputs_mismatch`); the research stack, an
+encoder not in the local Hugging Face cache, or no fitted topic model (`DESCRIBE_TOPIC_MODEL`) is a 501
+`dependency_missing`. Set `HF_HUB_OFFLINE=1` so a request never downloads a model. The formats and the selection rules:
+[describe layers](../docs/reference/describe-layers.md).
+
 ## Errors
 
 Every error has one JSON body, `{status, reason, detail}`, the same in every ATRIUM service (`ErrorBody` in

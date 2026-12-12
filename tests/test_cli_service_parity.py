@@ -265,3 +265,55 @@ def test_the_paradata_name_the_same_run_on_both_sides(tmp_path, name):
     )
     assert cli["limits"] == served["limits"]
     assert cli["action_status"] == served["action_status"] == "completed"
+
+
+def test_the_research_layers_are_the_same_on_both_sides(tmp_path, monkeypatch):
+    """Research branch: `--describe --layers` is `/describe`'s `layers`, the same layers and the same paradata."""
+    pytest.importorskip("numpy")
+    from api_util import describe_embeddings as emb  # noqa: PLC0415
+    from tests.describe_support import FIX, hash_factory  # noqa: PLC0415
+
+    monkeypatch.setattr(emb, "load_encoder", hash_factory(window=12))
+    pdf = REPO_ROOT / "data_samples" / "pdf" / "CTX000000004.pdf"
+    record = FIX / "records" / "CTX000000004.document.json"
+    stored = FIX / "docproc" / "CTX000000004.atr.docproc.json"
+    teitok = FIX / "teitok" / "CTX000000004.teitok.xml"
+    layers = "items,repetition,embeddings"
+    para = tmp_path / "paradata"
+    out = tmp_path / "out"
+    assert (
+        d2j.main(
+            [
+                str(pdf),
+                "--out-dir",
+                str(out),
+                "--describe",
+                "--layers",
+                layers,
+                "--document-json",
+                str(record),
+                "--stored-docproc",
+                str(stored),
+                "--teitok",
+                str(teitok),
+                "--paradata-dir",
+                str(para),
+            ]
+        )
+        == 0
+    )
+    report = json.loads((out / "CTX000000004.describe.json").read_text(encoding="utf-8"))
+    files = {"file": (pdf.name, pdf.read_bytes(), "application/pdf")}
+    for part, path in (("document_json", record), ("docproc_json", stored), ("teitok_xml", teitok)):
+        files[part] = (path.name, path.read_bytes(), "application/octet-stream")
+    response = client.post("/describe", files=files, data={"layers": layers})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert report["layers"] == body["layers"]
+    (written,) = list(para.glob("*_digital-convert.json"))
+    cli = json.loads(written.read_text(encoding="utf-8"))
+    served = body["paradata"]["paradataRecord"]
+    assert cli["config"]["describe"] == served["config"]["describe"]
+    assert cli["parameters"] == served["parameters"]
+    assert _distributions(cli["inputs"]) == _distributions(served["inputs"])
+    assert cli["limits"] == served["limits"]

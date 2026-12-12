@@ -1,0 +1,636 @@
+{
+  "version": "1.0",
+  "pipeline": "pipeline-e2e/atrium-stand-in",
+  "processedAt": "2026-11-16T00:00:00Z",
+  "sourceFormat": "pdf-digital",
+  "pages": [
+    {
+      "pageNumber": 1,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p1-b0",
+          "type": "text",
+          "bbox": [
+            164.731,
+            111.315,
+            430.545,
+            305.472
+          ],
+          "readingOrder": 0,
+          "content": "Archeologická společnost DEMO, z. s.\nHradiště u Horní Mezí"
+        },
+        {
+          "id": "p1-b1",
+          "type": "text",
+          "bbox": [
+            107.527,
+            323.157,
+            487.749,
+            462.59
+          ],
+          "readingOrder": 1,
+          "content": "Nálezová zpráva ze záchranného výzkumu, sezóna 2024\nAkce č. A123/2024\nZpracoval: Jan Novotný\nSpolupracovala: Eva Procházková"
+        },
+        {
+          "id": "p1-b2",
+          "type": "text",
+          "bbox": [
+            234.652,
+            722.48,
+            360.623,
+            734.48
+          ],
+          "readingOrder": 2,
+          "content": "Horní Mez, prosinec 2024"
+        }
+      ]
+    },
+    {
+      "pageNumber": 2,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p2-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            97.367,
+            525.276,
+            284.374
+          ],
+          "readingOrder": 0,
+          "content": "Obsah\n1. Poloha lokality a důvod výzkumu ................................................................................................... 1\n2. Metodika výzkumu .......................................................................................................................... 1\n3. Popis zjištěných situací .................................................................................................................... 2\n4. Soupis objektů ................................................................................................................................. 3\n5. Nálezy .............................................................................................................................................. 6\n6. Závěr ................................................................................................................................................ 6\nPříloha 1: Fotodokumentace ................................................................................................................ 7"
+        }
+      ]
+    },
+    {
+      "pageNumber": 3,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p3-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            255.659,
+            92.374
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\n1. Poloha lokality a důvod výzkumu"
+        },
+        {
+          "id": "p3-b1",
+          "type": "text",
+          "bbox": [
+            70.0,
+            101.374,
+            520.867,
+            174.374
+          ],
+          "readingOrder": 1,
+          "content": "Záchranný výzkum proběhl v červnu a červenci 2024 na jižním svahu hradiště u Horní Mezí, v\nmístě plánované přístavby hospodářské budovy. Plocha stavby měřila 420 m²; výzkum zachytil její\nseverní část v rozsahu dvou sond.\nLokalita leží na ostrožně nad soutokem dvou potoků v nadmořské výšce 412 m. Valové těleso je v\nterénu patrné jen na severní straně, jižní část byla v minulosti rozorána."
+        },
+        {
+          "id": "p3-b2",
+          "type": "text",
+          "bbox": [
+            70.0,
+            191.874,
+            493.086,
+            251.874
+          ],
+          "readingOrder": 2,
+          "content": "2. Metodika výzkumu\nOrnice byla odstraněna mechanizací pod dohledem archeologa. Objekty byly vybírány po\npolovinách, výplň byla prosívána. Kresebná dokumentace vznikla v měřítku 1:20 a 1:50, poloha\nsond byla zaměřena totální stanicí v systému S-JTSK."
+        },
+        {
+          "id": "p3-b3",
+          "type": "text",
+          "bbox": [
+            295.138,
+            802.048,
+            300.138,
+            812.048
+          ],
+          "readingOrder": 3,
+          "content": "1"
+        }
+      ]
+    },
+    {
+      "pageNumber": 4,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p4-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            255.659,
+            92.374
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\n3. Popis zjištěných situací"
+        },
+        {
+          "id": "p4-b1",
+          "type": "text",
+          "bbox": [
+            70.0,
+            101.374,
+            285.237,
+            217.874
+          ],
+          "readingOrder": 1,
+          "content": "Sonda I (5 × 4 m) zachytila pod ornicí hnědou\nhlinitou vrstvu o mocnosti 30–40 cm, která\nobsahovala drobné zlomky keramiky a\nmazanice. Pod ní se rýsovalo podloží tvořené\nžlutou sprašovou hlínou.\nV západní části sondy se objevil mělký žlab\norientovaný ve směru S–J, jehož výplň tvořila\ntmavá humózní hlína s uhlíky."
+        },
+        {
+          "id": "p4-b2",
+          "type": "text",
+          "bbox": [
+            309.638,
+            101.374,
+            524.875,
+            203.374
+          ],
+          "readingOrder": 2,
+          "content": "Sonda II (6 × 5 m) byla položena k úpatí valu.\nZachytila tři zahloubené objekty, z nichž\nobjekt 3 byl nejrozsáhlejší a obsahoval vrstvu\npropáleného kamene.\nMocnost kulturní vrstvy činila v sondě II až\n40 cm. Ve vrstvě se nacházely zlomky nádob,\nzvířecí kosti a několik železných předmětů."
+        },
+        {
+          "id": "p4-b3",
+          "type": "text",
+          "bbox": [
+            295.138,
+            802.048,
+            300.138,
+            812.048
+          ],
+          "readingOrder": 3,
+          "content": "2"
+        }
+      ]
+    },
+    {
+      "pageNumber": 5,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p5-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            255.659,
+            92.374
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\n4. Soupis objektů"
+        },
+        {
+          "id": "p5-b1",
+          "type": "text",
+          "bbox": [
+            70.0,
+            102.158,
+            216.377,
+            112.158
+          ],
+          "readingOrder": 1,
+          "content": "Tab. 1. Soupis objektů ze sond I a II."
+        },
+        {
+          "id": "p5-b2",
+          "type": "table",
+          "bbox": [
+            74.0,
+            128.158,
+            508.146,
+            238.158
+          ],
+          "readingOrder": 2,
+          "content": "Objekt\tSonda\tTyp\tRozměry (cm)\tHloubka (cm)\tDatace\n1\tII\tjáma\t160 × 110\t45\traný středověk\n2\tII\tkůlová jamka\t40 × 38\t30\traný středověk\n3\tII\tzahloubená stavba\t320 × 260\t70\t9.–10. stol.\n4\tI\tžlab\t450 × 35\t18\tnedatováno\n5\tI\tkůlová jamka\t36 × 34\t22\tnedatováno",
+          "cellGrid": {
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "text": "Objekt",
+                    "isHeader": true
+                  },
+                  {
+                    "text": "Sonda",
+                    "isHeader": true
+                  },
+                  {
+                    "text": "Typ",
+                    "isHeader": true
+                  },
+                  {
+                    "text": "Rozměry (cm)",
+                    "isHeader": true
+                  },
+                  {
+                    "text": "Hloubka (cm)",
+                    "isHeader": true
+                  },
+                  {
+                    "text": "Datace",
+                    "isHeader": true
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "text": "1"
+                  },
+                  {
+                    "text": "II"
+                  },
+                  {
+                    "text": "jáma"
+                  },
+                  {
+                    "text": "160 × 110"
+                  },
+                  {
+                    "text": "45"
+                  },
+                  {
+                    "text": "raný středověk"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "text": "2"
+                  },
+                  {
+                    "text": "II"
+                  },
+                  {
+                    "text": "kůlová jamka"
+                  },
+                  {
+                    "text": "40 × 38"
+                  },
+                  {
+                    "text": "30"
+                  },
+                  {
+                    "text": "raný středověk"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "text": "3"
+                  },
+                  {
+                    "text": "II"
+                  },
+                  {
+                    "text": "zahloubená stavba"
+                  },
+                  {
+                    "text": "320 × 260"
+                  },
+                  {
+                    "text": "70"
+                  },
+                  {
+                    "text": "9.–10. stol."
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "text": "4"
+                  },
+                  {
+                    "text": "I"
+                  },
+                  {
+                    "text": "žlab"
+                  },
+                  {
+                    "text": "450 × 35"
+                  },
+                  {
+                    "text": "18"
+                  },
+                  {
+                    "text": "nedatováno"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "text": "5"
+                  },
+                  {
+                    "text": "I"
+                  },
+                  {
+                    "text": "kůlová jamka"
+                  },
+                  {
+                    "text": "36 × 34"
+                  },
+                  {
+                    "text": "22"
+                  },
+                  {
+                    "text": "nedatováno"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "p5-b3",
+          "type": "text",
+          "bbox": [
+            295.138,
+            802.048,
+            300.138,
+            812.048
+          ],
+          "readingOrder": 3,
+          "content": "3"
+        }
+      ]
+    },
+    {
+      "pageNumber": 6,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p6-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            361.88,
+            544.048
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\nObr. 1. Sonda II, pohled na objekt 3 od jihu."
+        },
+        {
+          "id": "p6-b1",
+          "type": "text",
+          "bbox": [
+            295.138,
+            802.048,
+            300.138,
+            812.048
+          ],
+          "readingOrder": 1,
+          "content": "4"
+        },
+        {
+          "id": "p6-b2",
+          "type": "figure",
+          "bbox": [
+            70.0,
+            185.61,
+            525.28,
+            511.89
+          ],
+          "readingOrder": 2,
+          "imageRef": "assets/p6-b2.png"
+        }
+      ]
+    },
+    {
+      "pageNumber": 7,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p7-b0",
+          "type": "figure",
+          "bbox": [
+            36.0,
+            36.0,
+            559.276,
+            805.89
+          ],
+          "readingOrder": 0,
+          "imageRef": "assets/p7-b0.png",
+          "children": [
+            "p7-b0.t0"
+          ]
+        },
+        {
+          "id": "p7-b0.t0",
+          "type": "text",
+          "bbox": [
+            72.0,
+            72.0,
+            523.276,
+            156.0
+          ],
+          "readingOrder": 1,
+          "parent": "p7-b0",
+          "content": "Plán sondy I a II\nM 1:100\nobj. 1\nobj. 2\nobj. 3\nKreslil J. Novotný, 2024"
+        }
+      ]
+    },
+    {
+      "pageNumber": 8,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p8-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            255.659,
+            92.374
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\n5. Nálezy"
+        },
+        {
+          "id": "p8-b1",
+          "type": "text",
+          "bbox": [
+            70.0,
+            101.374,
+            523.29,
+            174.374
+          ],
+          "readingOrder": 1,
+          "content": "Soubor nálezů tvoří 214 zlomků keramiky, 36 zvířecích kostí, 3 železné předměty a vzorky uhlíků.\nKeramika je převážně hrnčířská, s vlnicí a rytými liniemi na plecích, a pochází z raného\nstředověku.\nZ výplně objektu 3 pochází železný nůž s řapem a přeslen z jemně plavené hlíny. Soubor nálezů\nbyl uložen v depozitáři pod přírůstkovým číslem A123/2024."
+        },
+        {
+          "id": "p8-b2",
+          "type": "text",
+          "bbox": [
+            70.0,
+            191.874,
+            524.842,
+            237.374
+          ],
+          "readingOrder": 2,
+          "content": "6. Závěr\nVýzkum potvrdil osídlení jižního svahu hradiště v raném středověku. Zahloubená stavba v sondě II\nje zatím jediným dokladem obytné zástavby mimo opevněnou plochu."
+        },
+        {
+          "id": "p8-b3",
+          "type": "text",
+          "bbox": [
+            70.0,
+            254.874,
+            352.461,
+            285.658
+          ],
+          "readingOrder": 3,
+          "content": "Literatura\nNovotný, J. 2021: Hradiště u Horní Mezí. Zpravodaj DEMO 7, 11–19."
+        },
+        {
+          "id": "p8-b4",
+          "type": "text",
+          "bbox": [
+            70.0,
+            292.658,
+            420.762,
+            812.048
+          ],
+          "readingOrder": 4,
+          "content": "Procházková, E. 2023: Keramika z ostrožny nad Horní Mezí. Sborník DEMO 2, 45–60.\n6"
+        }
+      ]
+    },
+    {
+      "pageNumber": 9,
+      "width": 595.276,
+      "height": 841.89,
+      "coordinateUnit": "pt",
+      "renderDpi": 200,
+      "blocks": [
+        {
+          "id": "p9-b0",
+          "type": "text",
+          "bbox": [
+            70.0,
+            33.289,
+            255.659,
+            92.525
+          ],
+          "readingOrder": 0,
+          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024\nPříloha 1: Fotodokumentace"
+        },
+        {
+          "id": "p9-b1",
+          "type": "text",
+          "bbox": [
+            70.0,
+            554.048,
+            317.192,
+            812.048
+          ],
+          "readingOrder": 1,
+          "content": "Obr. 2. Sonda I, západní profil s vrstvou hnědé hlinité výplně.\n7"
+        },
+        {
+          "id": "p9-b2",
+          "type": "figure",
+          "bbox": [
+            70.0,
+            215.61,
+            525.28,
+            541.89
+          ],
+          "readingOrder": 2,
+          "imageRef": "assets/p9-b2.png"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "routing": {
+      "pages": [
+        {
+          "page": 1,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 2,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 3,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 4,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 5,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 6,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 7,
+          "route": "atr",
+          "text_layer": false,
+          "forced": true,
+          "forced_reason": "no text layer under the page furniture: images cover 88% of the page and its only text is its running header or footer ('Hradiště u Horní Mezí — zpráva o výzkumu 2024 / 5') — a scanned page that the PDF's producer numbered or stamped"
+        },
+        {
+          "page": 8,
+          "route": "atr",
+          "text_layer": true
+        },
+        {
+          "page": 9,
+          "route": "atr",
+          "text_layer": true
+        }
+      ]
+    }
+  }
+}

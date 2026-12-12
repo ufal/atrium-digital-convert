@@ -16,7 +16,12 @@ Two operations, one converter:
   30 September).
 * ``POST /describe`` — parked (not part of the pilot) and deprecated in 2.1.0-beta, as on ``test``:
   the same conversion, then a per-page assessment (``api_util/digital_report.py``) of what the
-  converter read. It calls no other service either (since v2.0.0-beta).
+  converter read. It calls no other service either (since v2.0.0-beta). Research branch: on request
+  (``layers``) also the describe layers ``items``, ``repetition``, ``topics`` and ``embeddings``
+  (``api_util/describe_layers.py``), from the full record, the stored docproc and the TEITOK file
+  sent with it; refused with 422 and a ``cause`` (``unknown_layer``, ``layer_inputs_missing``,
+  ``layer_inputs_invalid``, ``layer_inputs_mismatch``), or 501 ``dependency_missing`` without the
+  research stack, a model or a fitted topic model.
 
 The common contract (atrium-project#32/#53/#55/#71): ``/health``, ``/ready``, ``/info`` with every
 setting of ``tool_limits.py``; typed responses documented in the committed
@@ -59,6 +64,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import atrium_rocrate
 from api_util import digital_to_json as d2j
 from api_util import docproc_writer
+from api_util.describe_items import LayerInputError
 from api_util.digital_ir import DigitalDocument, DigitalInputError
 from atrium_document import canonical_doc_id
 from atrium_limits import LimitExceeded
@@ -95,7 +101,16 @@ from .atrium_service import (
     read_upload_bounded,
     serve_lifecycle,
 )
-from .describe import describe_document, reader_info, render_markdown
+from .describe import (
+    describe_config,
+    describe_document,
+    describe_layers,
+    layer_docproc,
+    layer_settings,
+    parse_layers,
+    reader_info,
+    render_markdown,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -363,6 +378,13 @@ class DescribeResponse(ReformatResponse):
 
     pages: List[PageReport] = Field(description="One entry per page, in page order.")
     summary: DescribeSummary
+    layers: Optional[Dict[str, Any]] = Field(
+        None,
+        description=(
+            "Research branch, only when `layers` asks for some: the describe layers asked for, by name (`items`, "
+            "`repetition`, `topics`, `embeddings`), each in the format of `schemas/describe/<name>.schema.json`."
+        ),
+    )
 
 
 class DigitalInfo(InfoBase):
@@ -783,6 +805,28 @@ async def describe(
         json_schema_extra={"contentMediaType": "application/json"},
     ),
     include_text: bool = Form(True, description="Include each page's text in `pages[].text`."),
+    layers: str = Form(
+        "",
+        description=(
+            "Research branch: the describe layers to add, a comma-separated subset of `items`, `repetition`, "
+            "`topics`, `embeddings` (empty: none, the answer as on `test`). They need `document_json` to be the "
+            "full record built from this document, `embeddings` also `teitok_xml`, `topics` a fitted topic model "
+            "in the deployment (`DESCRIBE_TOPIC_MODEL`)."
+        ),
+    ),
+    docproc_json: UploadFile = File(
+        None,
+        description=(
+            "Research branch, with `layers`: the stored docproc (`atr/docproc-json`) the record was built from. "
+            "Without it the docproc of this call is used, which is the stored one only when no page goes to the ATR."
+        ),
+        json_schema_extra={"contentMediaType": "application/json"},
+    ),
+    teitok_xml: UploadFile = File(
+        None,
+        description="Research branch, with `layers`: nlp-enrich's TEITOK file of the document (`atr/teitok-xml`).",
+        json_schema_extra={"contentMediaType": "application/xml"},
+    ),
 ):
     """Convert a born-digital document and assess every page (§4.2). Parked: not part of the
     pilot (atrium-project#84, H11). Deprecated in 2.1.0-beta, as on `test`; the per-page
@@ -792,8 +836,26 @@ async def describe(
     whether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,
     `htr`, `none`). It calls no other service: a page's type and the quality of its text are
     the pipeline's own steps (page-classification, ocr-postprocess).
+
+    Research branch: with `layers`, also the describe layers, from the outputs sent with the
+    request (`api_util/describe_layers.py`); nothing they find reaches the docproc or the route.
     """
+    try:
+        requested = parse_layers(layers)
+    except LayerInputError as exc:
+        raise AtriumHTTPError(422, exc.detail, cause=exc.cause) from exc
     name, data, baseline, seed_bytes = await _read_parts(file, document_json)
+    stored_bytes = teitok_bytes = None
+    if requested:
+        if docproc_json is not None:
+            stored_bytes = (
+                await read_upload_bounded(docproc_json, MAX_UPLOAD.get(), "docproc_json") or None
+            )
+        if teitok_xml is not None:
+            teitok_bytes = (
+                await read_upload_bounded(teitok_xml, MAX_UPLOAD.get(), "teitok_xml") or None
+            )
+    settings = layer_settings()
 
     def work() -> Dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="digital_describe_") as tmp:
@@ -806,13 +868,14 @@ async def describe(
                 upload,
                 baseline,
                 "/describe",
-                describe={"include_text": include_text},
+                describe=describe_config(include_text, requested, settings),
             )
             assessed = describe_document(document, dev, include_text)
+            built = _layers(requested, baseline, docproc, stored_bytes, teitok_bytes, run, settings)
             # The run ends with the assessment, as the command line's --describe run does.
             run.log_success("describe_json")
             current = assessed["document"]
-            return {
+            answer = {
                 "service": SERVICE,
                 "doc_id": document.doc_id,
                 "docproc": docproc,
@@ -820,11 +883,53 @@ async def describe(
                 "reader": reader_info(document, current),
                 "pages": assessed["pages"],
                 "summary": assessed["summary"],
-                "paradata": _action(run, data, document, docproc, docproc_data, seed_bytes),
-                "limits_applied": run.limits,
             }
+            if requested:
+                answer["layers"] = built
+            answer["paradata"] = _action(run, data, document, docproc, docproc_data, seed_bytes)
+            answer["limits_applied"] = run.limits
+            return answer
 
     return await _run_blocking(work)
+
+
+def _layers(
+    requested: List[str],
+    record: Optional[Dict[str, Any]],
+    docproc: Dict[str, Any],
+    stored_bytes: Optional[bytes],
+    teitok_bytes: Optional[bytes],
+    run: ParadataLogger,
+    settings: Any,
+) -> Optional[Dict[str, Any]]:
+    """The research layers of one `/describe` call (blocking), with their refusals: 422 and a `cause` for inputs
+    that are missing, unreadable or do not belong together; 501 without the research stack or a model."""
+    if not requested:
+        return None
+    try:
+        stored = None
+        if stored_bytes is not None:
+            try:
+                stored = json.loads(stored_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise LayerInputError(
+                    "layer_inputs_invalid", f"docproc_json is not UTF-8 JSON: {exc}"
+                ) from exc
+        return describe_layers(
+            requested,
+            record,
+            layer_docproc(docproc, stored),
+            teitok_bytes,
+            run=run,
+            stored_docproc=stored_bytes,
+            settings=settings,
+        )
+    except LayerInputError as exc:
+        raise AtriumHTTPError(422, exc.detail, cause=exc.cause) from exc
+    except RuntimeError as exc:
+        if "is required to convert this input" in str(exc):
+            raise AtriumHTTPError(501, str(exc), cause="dependency_missing") from exc
+        raise
 
 
 if __name__ == "__main__":

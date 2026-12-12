@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/repetition.schema.json",
+  "title": "describe layer `repetition`: repeated text in one document (research)",
+  "description": "Running furniture and near-duplicate items or pages in the document and, from the batch tool, the document's passages in corpus clusters (`corpus.clusters` names the corpus file by the first 16 hex of its SHA-512). Passages are items and line runs; no text is copied but a furniture line's own.",
+  "type": "object",
+  "required": [
+    "doc_id",
+    "furniture",
+    "duplicates"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "doc_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "furniture": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "band",
+          "text",
+          "pages",
+          "lines"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "band": {
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "page",
+                "line"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "duplicates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "similarity",
+          "members"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "items",
+              "pages"
+            ]
+          },
+          "similarity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "members": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+                  "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+                },
+                "page_index": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "page",
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Consecutive record lines of one page: the record's line key (`page` label, `line`) from `from` to `to`.",
+                    "properties": {
+                      "page": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "to": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "required": [
+        "clusters",
+        "passages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "clusters": {
+          "type": "string",
+          "pattern": "^[a-z-]+@[0-9a-f]{16}$"
+        },
+        "passages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "cluster",
+              "item",
+              "boilerplate"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "item": {
+                "type": "string",
+                "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+                "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+              },
+              "boilerplate": {
+                "type": "boolean"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "page",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Consecutive record lines of one page: the record's line key (`page` label, `line`) from `from` to `to`.",
+                  "properties": {
+                    "page": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -2207,3 +2207,19 @@ Documentation only; no code, test or configuration change.
 * **Residues:** captions beside a figure or further than 1.5 line heights; "o" bullets; a value run into the next
   label in one segment.
 * **Not pushed.**
+
+## 2026-12-11 — research: the describe layers (Impresso's second layer), and the sync check
+
+* **Sync:** `test` is still at `c2bbe5a` (#38), which `research` took in #41; every vendored shared file matches the
+  hub. Nothing to bring over.
+* **The layers** (`plans/describe-layers.plan.md`): `items` (pages and typed content items from the stored docproc
+  and the record, `schemas/describe/content-item-type.json`), `repetition` (furniture, duplicates; corpus MinHash
+  clusters, boilerplate), `topics` (BERTopic on the records' KeyBERT keywords, KeyBERT-style terms from untruncated
+  item vectors) and `embeddings` (bge-m3 over TEITOK sentences, window-checked chunks, `split` noted).
+* **Asked for** with `layers` on `/describe` and `--layers` with `--describe` (one code path,
+  `service/describe.describe_layers`), and over a corpus with `tools/describe_corpus.py` (`--fit-topics`, `search`).
+  Without `layers` both answer as before. Refusals: 422 with a `cause`, 501 `dependency_missing`.
+* **Fixtures:** `tests/fixtures/describe/` (the mixed `CTX000000004` built by ocr-postprocess over the hub's ATR
+  stand-in, `CTX000000031` with planted boilerplate, the hub's chain `CTX000000003`); `make_describe_fixtures.py
+  --verify`.
+* **Not pushed.** Delivered as a zip with its PR description.
