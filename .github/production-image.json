@@ -20,7 +20,10 @@
     "atrium-ocr-postprocess's ODT/ODS/XLSX/RTF reader, pinned by",
     "tests/test_vendored_reader_parity.py; teitok_read.py and bbox_scale.py are nlp-enrich's,",
     "pinned by tests/test_vendored_teitok_parity.py. Each pin test names the owner commit it",
-    "adopted (ADOPTED); the rules are in the hub's docs/shared_components.md (atrium-project#82)."
+    "adopted (ADOPTED); the rules are in the hub's docs/shared_components.md (atrium-project#82).",
+    "Research branch: the describe layers (api_util/describe_*.py, #42) are part of /describe's",
+    "`layers` and reached from service/api.py, so they are this stage's code here; `research`",
+    "builds the image on its pull requests and never publishes it."
   ],
   "image": "ghcr.io/ufal/atrium-digital-convert-api",
   "target": "api",
@@ -46,7 +49,12 @@
     "api_util/xml_to_md.py",
     "api_util/docproc_writer.py",
     "api_util/office_render.py",
-    "api_util/render_place.py"
+    "api_util/render_place.py",
+    "api_util/describe_embeddings.py",
+    "api_util/describe_items.py",
+    "api_util/describe_layers.py",
+    "api_util/describe_repetition.py",
+    "api_util/describe_topics.py"
   ],
   "vendored": {
     "text_formats.py": "atrium-ocr-postprocess",

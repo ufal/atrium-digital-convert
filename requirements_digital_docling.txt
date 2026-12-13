@@ -27,7 +27,9 @@
 
 -r requirements_digital.txt
 
-docling-slim[format-pdf,models-local,convert-core,cli]==2.130.0   # MIT
+# 2.158.0 since #5's run of 12-13 (2.130.0 before): the layout presets (DOCLING_LAYOUT_MODEL) and, for
+# requirements_digital_docling_vlm.txt, the Granite Docling V2 presets (2.155.0 or later) in one version.
+docling-slim[format-pdf,models-local,convert-core,cli]==2.158.0   # MIT
 
 # OpenCV for TableFormer. docling-ibm-models (under `models-local`) imports `cv2` when it builds a
 # table, yet declares OpenCV only as an extra of its own; the full `docling` gets it through its

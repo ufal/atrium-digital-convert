@@ -10,7 +10,7 @@ name: CodeQL
 
 on:
   pull_request:
-    branches: [test, main]
+    branches: [test, main, research]  # research: its pull requests are checked too (#5, 12-13)
   schedule:
     # Weekly, catching advisories published since the last push. Staggered
     # 15 min apart across the ecosystem rather than all firing at once.

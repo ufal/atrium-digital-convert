@@ -1,0 +1,71 @@
+{
+ "input_path": "CTX000000004-5.png",
+ "page_index": null,
+ "model_settings": {
+  "use_doc_preprocessor": false,
+  "use_layout_detection": true,
+  "format_block_content": false
+ },
+ "parsing_res_list": [
+  {
+   "block_label": "header",
+   "block_content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024",
+   "block_bbox": [
+    140,
+    62,
+    512,
+    86
+   ],
+   "block_id": 0,
+   "block_order": null
+  },
+  {
+   "block_label": "paragraph_title",
+   "block_content": "4. Soupis objektů",
+   "block_bbox": [
+    140,
+    158,
+    382,
+    188
+   ],
+   "block_id": 1,
+   "block_order": 1
+  },
+  {
+   "block_label": "table_title",
+   "block_content": "Tab. 1. Soupis objektů ze sond I a II.",
+   "block_bbox": [
+    140,
+    204,
+    744,
+    228
+   ],
+   "block_id": 2,
+   "block_order": 2
+  },
+  {
+   "block_label": "table",
+   "block_content": "<table><tr><td>Objekt</td><td>Sonda</td><td>Typ</td><td>Rozměry (cm)</td><td>Hloubka (cm)</td><td>Datace</td></tr><tr><td>1</td><td>II</td><td>jáma</td><td>160 × 110</td><td>45</td><td>raný středověk</td></tr><tr><td>2</td><td>II</td><td>kůlová jamka</td><td>40 × 38</td><td>30</td><td>raný středověk</td></tr><tr><td>3</td><td>II</td><td>zahloubená stavba</td><td>320 × 260</td><td>70</td><td>9.–10. stol.</td></tr><tr><td>4</td><td>I</td><td>žlab</td><td>450 × 35</td><td>18</td><td>nedatováno</td></tr><tr><td>5</td><td>I</td><td>kůlová jamka</td><td>36 × 34</td><td>22</td><td>nedatováno</td></tr></table>",
+   "block_bbox": [
+    148,
+    256,
+    1016,
+    476
+   ],
+   "block_id": 3,
+   "block_order": 3
+  },
+  {
+   "block_label": "number",
+   "block_content": "3",
+   "block_bbox": [
+    590,
+    1600,
+    600,
+    1624
+   ],
+   "block_id": 4,
+   "block_order": null
+  }
+ ]
+}

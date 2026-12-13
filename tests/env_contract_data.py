@@ -10,7 +10,11 @@ from __future__ import annotations
 
 # Read by shipped code but deliberately absent from .env.example, each with a reason.
 NOT_PUBLISHED: dict[str, str] = {
-    "DOCLING_ARTIFACTS_PATH": "read only by api_util/digital_docling.py (`--engine docling`), set by the Dockerfile's digital-docling stage; the api image carries no Docling",
+    "DOCLING_*": "read only by api_util/digital_docling.py, the command line's opt-in engines (the api image carries no "
+    "Docling): DOCLING_ARTIFACTS_PATH (set by the Dockerfile's digital-docling stage), DOCLING_LAYOUT_MODEL and "
+    "DOCLING_TABLE_MODE (`--engine docling`), and on the research branch DOCLING_VLM_MODEL, DOCLING_VLM_ENGINE, "
+    "DOCLING_VLM_API_URL, DOCLING_VLM_API_MODEL, DOCLING_VLM_CONCURRENCY and DOCLING_VLM_TIMEOUT_S "
+    "(`--engine docling-vlm`, tools/e2e_bench.py run; docs/configuration.md)",
     "DECISION_*": "defaults of the offline decision-model CLI (decision_client.py, vendored from page-classification; "
     "tools/decide_documents.py; #8): DECISION_MODEL_URL, DECISION_MODEL_NAME, DECISION_TIMEOUT_S. Not a service "
     "setting; the server's address stays out of the repository",

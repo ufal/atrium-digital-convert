@@ -1,0 +1,17 @@
+{
+  "engine": "docling-vlm",
+  "settings": {
+    "model": "granite_docling_v2_500m",
+    "repo": "ibm-granite/granite-docling-v2-500m",
+    "engine": "transformers"
+  },
+  "versions": {
+    "docling-slim": "2.158.0",
+    "transformers": "5.27.1",
+    "torch": "2.15.0+cpu"
+  },
+  "seconds": 19.8,
+  "cuda_peak_mb": null,
+  "max_new_tokens": 8192,
+  "complete": true
+}

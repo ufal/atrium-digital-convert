@@ -53,6 +53,35 @@ docling-parse        = MIT                 ; conditional ; Docling's PDF backend
 docling-layout-heron = Apache-2.0          ; conditional ; layout model weights (docling-project/docling-layout-heron)
 docling-tableformer  = CDLA-Permissive-2.0 ; conditional ; table-structure model weights (docling-project/docling-models)
 #
+# The other layout presets of `--engine docling` (DOCLING_LAYOUT_MODEL; #5, 12-13), from the Hugging Face cache.
+# Apache-2.0 on each model card (checked 2026-12-13).
+docling-layout-heron-101    = Apache-2.0 ; conditional ; layout model weights (docling-project/docling-layout-heron-101)
+docling-layout-egret-medium = Apache-2.0 ; conditional ; layout model weights (docling-project/docling-layout-egret-medium)
+docling-layout-egret-large  = Apache-2.0 ; conditional ; layout model weights (docling-project/docling-layout-egret-large)
+docling-layout-egret-xlarge = Apache-2.0 ; conditional ; layout model weights (docling-project/docling-layout-egret-xlarge)
+#
+# Research engine `--engine docling-vlm` (requirements_digital_docling_vlm.txt; #5, 12-13): an end-to-end VLM through
+# Docling's VLM pipeline (docling, docling-parse above), never in an image. A run lists the model's weights with the
+# terms of its model card (checked 2026-12-13), and the in-process engine it ran on; a server's engine (vLLM in its
+# own environment) is not this run's component. The terms are facts: two are restricted, and the run records them
+# as they are (Chandra OCR 2: a modified OpenRAIL-M, research and personal use, no use competing with Datalab's API;
+# dots.mocr: MIT on its card, with a separate agreement in its repository).
+transformers            = Apache-2.0          ; conditional ; in-process VLM engine (DOCLING_VLM_ENGINE=transformers)
+vllm                    = Apache-2.0          ; conditional ; in-process VLM engine (DOCLING_VLM_ENGINE=vllm)
+smoldocling-256m        = CDLA-Permissive-2.0 ; conditional ; VLM weights, DocTags (docling-project/SmolDocling-256M-preview)
+granite-docling-258m    = Apache-2.0          ; conditional ; VLM weights, DocTags (ibm-granite/granite-docling-258M)
+granite-docling-v2-500m = Apache-2.0          ; conditional ; VLM weights, DocLang (ibm-granite/granite-docling-v2-500m)
+granite-docling-v2-2b   = Apache-2.0          ; conditional ; VLM weights, DocLang (ibm-granite/granite-docling-v2-2b)
+mineru2.5-pro-1.2b      = Apache-2.0          ; conditional ; VLM weights (opendatalab/MinerU2.5-Pro-2604-1.2B)
+nemotron-3.5-parse      = OpenMDW-1.1         ; conditional ; VLM weights (nvidia/Nemotron-3.5-Parse)
+lightonocr-3-0.8b       = Apache-2.0          ; conditional ; VLM weights (lightonai/LightOnOCR-3-0.8B)
+lightonocr-3-4b         = Apache-2.0          ; conditional ; VLM weights (lightonai/LightOnOCR-3-4B)
+deepseek-ocr-2          = Apache-2.0          ; conditional ; VLM weights (deepseek-ai/DeepSeek-OCR-2), served
+chandra-ocr-2           = OpenRAIL-M (modified, Datalab) ; conditional ; VLM weights (datalab-to/chandra-ocr-2)
+dots.mocr               = MIT                 ; conditional ; VLM weights (dots-studio/dots.mocr, formerly rednote-hilab)
+qwen3.8-27b             = Apache-2.0          ; conditional ; general VLM weights (Qwen/Qwen3.8-27B), served
+qwen3.8-27b-fp8         = Apache-2.0          ; conditional ; general VLM weights in FP8 (Qwen/Qwen3.8-27B-FP8), served
+#
 # ── flexiconv (optional; api_util/flexiconv_convert.py, vendored from nlp-enrich) ─
 # MIT: its LICENSE file (since v0.3.11) and, from the pinned v0.3.12, its pyproject.toml say so, and
 # `pip show` reports MIT (atrium-project#6, ufal/flexiconv#1). It asks to be cited: its CITATION.cff.

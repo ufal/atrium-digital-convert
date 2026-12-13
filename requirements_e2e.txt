@@ -1,0 +1,4 @@
+# requirements_e2e.txt — tools/e2e_bench.py's pages, render, collect and score (#5, 12-13): no torch, no model.
+# `run` needs requirements_digital_docling.txt or requirements_digital_docling_vlm.txt instead.
+-r requirements_digital.txt
+rapidfuzz    # MIT — fast edit distances for the CER/NED of long pages (without it, eval_metrics.py's, slowly)

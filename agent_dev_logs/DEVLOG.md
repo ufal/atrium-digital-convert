@@ -2223,3 +2223,110 @@ Documentation only; no code, test or configuration change.
   stand-in, `CTX000000031` with planted boilerplate, the hub's chain `CTX000000003`); `make_describe_fixtures.py
   --verify`.
 * **Not pushed.** Delivered as a zip with its PR description.
+
+## 2026-12-13 — #5: end-to-end models on `research` (stacked on #42)
+
+* **Asked (the user):** try more end-to-end models (page image → structure) on #5's PDFs. Docling's own models come
+  in several fine-tuned versions and sizes; read what was published on Docling and DocLang first.
+* **The user's decisions:**
+  * stacked on `research-describe`, with its own pull request;
+  * a harness for every model, plus `--engine docling-vlm`;
+  * inference chosen per model;
+  * all four groups of models: the Docling family, compact permissive parsers, restricted ones and a 27B general
+    VLM;
+  * Docling's layout presets and table modes as settings.
+* **Found** (checked against Docling 2.158.0's source and the model cards):
+  * DocLang is DocTags' successor (LF AI & Data, since 9 June). Granite Docling V2 500M and 2B (30 November) write
+    it; Czech is not among their card's languages.
+  * Docling 2.155 or later has presets and parsers for the zoo: MinerU2.5-Pro, Nemotron 3.5 Parse, LightOnOCR-3,
+    Chandra OCR 2, dots.mocr and others.
+  * It has five layout presets and two TableFormer modes.
+  * Its `VlmPrediction` gives tokens, seconds and a stop reason per page. Under transformers the stop reason stays
+    `unspecified`, so a reply of the whole budget is read as `length`.
+* **Changed:**
+  * `digital_docling`:
+    * `DOCLING_LAYOUT_MODEL`, `DOCLING_TABLE_MODE`;
+    * `--engine docling-vlm` (`VLM_PRESETS`; `DOCLING_VLM_*`; a VLM's text never written; cells matched to light
+      lines by text; pages without boxes left alone; D13 on `length`, `repetition` and `inference_error`);
+    * `--docling-ir-out` (Docling's document, `.pages.jsonl`, `.run.json`).
+  * `digital_to_json`: engine parameters and component versions in the paradata.
+  * `tools/e2e_bench.py`: `pages`, `render`, `run`, `collect`, `score`.
+  * `para_config.txt`: the weights' terms.
+  * Docling 2.158.0; `requirements_digital_docling_vlm.txt`, `requirements_e2e.txt`.
+  * `docs/evaluation/e2e-models.md`.
+* **Tests:** `test_digital_docling_vlm.py` and `test_e2e_bench.py`, on real readings of synthetic pages by Granite
+  Docling V2 500M and Granite-Docling-258M (`tests/fixtures/e2e/`).
+* **Checked here** (CPU, 4 cores; synthetic CTX000000004 only):
+  * both models read pages 4 and 5 without a wrong letter, the 6 × 6 table included;
+  * `--engine docling-vlm` over all 9 pages took 150 s:
+    * every light line was kept, and the table's 36 cells got their lines;
+    * the 7 labels the model read off the plan image were counted, not written;
+    * the table of contents was read as a 7 × 2 table whose 14 cells match no light line (the light engine
+      reads each entry with its dot leader as one line);
+  * `--engine docling` with `layout_egret_medium` wrote its docproc;
+  * `e2e_bench run` read 3 sampled pages;
+  * `score` gives the same numbers with rapidfuzz and with eval_metrics.py.
+  * The live tests pass under Docling 2.158.0 (`-m slow`).
+* **Found while checking:** Docling gives every page of a batch the batch's generation time. A page's cost is
+  therefore the run's wall time over its pages (`collect`), and the facts keep `generation_seconds`.
+* **Not pushed.** Delivered as a zip, with this PR's description and #42's refined.
+
+## 2026-12-13 (round 2) — #5: CI on research PRs, refinements, the cluster job
+
+* **Asked (the user):**
+  * fetch `research` and #43, refine them;
+  * run GitHub Actions on research PRs;
+  * a SLURM job for the ÚFAL cluster that runs every model on the 15 PDFs and packs counts plus only the best
+    results.
+* **Samples:** 10 of the 15 PDFs and Dana's review of 12-08 are here, in the scratchpad only.
+* **The user's decisions:** CI in #43; the best per family; every page and every model; one 48 GB job.
+* **Found:**
+  * #43 is round 1 rebased onto `research` (#42 squash-merged), with three tables realigned.
+  * Docling's API engine drops a preset's API parameters when any are passed.
+  * Docling sends 4 pages at a time whatever the concurrency.
+  * vLLM 0.35 pins torch 2.14 and transformers below 5.26.
+  * `Qwen/Qwen3.8-27B-FP8` exists.
+  * The ÚFAL cards with 48 GB are `gpuram48G` (A40, L40).
+* **Changed:**
+  * `research` in the `pull_request` branches of the 7 PR workflows, with CONTRIBUTING and the README;
+  * `digital_docling`: `api_params`, `page_batch_size`, the `qwen3_8_27b_fp8` preset;
+  * `e2e_bench`: `pages --include`, `score --focus` and `--families` (`per_document.csv`, `ranking.csv`,
+    `best.json`), and `rank`.
+* **Tests:** the API parameters, the page batch, the FP8 preset, the ranking, the focus pages, per-document rows,
+  the included pages.
+* **Checked here** (CPU; outputs in the scratchpad only):
+  * the light engine read all 10 reports: 796 pages, 520 of them with a trusted text layer;
+  * Docling (Heron) read 3 reports in 85, 55 and 233 s;
+  * Granite Docling V2 500M read 14 sampled pages, Dana's CTX201900002 pp. 25 and 30 among them, at 37.5 s a page,
+    none stopped short;
+  * on the 11 scored pages: V2 500M has word recall 95.9 % and precision 97.9 %, with 18.3 absent words per 1,000
+    (8.8 of them a misread accent); Docling has 97.7 % and 99.8 %, with none absent; 3 tables paired for each;
+  * the job script ran locally on one report (`SYNC=0`, no GPU, no vLLM) with one Docling setting, Granite
+    Docling V2 500M in process and SmolDocling through the fallback (no server found). Every stage passed:
+    * the fast lane and the live tests;
+    * Docling in 44 s, and V2 500M over the 36-page report in 607 s;
+    * SmolDocling stopped short on a page (exit 4: its document kept, no docproc), so it is not its family's best;
+    * the counts archive holds no document text (510 words of the document checked);
+    * the files archive holds the light engine and the two best (Docling Heron accurate, V2 500M).
+* **The job** (`cluster__lnet_atrium_GITHUB__e2e_models_job.sh`, delivered whole):
+  * stages: environments built or skipped with their reason; the models fetched once; the light engine; Docling's
+    10 settings; every model, its vLLM server started and stopped by the job; PaddleOCR-VL; the scores with Dana's
+    pages; the best per family;
+  * packs: the counts, checked for document text, and privately the files of the light engine and each family's
+    best.
+* **Not pushed.**
+
+## 2026-12-13 (round 2, later) — #43's first CI run on a research PR
+
+* **Found:** two checks failed on `970b96a`. Neither failure was in the e2e code; both were `research`'s own state,
+  never checked on a PR before:
+  * `workflow-lint`'s image closure: `service/api.py` reaches the describe layers (`api_util/describe_*.py`, #42),
+    and `.github/production-image.json` did not declare them;
+  * `build / test`: 28 tests skipped against a ceiling of 23. Five of them were the describe layers' repetition
+    tests, which skip without `datasketch`.
+* **Changed:**
+  * the five modules are now in the declaration's `core`, with a note (checked with the hub's
+    `tools/ci/image_closure.py` at the pinned commit: 36 files, 25 core);
+  * `requirements-test-research.txt` (`datasketch`) is installed by the test job, and the five tests run and pass
+    (23 skipped in CI by count; locally 1,339 passed, 8 skipped). The ceiling stays.
+

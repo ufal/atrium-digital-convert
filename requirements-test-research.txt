@@ -1,0 +1,4 @@
+# requirements-test-research.txt — what the test job adds on a research pull request (.github/workflows/docker.yml):
+# the describe layers' MinHash, so their repetition tests run in CI rather than being skipped
+# (tests/test_describe_corpus.py, tests/test_describe_repetition.py). Not in any image.
+datasketch   # MIT (numpy, scipy)

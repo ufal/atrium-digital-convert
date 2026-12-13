@@ -39,7 +39,7 @@ Four layers, per §2 of llm-enrich's #18 plan (this repository's name before v1.
 not carried over to the new dev logs):
 
   A. **Extraction** — into the internal `DigitalDocument` (`api_util/digital_ir.py`).
-     Two engines, chosen with `--engine`:
+     Three engines, chosen with `--engine`:
 
        * `light` (default): `api_util/digital_pdf.py` (pdfplumber + pypdfium2) for PDF,
          `api_util/digital_docx.py` (python-docx + lxml) for DOCX. MIT/BSD/Apache, no
@@ -48,8 +48,12 @@ not carried over to the new dev logs):
          table models decide structure and reading order, the light engine's pdfplumber
          lines keep line-level geometry. For complex layouts, when accuracy is worth a
          torch stack — `requirements_digital_docling.txt`.
+       * `docling-vlm` (research, PDF only): the same module — an end-to-end VLM (Granite
+         Docling, MinerU, Nemotron Parse, …) reads the page images; its structure is laid
+         over the light lines and its own text is never written —
+         `requirements_digital_docling_vlm.txt`.
 
-     Imported lazily, so the base install and the fast lane never pay for either.
+     Imported lazily, so the base install and the fast lane never pay for the heavy ones.
   B. **Normalization** — paragraph grouping from geometry, and the decode-sanity gate
      that turns "born-digital" into "born-digital and actually readable".
   C. **Serialization** — docproc (`api_util/docproc_writer.py`), and a record-shaped
@@ -139,6 +143,8 @@ Usage:
         --rendered-out out/report.rendered.pdf
     python api_util/digital_to_json.py finds.csv --docproc-out finds.docproc.json
     python api_util/digital_to_json.py report.pdf --engine docling --paradata-dir paradata/
+    DOCLING_VLM_MODEL=granite_docling_v2_500m python api_util/digital_to_json.py report.pdf \
+        --engine docling-vlm --docling-ir-out ir/report.docling.json
 """
 
 from __future__ import annotations
@@ -228,7 +234,11 @@ ORIGIN_PDF = "digital-born-pdf"
 ORIGIN_DOCX = "digital-born-docx"
 
 #: `--engine` values. `light` is the default and the only one the fast lane exercises.
-ENGINES: Tuple[str, ...] = ("light", "docling")
+#: `docling-vlm` (research, #5): an end-to-end VLM through Docling's VLM pipeline, its structure over
+#: the light lines without its own text (`api_util/digital_docling.py`).
+ENGINES: Tuple[str, ...] = ("light", "docling", "docling-vlm")
+#: The engines that run Docling (PDF only).
+DOCLING_ENGINES: Tuple[str, ...] = ("docling", "docling-vlm")
 
 #: (`--docx-page-breaks` is gone since atrium-digital-convert#9: an office document's pages are its
 #: rendering's; the native DOCX reading runs with explicit breaks only, `extract_docx()`.)
@@ -1276,7 +1286,12 @@ def extract_docx(
     return _extract(path, doc_id or canonical_doc_id(path), ORIGIN_DOCX, page_breaks=page_breaks)
 
 
-def extract(path: str, doc_id: Optional[str] = None, engine: str = "light") -> DigitalDocument:
+def extract(
+    path: str,
+    doc_id: Optional[str] = None,
+    engine: str = "light",
+    docling_ir_out: Optional[str] = None,
+) -> DigitalDocument:
     """Dispatch on the content, by workflow. Unknown formats fail loudly rather than guessing.
 
     * PDF — the PDF engine on its own pages (visual);
@@ -1285,28 +1300,36 @@ def extract(path: str, doc_id: Optional[str] = None, engine: str = "light") -> D
     * ODS — sheets through the shared reader; XLSX, XLS — displayed by LibreOffice and read as
       ODS (textual, every cell as the sheet displays it);
     * TXT, CSV, TSV, JSON — as they are (textual, `digital_text.extract_text_only`).
+
+    `docling_ir_out` (the Docling engines): also write Docling's own document and the per-page
+    generation facts there (`digital_docling.write_side_files`), for the benchmark.
     """
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}, got {engine!r}")
     kind = sniff(path)
     doc_id = doc_id or canonical_doc_id(path)
-    if engine == "docling" and kind != "pdf":
+    if engine in DOCLING_ENGINES and kind != "pdf":
         print(
-            "[digital-convert] NOTE - --engine docling applies to PDF only: an office document's pages "
+            f"[digital-convert] NOTE - --engine {engine} applies to PDF only: an office document's pages "
             "come from its rendering, read by the light engine. Using the light readers.",
             file=sys.stderr,
         )
     if kind == "pdf":
         check_page_count(_pdf_page_count(path), "The PDF")
         document = extract_pdf(path, doc_id=doc_id)
-        if engine == "docling":
+        if engine in DOCLING_ENGINES:
             try:
-                from api_util.digital_docling import refine_with_docling  # noqa: PLC0415
+                from api_util import digital_docling  # noqa: PLC0415
             except ImportError as exc:  # pragma: no cover - the module itself has no hard deps
                 raise missing_dependency(
                     "docling", "docling", "requirements_digital_docling.txt"
                 ) from exc
-            document = refine_with_docling(path, document)
+            refine = (
+                digital_docling.refine_with_docling
+                if engine == "docling"
+                else digital_docling.refine_with_docling_vlm
+            )
+            document = refine(path, document, ir_out=docling_ir_out)
         # No refusal (atrium-project#84 §1): a page whose text layer is a prior OCR run needs
         # the ATR like any page whose text cannot be used (`assess_page`, `needs_atr`). Until
         # #84 a PDF mostly of such pages was refused whole (422 `ocr_text_layer`).
@@ -1538,6 +1561,7 @@ def prepare(
     baseline: Optional[str] = None,
     doc_id: Optional[str] = None,
     engine: str = "light",
+    docling_ir_out: Optional[str] = None,
 ) -> Tuple[DigitalDocument, Dict[str, Any]]:
     """Layers A–C for one file: the normalised document and its development dict.
 
@@ -1546,7 +1570,9 @@ def prepare(
     `doc_id` names the document."""
     verify_seed_digest(input_path, baseline)
     doc_id = seed_doc_id(open_record(baseline)) or doc_id
-    document = normalize(extract(input_path, doc_id=doc_id, engine=engine))
+    document = normalize(
+        extract(input_path, doc_id=doc_id, engine=engine, docling_ir_out=docling_ir_out)
+    )
     if not document.sha512:
         document.sha512 = sha512_file(input_path)
     document.use("jsonschema")  # the docproc gate runs on every output
@@ -1784,6 +1810,11 @@ def record_run(
             versions["libreoffice"] = version
     for limit, value, count, detail in document.splits:
         logger.note_limit(limit, value, "split", count, detail)
+    # The heavy engines' settings and counts (#5, 12-13): the layout preset and table mode, a VLM's
+    # preset and engine, what its mapping left unbacked (`digital_docling`).
+    for key, value in document.engine_params.items():
+        logger.set_parameter(key, value)
+    versions = {**document.component_versions, **versions}
     for name in document.components:
         logger.log_component(name, version=versions.get(name))
 
@@ -1810,6 +1841,7 @@ def convert(
     teitok: Optional[str] = None,
     embed_model: Optional[str] = None,
     topic_model: Optional[str] = None,
+    docling_ir_out: Optional[str] = None,
 ) -> str:
     """A → D for one file. Returns the written docproc's path (`<doc_id>.docproc.json` in
     `out_dir` unless `out_path` names one).
@@ -1832,6 +1864,10 @@ def convert(
     `layers` does (`service.describe.describe_layers`): from the record (`baseline`, the full record), the stored
     docproc (`stored_docproc`; else the docproc of this run, when no page goes to the ATR) and the TEITOK file
     (`teitok`). They are built before anything is written, so a layer that fails leaves no file.
+
+    Research branch: with a Docling engine, `docling_ir_out` also writes Docling's own document and its
+    per-page facts (`digital_docling.write_side_files`) — written before D13 is checked, so a VLM reading
+    that stopped short leaves them for the benchmark and no docproc.
     """
     from api_util import docproc_writer  # noqa: PLC0415
     from service import describe as views  # noqa: PLC0415
@@ -1859,7 +1895,13 @@ def convert(
         seed = open_record(baseline)
         if seed is None:
             baseline = None  # an empty file counts as none, as an empty part does
-        document, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
+        document, dev = prepare(
+            input_path,
+            baseline=baseline,
+            doc_id=doc_id,
+            engine=engine,
+            docling_ir_out=docling_ir_out,
+        )
         docproc = docproc_writer.build_docproc(document)
         data = docproc_bytes(docproc)
         built = None
@@ -2052,7 +2094,19 @@ def build_parser() -> argparse.ArgumentParser:
         choices=ENGINES,
         default="light",
         help="light (default): pdfplumber / python-docx. docling: Docling layout + table "
-        "models for PDF structure — pip install -r requirements_digital_docling.txt",
+        "models for PDF structure (DOCLING_LAYOUT_MODEL, DOCLING_TABLE_MODE) — pip install -r "
+        "requirements_digital_docling.txt. docling-vlm (research): an end-to-end VLM through "
+        "Docling's VLM pipeline (DOCLING_VLM_MODEL, DOCLING_VLM_ENGINE), its structure over the "
+        "light lines, never its own text — requirements_digital_docling_vlm.txt",
+    )
+    parser.add_argument(
+        "--docling-ir-out",
+        default=None,
+        metavar="PATH",
+        help="with --engine docling or docling-vlm: also write Docling's own document (JSON; the "
+        "model's text, private research data), its per-page facts (<PATH stem>.pages.jsonl) and "
+        "the run's settings (<PATH stem>.run.json), for tools/e2e_bench.py. Written even when a "
+        "VLM page stopped short and no docproc is",
     )
     parser.add_argument(
         "--rendered-out",
@@ -2129,6 +2183,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error(
             "--layers, --stored-docproc, --teitok, --embed-model and --topic-model go with --describe"
         )
+    if args.docling_ir_out and args.engine not in DOCLING_ENGINES:
+        parser.error("--docling-ir-out goes with --engine docling or docling-vlm")
     try:
         written = convert(
             args.input,
@@ -2147,6 +2203,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             teitok=args.teitok,
             embed_model=args.embed_model,
             topic_model=args.topic_model,
+            docling_ir_out=args.docling_ir_out,
         )
     except LayerInputError as exc:
         # The research layers' inputs (api_util/describe_layers.py): missing, unreadable, or not of one document.

@@ -804,6 +804,13 @@ class DigitalDocument:
     #: The structure a PDF's text was found to have (#5, 12-10; `digital_to_json.normalize`):
     #: `list_items`, `captions`, `footnotes`. The run's paradata record them.
     structure_stats: Counter = field(default_factory=Counter)
+    #: The heavy engines' settings and counts (`digital_docling`: the layout preset and table mode,
+    #: a VLM's preset and engine, what its mapping left unbacked; #5, 12-13). The run's paradata
+    #: record each key as a parameter.
+    engine_params: Dict[str, Any] = field(default_factory=dict)
+    #: Versions of `components` the engine knows (Docling, transformers, a model's snapshot); the
+    #: run's paradata list them with the component.
+    component_versions: Dict[str, str] = field(default_factory=dict)
 
     def all_lines(self) -> List[DigitalLine]:
         return [line for page in self.pages for line in page.lines]
