@@ -194,6 +194,12 @@ What left this tool's releases in 2.1.0-beta is on the
   [`tools/describe_corpus.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/describe_corpus.py):
   [the reference](https://github.com/ufal/atrium-digital-convert/blob/research/docs/reference/describe-layers.md),
   `requirements_describe.txt`, `DESCRIBE_*`.
+- **End-to-end models** (#5): `--engine docling-vlm` (Granite Docling V2 and the other parsers Docling runs, their
+  structure over the light lines, never their text), Docling's layout presets (`DOCLING_LAYOUT_MODEL`), and
+  [`tools/e2e_bench.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/e2e_bench.py), which
+  scores them against the light engine page by page:
+  [the page](https://github.com/ufal/atrium-digital-convert/blob/research/docs/evaluation/e2e-models.md),
+  `requirements_digital_docling_vlm.txt`, `requirements_e2e.txt`, `DOCLING_VLM_*`.
 
 `POST /describe` and `--describe` stay in 2.1.0-beta, deprecated, and go at the next major version (above).
 

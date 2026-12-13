@@ -1,0 +1,20 @@
+# requirements_digital_docling_vlm.txt — the research engine `--engine docling-vlm` (#5, 12-13) and
+# `tools/e2e_bench.py run`: an end-to-end vision-language model reads each PDF page image through Docling's
+# VLM pipeline (api_util/digital_docling.py). Research branch only; never in an image.
+#
+# In process (DOCLING_VLM_ENGINE=transformers) this file is enough. DOCLING_VLM_ENGINE=vllm needs vLLM in the
+# same environment, and DOCLING_VLM_ENGINE=api a server (`vllm serve <repo>`) in its own: the models pin
+# different transformers and vLLM versions, so each server gets its own environment. Torch: as in
+# requirements_digital_docling.txt (the CPU index first for a CPU-only machine).
+#
+# Models come from the Hugging Face cache: `huggingface-cli download <repo>` where the Hub is reachable, then
+# HF_HUB_OFFLINE=1. Their weights' terms are in para_config.txt (components), checked on the model cards
+# 2026-12-13; a run lists the model it used with those terms.
+#
+# Checked 2026-12-13 with Python 3.13 on CPU: docling-slim 2.158.0, transformers 5.27.1, accelerate 1.16.0,
+# torch 2.15.0 — Granite Docling V2 500M and Granite-Docling-258M on pages of the synthetic CTX000000004.
+
+-r requirements_digital_docling.txt
+
+docling-slim[models-vlm-inline,models-remote]==2.158.0   # MIT — VlmPipeline, in-process and API engines
+transformers>=5.23,<6     # Apache-2.0 — Granite Docling V2 needs 5.23 or later (its preset's minimum)

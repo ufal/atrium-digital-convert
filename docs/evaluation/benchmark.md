@@ -34,3 +34,6 @@ python bench_compare.py --manifest docu_sample_manifest.csv --gold data/gold \
   entity precision, recall and F1. The output is byte-identical across reruns.
 * **Config.** Both scripts also read an INI config (`--config config_docu.txt`, sections `[STRATIFY]` and
   `[BENCHMARK]`).
+
+For the born-digital PDFs of #5, where the text layer itself is the reference and no gold set is needed,
+[end-to-end models](e2e-models.md) describes `tools/e2e_bench.py`.

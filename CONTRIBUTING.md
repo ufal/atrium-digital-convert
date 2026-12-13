@@ -87,9 +87,10 @@ research ←  experiments; at each tag, the files test updated are taken by name
 
 ### The `research` branch
 
-`research` holds this tool's experimental work: the opt-in Docling engine, the older direct Markdown converters with
-their Tesseract fallback, the document-type and decision-model tools (#8, atrium-project#83), the benchmark tools, the
-AMČR samples report and the Phase 0 probes. It is `test` plus those parts, with no CI, no images and no releases. Work
+`research` holds this tool's experimental work: the opt-in Docling engines (`docling`, and `docling-vlm` for end-to-end
+models, #5), the older direct Markdown converters with their Tesseract fallback, the document-type and decision-model
+tools (#8, atrium-project#83), the benchmark tools (`tools/e2e_bench.py` among them), the describe layers, the AMČR
+samples report and the Phase 0 probes. It is `test` plus those parts, with no CI, no images and no releases. Work
 there directly or by pull requests into `research`. At each tag release, the files `test` updated are taken from the tag
 by name. `research` never tracks `test`: never merge or rebase `test` into it, which replays the commit that split the
 tool and deletes the experimental files, and its upstream is `origin/research`. Nothing on `research` is merged into

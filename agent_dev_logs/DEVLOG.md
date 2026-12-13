@@ -2223,3 +2223,50 @@ Documentation only; no code, test or configuration change.
   stand-in, `CTX000000031` with planted boilerplate, the hub's chain `CTX000000003`); `make_describe_fixtures.py
   --verify`.
 * **Not pushed.** Delivered as a zip with its PR description.
+
+## 2026-12-13 — #5: end-to-end models on `research` (stacked on #42)
+
+* **Asked (the user):** try more end-to-end models (page image → structure) on #5's PDFs. Docling's own models come
+  in several fine-tuned versions and sizes; read what was published on Docling and DocLang first.
+* **The user's decisions:**
+  * stacked on `research-describe`, with its own pull request;
+  * a harness for every model, plus `--engine docling-vlm`;
+  * inference chosen per model;
+  * all four groups of models: the Docling family, compact permissive parsers, restricted ones and a 27B general
+    VLM;
+  * Docling's layout presets and table modes as settings.
+* **Found** (checked against Docling 2.158.0's source and the model cards):
+  * DocLang is DocTags' successor (LF AI & Data, since 9 June). Granite Docling V2 500M and 2B (30 November) write
+    it; Czech is not among their card's languages.
+  * Docling 2.155 or later has presets and parsers for the zoo: MinerU2.5-Pro, Nemotron 3.5 Parse, LightOnOCR-3,
+    Chandra OCR 2, dots.mocr and others.
+  * It has five layout presets and two TableFormer modes.
+  * Its `VlmPrediction` gives tokens, seconds and a stop reason per page. Under transformers the stop reason stays
+    `unspecified`, so a reply of the whole budget is read as `length`.
+* **Changed:**
+  * `digital_docling`:
+    * `DOCLING_LAYOUT_MODEL`, `DOCLING_TABLE_MODE`;
+    * `--engine docling-vlm` (`VLM_PRESETS`; `DOCLING_VLM_*`; a VLM's text never written; cells matched to light
+      lines by text; pages without boxes left alone; D13 on `length`, `repetition` and `inference_error`);
+    * `--docling-ir-out` (Docling's document, `.pages.jsonl`, `.run.json`).
+  * `digital_to_json`: engine parameters and component versions in the paradata.
+  * `tools/e2e_bench.py`: `pages`, `render`, `run`, `collect`, `score`.
+  * `para_config.txt`: the weights' terms.
+  * Docling 2.158.0; `requirements_digital_docling_vlm.txt`, `requirements_e2e.txt`.
+  * `docs/evaluation/e2e-models.md`.
+* **Tests:** `test_digital_docling_vlm.py` and `test_e2e_bench.py`, on real readings of synthetic pages by Granite
+  Docling V2 500M and Granite-Docling-258M (`tests/fixtures/e2e/`).
+* **Checked here** (CPU, 4 cores; synthetic CTX000000004 only):
+  * both models read pages 4 and 5 without a wrong letter, the 6 × 6 table included;
+  * `--engine docling-vlm` over all 9 pages took 150 s:
+    * every light line was kept, and the table's 36 cells got their lines;
+    * the 7 labels the model read off the plan image were counted, not written;
+    * the table of contents was read as a 7 × 2 table whose 14 cells match no light line (the light engine
+      reads each entry with its dot leader as one line);
+  * `--engine docling` with `layout_egret_medium` wrote its docproc;
+  * `e2e_bench run` read 3 sampled pages;
+  * `score` gives the same numbers with rapidfuzz and with eval_metrics.py.
+  * The live tests pass under Docling 2.158.0 (`-m slow`).
+* **Found while checking:** Docling gives every page of a batch the batch's generation time. A page's cost is
+  therefore the run's wall time over its pages (`collect`), and the facts keep `generation_seconds`.
+* **Not pushed.** Delivered as a zip, with this PR's description and #42's refined.

@@ -1,0 +1,255 @@
+{
+ "schema_name": "DoclingDocument",
+ "version": "1.13.0",
+ "name": "Document",
+ "furniture": {
+  "self_ref": "#/furniture",
+  "children": [],
+  "content_layer": "furniture",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "body": {
+  "self_ref": "#/body",
+  "children": [
+   {
+    "$ref": "#/texts/0"
+   },
+   {
+    "$ref": "#/texts/1"
+   },
+   {
+    "$ref": "#/texts/2"
+   },
+   {
+    "$ref": "#/texts/3"
+   },
+   {
+    "$ref": "#/texts/4"
+   },
+   {
+    "$ref": "#/texts/5"
+   },
+   {
+    "$ref": "#/texts/6"
+   }
+  ],
+  "content_layer": "body",
+  "name": "_root_",
+  "label": "unspecified"
+ },
+ "groups": [],
+ "texts": [
+  {
+   "self_ref": "#/texts/0",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "furniture",
+   "label": "page_header",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 69.758859375,
+      "t": 31.242004296875002,
+      "r": 255.78248437500002,
+      "b": 42.75221640625,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      45
+     ]
+    }
+   ],
+   "orig": "Hradiště u Horní Mezí - zpráva o výzkumu 2024",
+   "text": "Hradiště u Horní Mezí - zpráva o výzkumu 2024"
+  },
+  {
+   "self_ref": "#/texts/1",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "section_header",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 69.758859375,
+      "t": 78.92716875,
+      "r": 190.67421562500002,
+      "b": 93.726012890625,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      27
+     ]
+    }
+   ],
+   "orig": "3. Popis zjištěných situací",
+   "text": "3. Popis zjištěných situací",
+   "level": 1
+  },
+  {
+   "self_ref": "#/texts/2",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 69.758859375,
+      "t": 100.303276953125,
+      "r": 284.84867578125005,
+      "b": 172.653181640625,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      194
+     ]
+    }
+   ],
+   "orig": "Sonda I (5 × 4 m) zachytila pod ornicí hnědou hlinitou vrstvu o mocnosti 30-40 cm, která obsahovala drobné zlomky keramiky a mazanice. Pod ní se rýsovalo podloží tvořené žlutou sprašovou hlínou.",
+   "text": "Sonda I (5 × 4 m) zachytila pod ornicí hnědou hlinitou vrstvu o mocnosti 30-40 cm, která obsahovala drobné zlomky keramiky a mazanice. Pod ní se rýsovalo podloží tvořené žlutou sprašovou hlínou."
+  },
+  {
+   "self_ref": "#/texts/3",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 69.758859375,
+      "t": 175.941813671875,
+      "r": 275.54749453125004,
+      "b": 218.694030078125,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      119
+     ]
+    }
+   ],
+   "orig": "V západní části sondy se objevil mělký žlab orientovaný ve směru S-J, jehož výplň tvořila tmavá humózní hlína s uhlíky.",
+   "text": "V západní části sondy se objevil mělký žlab orientovaný ve směru S-J, jehož výplň tvořila tmavá humózní hlína s uhlíky."
+  },
+  {
+   "self_ref": "#/texts/4",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 309.2642765625,
+      "t": 100.303276953125,
+      "r": 524.35409296875,
+      "b": 157.8543375,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      155
+     ]
+    }
+   ],
+   "orig": "Sonda II (6 × 5 m) byla položena k úpatí valu. Zachytila tři zahloubené objekty, z nichž objekt 3 byl nejrozsáhlejší a obsahoval vrstvu propáleného kamene.",
+   "text": "Sonda II (6 × 5 m) byla položena k úpatí valu. Zachytila tři zahloubené objekty, z nichž objekt 3 byl nejrozsáhlejší a obsahoval vrstvu propáleného kamene."
+  },
+  {
+   "self_ref": "#/texts/5",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "body",
+   "label": "text",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 309.2642765625,
+      "t": 162.787285546875,
+      "r": 513.8902640625,
+      "b": 203.8951859375,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      132
+     ]
+    }
+   ],
+   "orig": "Mocnost kulturní vrstvy činila v sondě II až 40 cm. Ve vrstvě se nacházely zlomky nádob, zvířecí kosti a několik železných předmětů.",
+   "text": "Mocnost kulturní vrstvy činila v sondě II až 40 cm. Ve vrstvě se nacházely zlomky nádob, zvířecí kosti a několik železných předmětů."
+  },
+  {
+   "self_ref": "#/texts/6",
+   "parent": {
+    "$ref": "#/body"
+   },
+   "children": [],
+   "content_layer": "furniture",
+   "label": "page_footer",
+   "prov": [
+    {
+     "page_no": 4,
+     "bbox": {
+      "l": 295.31250468750005,
+      "t": 800.781899609375,
+      "r": 299.9630953125,
+      "b": 812.29211171875,
+      "coord_origin": "TOPLEFT"
+     },
+     "charspan": [
+      0,
+      1
+     ]
+    }
+   ],
+   "orig": "2",
+   "text": "2"
+  }
+ ],
+ "pictures": [],
+ "tables": [],
+ "key_value_items": [],
+ "form_items": [],
+ "pages": {
+  "4": {
+   "size": {
+    "width": 595.2756,
+    "height": 841.8898
+   },
+   "image": {
+    "mimetype": "image/png",
+    "dpi": 72,
+    "size": {
+     "width": 596.0,
+     "height": 842.0
+    }
+   },
+   "page_no": 4
+  }
+ }
+}
