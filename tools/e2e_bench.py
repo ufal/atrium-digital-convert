@@ -229,13 +229,16 @@ def distance_backend() -> str:
 
 def char_scores(ref: str, hyp: str) -> Dict[str, float]:
     """CER (distance / reference length), NED (distance / longer length) and CER without diacritics,
-    on texts cleaned alike (eval_metrics.py's definitions; rapidfuzz's distance when installed)."""
+    on texts cleaned alike (eval_metrics.py's definitions; rapidfuzz's distance when installed), and the
+    distance and reference length themselves."""
     ref, hyp = clean(ref), clean(hyp)
     if not ref:
         return {
             "cer": 0.0 if not hyp else 1.0,
             "ned": 0.0 if not hyp else 1.0,
             "cer_nodia": 0.0 if not hyp else 1.0,
+            "edits": len(hyp),
+            "ref_chars": 0,
         }
     dist = _distance(ref, hyp)
     plain_ref, plain_hyp = strip_diacritics(ref), strip_diacritics(hyp)
@@ -243,6 +246,9 @@ def char_scores(ref: str, hyp: str) -> Dict[str, float]:
         "cer": dist / len(ref),
         "ned": dist / max(len(ref), len(hyp)),
         "cer_nodia": _distance(plain_ref, plain_hyp) / len(plain_ref),
+        # For the CER over all characters (`cer_all`): one short page cannot outweigh the rest.
+        "edits": dist,
+        "ref_chars": len(ref),
     }
 
 
@@ -1092,6 +1098,8 @@ PAGE_FIELDS = [
     "cer",
     "ned",
     "cer_nodia",
+    "edits",
+    "ref_chars",
     "ref_words",
     "hyp_words",
     "words_missing",
@@ -1118,6 +1126,7 @@ SUMMARY_FIELDS = [
     "pages_scored",
     "pages_missing",
     "pages_incomplete",
+    "cer_all",
     "cer_mean",
     "cer_median",
     "ned_mean",
@@ -1183,11 +1192,14 @@ def summarise(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     hyp_words = sum(int(r.get("hyp_words") or 0) for r in scored)
     missing_words = sum(int(r.get("words_missing") or 0) for r in scored)
     common = ref_words - missing_words
+    edits = sum(int(r.get("edits") or 0) for r in scored)
+    ref_chars = sum(int(r.get("ref_chars") or 0) for r in scored)
     out: Dict[str, Any] = {
         "pages": len(rows),
         "pages_scored": len(scored),
         "pages_missing": sum(1 for r in rows if r.get("status") == "missing"),
         "pages_incomplete": sum(1 for r in rows if r.get("status") == "incomplete"),
+        "cer_all": edits / ref_chars if ref_chars else None,
         "cer_mean": _mean([r["cer"] for r in scored]),
         "cer_median": statistics.median([r["cer"] for r in scored]) if scored else None,
         "ned_mean": _mean([r["ned"] for r in scored]),
@@ -1248,8 +1260,8 @@ def render_report(summary: List[Dict[str, Any]], labels: List[str], meta: Dict[s
         "",
         "## Text (pages with a trusted text layer)",
         "",
-        "| source | scored | missing | stopped short | CER mean | CER median | CER, no diacritics | NED | word recall | word precision | words missing | absent words / 1k | of them, a letter's accent / 1k |",
-        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "| source | scored | missing | stopped short | CER, all characters | CER mean | CER median | CER, no diacritics | NED | word recall | word precision | words missing | absent words / 1k | of them, a letter's accent / 1k |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
     ]
     for label in labels:
         r = overall.get(label)
@@ -1257,7 +1269,8 @@ def render_report(summary: List[Dict[str, Any]], labels: List[str], meta: Dict[s
             continue
         lines.append(
             f"| {label} | {r['pages_scored']} | {r['pages_missing']} | {r['pages_incomplete']} | "
-            f"{_fmt(r['cer_mean'], 'pct')} | {_fmt(r['cer_median'], 'pct')} | {_fmt(r['cer_nodia_mean'], 'pct')} | "
+            f"{_fmt(r['cer_all'], 'pct')} | {_fmt(r['cer_mean'], 'pct')} | {_fmt(r['cer_median'], 'pct')} | "
+            f"{_fmt(r['cer_nodia_mean'], 'pct')} | "
             f"{_fmt(r['ned_mean'], 'f3')} | {_fmt(r['word_recall'], 'pct')} | {_fmt(r['word_precision'], 'pct')} | "
             f"{r['words_missing']} | {_fmt(r['words_absent_per_1k'], 'f1')} | "
             f"{_fmt(r['words_absent_diacritic_per_1k'], 'f1')} |"
@@ -1336,6 +1349,7 @@ DOCUMENT_FIELDS = [
     "pages_scored",
     "pages_missing",
     "pages_incomplete",
+    "cer_all",
     "cer_mean",
     "word_recall",
     "word_precision",
@@ -1356,7 +1370,7 @@ RANKING_FIELDS = [
     "pages_incomplete",
     "word_f1",
     "cell_f1_mean",
-    "cer_mean",
+    "cer_all",
     "seconds_per_page",
 ]
 #: The family of a source the families file does not name.
@@ -1421,7 +1435,8 @@ def rank_sources(
     """The sources of each family, best first, and the best of each family.
 
     The keys, in order: every page of the manifest read (none missing, none stopped short); word F1 on
-    the pages with a trusted text layer, higher first; table cell F1, higher first; CER mean, lower first;
+    the pages with a trusted text layer, higher first; table cell F1, higher first; the CER over all
+    characters (`cer_all`: one short page cannot outweigh the rest), lower first;
     seconds per page, lower first; the label. A source that is not complete is never a family's best.
     The `reference` and `mapped` families are listed, never ranked."""
 
@@ -1446,7 +1461,7 @@ def rank_sources(
                 "cell_f1_mean": None
                 if row.get("cell_f1_mean") in (None, "")
                 else float(row["cell_f1_mean"]),
-                "cer_mean": None if row.get("cer_mean") in (None, "") else float(row["cer_mean"]),
+                "cer_all": None if row.get("cer_all") in (None, "") else float(row["cer_all"]),
                 "seconds_per_page": None
                 if row.get("seconds_per_page") in (None, "")
                 else float(row["seconds_per_page"]),
@@ -1458,7 +1473,7 @@ def rank_sources(
             not r["complete"],
             -(r["word_f1"] if r["word_f1"] is not None else -1.0),
             -(r["cell_f1_mean"] if r["cell_f1_mean"] is not None else -1.0),
-            r["cer_mean"] if r["cer_mean"] is not None else float("inf"),
+            r["cer_all"] if r["cer_all"] is not None else float("inf"),
             r["seconds_per_page"] if r["seconds_per_page"] is not None else float("inf"),
             r["source"],
         )
@@ -1480,17 +1495,18 @@ def render_ranking(ranking: List[Dict[str, Any]], best: Dict[str, str]) -> str:
         "## Best per family",
         "",
         "Within a family: every page read first (none missing or stopped short), then word F1 on the pages with a "
-        "trusted text layer, table cell F1, CER and seconds per page. A family whose sources all miss or stop on a "
+        "trusted text layer, table cell F1, the CER over all characters and seconds per page. A family whose sources "
+        "all miss or stop on a "
         "page has no best.",
         "",
-        "| family | rank | source | complete | word F1 | cell F1 | CER mean | seconds / page |",
+        "| family | rank | source | complete | word F1 | cell F1 | CER, all characters | seconds / page |",
         "|---|--:|---|---|--:|--:|--:|--:|",
     ]
     for r in ranking:
         mark = " **(best)**" if best.get(r["family"]) == r["source"] else ""
         lines.append(
             f"| {r['family']} | {r['rank']} | {r['source']}{mark} | {'yes' if r['complete'] else 'no'} | "
-            f"{_fmt(r['word_f1'], 'pct')} | {_fmt(r['cell_f1_mean'], 'f3')} | {_fmt(r['cer_mean'], 'pct')} | "
+            f"{_fmt(r['word_f1'], 'pct')} | {_fmt(r['cell_f1_mean'], 'f3')} | {_fmt(r['cer_all'], 'pct')} | "
             f"{_fmt(r['seconds_per_page'], 'f1')} |"
         )
     lines.append("")
