@@ -189,6 +189,11 @@ What left this tool's releases in 2.1.0-beta is on the
   [`sample_stratify.py`](https://github.com/ufal/atrium-digital-convert/blob/research/sample_stratify.py) and the [benchmark page](https://github.com/ufal/atrium-digital-convert/blob/research/docs/evaluation/benchmark.md).
 - **The samples report and the Phase 0 probes** (#5): [`tools/samples_report.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/samples_report.py),
   [`digital_born/`](https://github.com/ufal/atrium-digital-convert/tree/research/digital_born).
+- **The describe layers** (Impresso-style content items, repetition, topics linked to KeyBERT, embeddings for
+  semantic search), asked for with `layers` on `/describe` and `--describe`, and over a corpus with
+  [`tools/describe_corpus.py`](https://github.com/ufal/atrium-digital-convert/blob/research/tools/describe_corpus.py):
+  [the reference](https://github.com/ufal/atrium-digital-convert/blob/research/docs/reference/describe-layers.md),
+  `requirements_describe.txt`, `DESCRIBE_*`.
 
 `POST /describe` and `--describe` stay in 2.1.0-beta, deprecated, and go at the next major version (above).
 

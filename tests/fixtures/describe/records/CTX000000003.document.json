@@ -1,0 +1,194 @@
+{
+  "schema_version": "2.0",
+  "record_type": "atrium-document",
+  "doc_id": "CTX000000003",
+  "source": {
+    "origin": "atr",
+    "page_count": 1,
+    "language": [
+      "cs"
+    ]
+  },
+  "page_categories": {
+    "1": "TEXT_P"
+  },
+  "pages": [
+    {
+      "page_index": 1,
+      "page": "1",
+      "content_status": "text",
+      "canvas": {
+        "width": 1654.0,
+        "height": 2339.0,
+        "unit": "px"
+      },
+      "quality_score": 0.9013,
+      "quality_band": "Clear",
+      "category": "TEXT_P",
+      "category_confidence": 1.0,
+      "teitok_surface": "facs-1"
+    }
+  ],
+  "content": {
+    "text": "Náčrt sondy.\n1998"
+  },
+  "lines": [
+    {
+      "page": "1",
+      "line": 1,
+      "text": "Náčrt sondy.",
+      "block": "p1-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        220.0,
+        160.0,
+        820.0,
+        280.0
+      ],
+      "categ": "Clear",
+      "quality_score": 0.9013,
+      "lang": "sk",
+      "lemma": "náčrt",
+      "upos": "NOUN",
+      "feats": "Animacy=Inan|Case=Nom|Gender=Masc|Number=Sing",
+      "teitok_ref": "s-1"
+    },
+    {
+      "page": "1",
+      "line": 2,
+      "text": "1998",
+      "block": "p1-b0",
+      "text_source": "atr",
+      "bbox_precision": "derived",
+      "bbox": [
+        220.0,
+        160.0,
+        820.0,
+        280.0
+      ],
+      "categ": "Non-text",
+      "quality_score": 0.0,
+      "lemma": "1998",
+      "upos": "NUM",
+      "feats": "NumForm=Digit|NumType=Card",
+      "teitok_ref": "s-2"
+    }
+  ],
+  "quality_summary": {
+    "pages": {
+      "total": 1,
+      "empty": 0,
+      "scored": 1,
+      "mean": 0.9013,
+      "median": 0.9013,
+      "min": 0.9013,
+      "max": 0.9013
+    },
+    "lines": {
+      "total": 2,
+      "by_categ": {
+        "Clear": 1,
+        "Non-text": 1
+      }
+    }
+  },
+  "entities": [
+    {
+      "surface": "1998",
+      "lemma": "1998",
+      "type_teitok": "MISC",
+      "page": "1",
+      "line": 2,
+      "char_span": [
+        0,
+        4
+      ],
+      "teitok_ref": "n-1",
+      "type_onto": "DATE"
+    }
+  ],
+  "keywords": {
+    "document": [
+      {
+        "keyword": "sondy 1998",
+        "score": 0.9018,
+        "method": "keybert",
+        "rank": 1
+      },
+      {
+        "keyword": "náčrt sondy 1998",
+        "score": 0.8778,
+        "method": "keybert",
+        "rank": 2
+      },
+      {
+        "keyword": "1998",
+        "score": 0.8109,
+        "method": "keybert",
+        "rank": 3
+      },
+      {
+        "keyword": "náčrt sondy",
+        "score": 0.6992,
+        "method": "keybert",
+        "rank": 4
+      },
+      {
+        "keyword": "sondy",
+        "score": 0.6512,
+        "method": "keybert",
+        "rank": 5
+      },
+      {
+        "keyword": "náčrt",
+        "score": 0.6479,
+        "method": "keybert",
+        "rank": 6
+      }
+    ],
+    "pages": [
+      {
+        "page": "1",
+        "keywords": [
+          {
+            "keyword": "sondy 1998",
+            "score": 0.9018,
+            "method": "keybert",
+            "rank": 1
+          },
+          {
+            "keyword": "náčrt sondy 1998",
+            "score": 0.8778,
+            "method": "keybert",
+            "rank": 2
+          },
+          {
+            "keyword": "1998",
+            "score": 0.8109,
+            "method": "keybert",
+            "rank": 3
+          },
+          {
+            "keyword": "náčrt sondy",
+            "score": 0.6992,
+            "method": "keybert",
+            "rank": 4
+          },
+          {
+            "keyword": "sondy",
+            "score": 0.6512,
+            "method": "keybert",
+            "rank": 5
+          },
+          {
+            "keyword": "náčrt",
+            "score": 0.6479,
+            "method": "keybert",
+            "rank": 6
+          }
+        ]
+      }
+    ]
+  }
+}

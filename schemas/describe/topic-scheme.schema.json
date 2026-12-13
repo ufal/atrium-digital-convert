@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/topic-scheme.schema.json",
+  "title": "describe corpus file `topics.model/topic-scheme.json`: the topic scheme (research)",
+  "description": "The topics fitted on a corpus: each topic's id, the number of items it was fitted from, and its terms, KeyBERT keywords of the records reranked against the topic's items.",
+  "type": "object",
+  "required": [
+    "topics",
+    "units"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "units": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Items the topics were fitted on."
+    },
+    "outliers": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Of those, the items no topic took."
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "topic",
+          "size",
+          "terms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "topic": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "term",
+                "weight"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "term": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

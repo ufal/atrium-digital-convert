@@ -255,7 +255,7 @@
     "/describe": {
       "post": {
         "summary": "Describe",
-        "description": "Convert a born-digital document and assess every page (§4.2). Parked: not part of the\npilot (atrium-project#84, H11). Deprecated in 2.1.0-beta, as on `test`; the per-page\nassessment continues here.\n\nFor each page, from what the converter itself read: whether its text layer can be used,\nwhether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,\n`htr`, `none`). It calls no other service: a page's type and the quality of its text are\nthe pipeline's own steps (page-classification, ocr-postprocess).",
+        "description": "Convert a born-digital document and assess every page (§4.2). Parked: not part of the\npilot (atrium-project#84, H11). Deprecated in 2.1.0-beta, as on `test`; the per-page\nassessment continues here.\n\nFor each page, from what the converter itself read: whether its text layer can be used,\nwhether its characters decode, its layout, and where it should go next (`nlp`, `ocr`,\n`htr`, `none`). It calls no other service: a page's type and the quality of its text are\nthe pipeline's own steps (page-classification, ocr-postprocess).\n\nResearch branch: with `layers`, also the describe layers, from the outputs sent with the\nrequest (`api_util/describe_layers.py`); nothing they find reaches the docproc or the route.",
         "operationId": "describe",
         "requestBody": {
           "content": {
@@ -382,6 +382,24 @@
             "title": "Include Text",
             "description": "Include each page's text in `pages[].text`.",
             "default": true
+          },
+          "layers": {
+            "type": "string",
+            "title": "Layers",
+            "description": "Research branch: the describe layers to add, a comma-separated subset of `items`, `repetition`, `topics`, `embeddings` (empty: none, the answer as on `test`). They need `document_json` to be the full record built from this document, `embeddings` also `teitok_xml`, `topics` a fitted topic model in the deployment (`DESCRIBE_TOPIC_MODEL`).",
+            "default": ""
+          },
+          "docproc_json": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "title": "Docproc Json",
+            "description": "Research branch, with `layers`: the stored docproc (`atr/docproc-json`) the record was built from. Without it the docproc of this call is used, which is the stored one only when no page goes to the ATR."
+          },
+          "teitok_xml": {
+            "type": "string",
+            "contentMediaType": "application/xml",
+            "title": "Teitok Xml",
+            "description": "Research branch, with `layers`: nlp-enrich's TEITOK file of the document (`atr/teitok-xml`)."
           }
         },
         "type": "object",
@@ -704,6 +722,19 @@
           },
           "summary": {
             "$ref": "#/components/schemas/DescribeSummary"
+          },
+          "layers": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layers",
+            "description": "Research branch, only when `layers` asks for some: the describe layers asked for, by name (`items`, `repetition`, `topics`, `embeddings`), each in the format of `schemas/describe/<name>.schema.json`."
           }
         },
         "additionalProperties": true,

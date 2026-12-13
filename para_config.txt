@@ -66,6 +66,22 @@ flexiconv   = MIT     ; conditional ; flexiconv document -> TEITOK converter (ap
 # Clef-Flash (Cloudflare) and Strands Decider 2B, all Apache-2.0. No image and no service run them.
 decision_model = Apache-2.0 ; conditional ; decision models (Clef, Clef-Flash, Strands Decider 2B) for the #8 experiments
 #
+# ── the describe layers (research branch; api_util/describe_*.py, tools/describe_corpus.py) ──
+# requirements_describe.txt; no image and no pilot step runs them. Each row is logged only by a run that used it,
+# with its version (the model rows: the weights' Hugging Face revision). The model rows are named by role, since
+# configparser lower-cases keys: bge_m3 is BAAI/bge-m3 (MIT, its model card), keybert_model the same
+# paraphrase-multilingual-MiniLM-L12-v2 weights keyword-extract logs under that name (Apache-2.0). Another model
+# set by DESCRIBE_EMBED_MODEL or --topic-encoder is logged under its own id with the terms UNKNOWN, as a fact.
+numpy                 = BSD-3-Clause ; conditional ; describe layers: vectors (embeddings, topics)
+datasketch            = MIT          ; conditional ; describe layers: MinHash LSH of the corpus repetition clusters
+sentence_transformers = Apache-2.0   ; conditional ; describe layers: the encoders of the embeddings and the topics
+torch                 = BSD-3-Clause ; conditional ; describe layers: the encoders' runtime, under sentence-transformers
+bertopic              = MIT          ; conditional ; describe layers: the topic model (c-TF-IDF, approximate_distribution)
+umap_learn            = BSD-3-Clause ; conditional ; describe layers: the topic fit's dimension reduction
+scikit_learn          = BSD-3-Clause ; conditional ; describe layers: the topic fit's HDBSCAN and the c-TF-IDF counts
+bge_m3                = MIT          ; conditional ; describe layers: BAAI/bge-m3 embedding model weights (Hugging Face Hub)
+keybert_model         = Apache-2.0   ; conditional ; describe layers: paraphrase-multilingual-MiniLM-L12-v2 weights, the topics' encoder (Hugging Face Hub)
+#
 # PyMuPDF is intentionally NOT listed and not used: it is AGPL-3.0, and every born-digital run
 # would list it. See requirements_digital.txt before adding it.
 #

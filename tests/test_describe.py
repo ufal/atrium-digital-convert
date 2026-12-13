@@ -132,3 +132,98 @@ def test_lost_letters_are_counted_and_send_the_page_to_ocr():
     page = _describe("unmapped.pdf")["pages"][1]
     assert (page["text_layer"], page["needs_atr"], page["route"]) == ("garbled", True, "ocr")
     assert (page["layout"]["words"], page["layout"]["damaged_words"]) == (10, 2)
+
+
+# ── research branch: the describe layers (api_util/describe_layers.py) ───────────────────────────
+
+LAYER_FIX = REPO_ROOT / "tests" / "fixtures" / "describe"
+REPORT_PDF = REPO_ROOT / "data_samples" / "pdf" / "CTX000000004.pdf"
+
+
+def _layer_parts(**parts):
+    files = {"file": ("CTX000000004.pdf", REPORT_PDF.read_bytes(), "application/pdf")}
+    paths = {
+        "document_json": LAYER_FIX / "records" / "CTX000000004.document.json",
+        "docproc_json": LAYER_FIX / "docproc" / "CTX000000004.atr.docproc.json",
+        "teitok_xml": LAYER_FIX / "teitok" / "CTX000000004.teitok.xml",
+    }
+    for name in parts.pop("send", ()):
+        files[name] = (paths[name].name, paths[name].read_bytes(), "application/octet-stream")
+    return files
+
+
+def _layers(layers, send=("document_json", "docproc_json")):
+    return client.post("/describe", files=_layer_parts(send=send), data={"layers": layers})
+
+
+def test_without_layers_the_answer_and_its_config_are_as_before():
+    body = _describe("minimal.pdf")
+    assert "layers" not in body
+    assert body["paradata"]["paradataRecord"]["config"]["describe"] == {"include_text": True}
+
+
+def test_the_items_and_repetition_layers(no_network):
+    response = _layers("items,repetition")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert list(body["layers"]) == ["items", "repetition"]
+    assert body["layers"]["items"]["summary"]["items"] == 28
+    record = body["paradata"]["paradataRecord"]
+    assert record["config"]["describe"]["layers"] == ["items", "repetition"]
+    names = [i["name"] for i in record["inputs"]]
+    assert "atr/docproc-json" in names and "atrium/document-json" in names
+    assert "describe_selection" in record["parameters"]
+    assert no_network == []
+    # Only the layers asked for come back, though `items` is computed for `repetition`.
+    assert list(_layers("repetition").json()["layers"]) == ["repetition"]
+
+
+@pytest.mark.parametrize(
+    "layers, send, cause",
+    [
+        ("items,chapters", ("document_json", "docproc_json"), "unknown_layer"),
+        ("items", (), "layer_inputs_missing"),  # no record
+        (
+            "items",
+            ("document_json",),
+            "layer_inputs_missing",
+        ),  # a page goes to the ATR: send its docproc
+        ("embeddings", ("document_json", "docproc_json"), "layer_inputs_missing"),  # no TEITOK
+    ],
+)
+def test_layer_inputs_are_refused_with_a_cause(layers, send, cause):
+    response = _layers(layers, send)
+    assert response.status_code == 422, response.text
+    assert response.json()["cause"] == cause
+
+
+def test_a_record_of_another_docproc_is_refused():
+    files = _layer_parts(send=("docproc_json",))
+    files["document_json"] = (
+        "CTX000000031.document.json",
+        (LAYER_FIX / "records" / "CTX000000031.document.json").read_bytes(),
+        "application/json",
+    )
+    response = client.post("/describe", files=files, data={"layers": "items"})
+    assert response.status_code == 422 and response.json()["cause"] == "layer_inputs_mismatch"
+
+
+def test_topics_without_a_fitted_model_are_not_available(monkeypatch):
+    monkeypatch.delenv("DESCRIBE_TOPIC_MODEL", raising=False)
+    response = _layers("topics")
+    assert response.status_code == 501 and response.json()["cause"] == "dependency_missing"
+
+
+def test_embeddings_with_the_teitok_file(monkeypatch, no_network):
+    pytest.importorskip("numpy")
+    from api_util import describe_embeddings as emb  # noqa: PLC0415
+    from tests.describe_support import hash_factory  # noqa: PLC0415
+
+    monkeypatch.setattr(emb, "load_encoder", hash_factory(window=12))
+    response = _layers("embeddings", ("document_json", "docproc_json", "teitok_xml"))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["layers"]["embeddings"]["dim"] == 16
+    record = body["paradata"]["paradataRecord"]
+    assert "atr/teitok-xml" in [i["name"] for i in record["inputs"]]
+    assert [n["effect"] for n in body["limits_applied"]] == ["split"]

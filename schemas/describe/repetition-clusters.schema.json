@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ufal/atrium-digital-convert/blob/research/schemas/describe/repetition-clusters.schema.json",
+  "title": "describe corpus file `repetition.clusters.json`: near-duplicate passages across documents (research)",
+  "type": "object",
+  "required": [
+    "clusters"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "size",
+          "documents",
+          "boilerplate",
+          "similarity",
+          "passages"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^c[0-9]{5,}$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "boilerplate": {
+            "type": "boolean"
+          },
+          "similarity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "passages": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "doc_id",
+                "item"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "doc_id": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string",
+                  "pattern": "^\\S+:p[0-9]+(-b[0-9]+(\\.[a-z0-9]+)?)?$",
+                  "description": "`<doc_id>:p<page_index>` for a page, `<doc_id>:<head docproc block id>` for an item."
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "page",
+                      "from",
+                      "to"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Consecutive record lines of one page: the record's line key (`page` label, `line`) from `from` to `to`.",
+                    "properties": {
+                      "page": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "to": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

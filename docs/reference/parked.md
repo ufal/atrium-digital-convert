@@ -117,6 +117,13 @@ the registry is routed without a code change.
 In the pipeline no route is taken from this report: digital-convert's docproc marks the pages that need the ATR
 (`needsAtr`), and the pipeline's own steps classify the pages and score the lines.
 
+### The describe layers (research branch)
+
+On request (`layers` on `/describe`, `--layers` with `--describe`), the answer also carries the describe layers:
+the document's content items, its repeated text, its topics and its sentence vectors, built from the outputs the
+other tools wrote (the full record, the stored docproc, the TEITOK file). They add no route and change no docproc.
+[Describe layers](describe-layers.md) has the formats, the arguments and the batch tool for a corpus.
+
 ## Document types for decision models (offline)
 
 Parked during the AMČR pilot: not part of the pipeline or the service.

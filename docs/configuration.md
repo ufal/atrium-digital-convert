@@ -18,6 +18,8 @@ Every setting is an environment variable. [`.env.example`](../.env.example) is t
 | `MAX_LINE_CHARS`                                    | 1000             | text-only inputs and spreadsheet rows: longer lines are wrapped, each wrap a `split` in the paradata; 0 = never                          |
 | `LIBREOFFICE_BIN`, `LIBREOFFICE_TIMEOUT_S`          | `soffice`, 120 s | DOC/XLS/XLSX conversion and the rendering of every office document (DOCX, DOC, ODT, RTF)                                                 |
 | `DOCLING_ARTIFACTS_PATH`                            | unset            | Docling's model directory (`--engine docling`)                                                                                           |
+| `DESCRIBE_EMBED_MODEL`                              | `BAAI/bge-m3`    | research: the encoder of the `embeddings` layer, from the local Hugging Face cache ([describe layers](reference/describe-layers.md))     |
+| `DESCRIBE_TOPIC_MODEL`                              | unset            | research: a topic model folder `tools/describe_corpus.py --fit-topics` wrote; without it `/describe` answers `topics` with 501           |
 
 The full table of limits, with what happens over each one, is in
 [the runbook's limits](../service/README.md#limits). `GET /info` reports the value in force.

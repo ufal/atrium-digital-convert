@@ -157,6 +157,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
+from api_util.describe_items import LayerInputError  # noqa: E402  (research: --layers)
 from api_util.digital_ir import (  # noqa: E402  (re-exported: `d2j.DigitalLine` etc.)
     REGION_FOOTER,
     REGION_FOOTNOTE,
@@ -1804,6 +1805,11 @@ def convert(
     markdown_out: Optional[str] = None,
     describe_out: Optional[str] = None,
     include_text: bool = True,
+    layers: Optional[str] = None,
+    stored_docproc: Optional[str] = None,
+    teitok: Optional[str] = None,
+    embed_model: Optional[str] = None,
+    topic_model: Optional[str] = None,
 ) -> str:
     """A → D for one file. Returns the written docproc's path (`<doc_id>.docproc.json` in
     `out_dir` unless `out_path` names one).
@@ -1821,16 +1827,26 @@ def convert(
     The two views `POST /reformat` and `POST /describe` add, run by the same code
     (`service/describe.py`, atrium-project#72): `markdown_out` writes the development dict as
     annotated Markdown (`markdown=true`), `describe_out` the per-page assessment.
+
+    Research branch: with `describe_out`, `layers` adds the describe layers to the assessment, as `/describe`'s
+    `layers` does (`service.describe.describe_layers`): from the record (`baseline`, the full record), the stored
+    docproc (`stored_docproc`; else the docproc of this run, when no page goes to the ATR) and the TEITOK file
+    (`teitok`). They are built before anything is written, so a layer that fails leaves no file.
     """
     from api_util import docproc_writer  # noqa: PLC0415
+    from service import describe as views  # noqa: PLC0415
 
+    requested = views.parse_layers(layers) if describe_out is not None else []
+    settings = views.layer_settings(embed_model, topic_model) if requested else None
     logger = None
     if paradata_dir:
         config = run_config(
             input_path,
             engine,
             markdown=markdown_out is not None,
-            describe={"include_text": include_text} if describe_out is not None else None,
+            describe=views.describe_config(include_text, requested, settings)
+            if describe_out is not None
+            else None,
         )
         logger = _paradata_logger(paradata_dir, config)
     try:
@@ -1846,6 +1862,21 @@ def convert(
         document, dev = prepare(input_path, baseline=baseline, doc_id=doc_id, engine=engine)
         docproc = docproc_writer.build_docproc(document)
         data = docproc_bytes(docproc)
+        built = None
+        if requested:
+            stored = None
+            if stored_docproc:
+                with open(stored_docproc, encoding="utf-8") as fh:
+                    stored = json.load(fh)
+            built = views.describe_layers(
+                requested,
+                seed,
+                views.layer_docproc(docproc, stored),
+                teitok,
+                run=logger,
+                stored_docproc=stored_docproc,
+                settings=settings,
+            )
         written = out_path or os.path.join(out_dir, f"{document.doc_id}.docproc.json")
         _write_bytes(written, data)
         read = rendered_pdf_read(document, docproc)
@@ -1880,6 +1911,7 @@ def convert(
                 describe_out,
                 include_text,
                 logger,
+                built,
             )
     except Exception as exc:
         if logger is not None:
@@ -1934,8 +1966,10 @@ def _write_views(
     describe_out: Optional[str],
     include_text: bool,
     logger: Optional[Any],
+    layers: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """`--describe` and `--markdown`: the service's two views, from the service's own code."""
+    """`--describe` and `--markdown`: the service's two views, from the service's own code; `layers`, the research
+    layers asked for, go into the assessment as `/describe` returns them."""
     from service import describe as views  # noqa: PLC0415
 
     doc_id = str(data["doc_id"])
@@ -1947,6 +1981,8 @@ def _write_views(
             "pages": assessed["pages"],
             "summary": assessed["summary"],
         }
+        if layers is not None:
+            report["layers"] = layers
         target = view_path(output_path, doc_id, describe_out, ".describe.json")
         _write_json(target, report)
         print(f"[digital-convert] wrote {target}")
@@ -2053,12 +2089,46 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="with --describe: leave each page's text out of pages[].text",
     )
+    research = parser.add_argument_group(
+        "research layers (with --describe; what POST /describe's `layers` returns, api_util/describe_layers.py)"
+    )
+    research.add_argument(
+        "--layers",
+        default=None,
+        help="a comma-separated subset of items, repetition, topics, embeddings; needs --document-json to be the "
+        "full record built from this document",
+    )
+    research.add_argument(
+        "--stored-docproc",
+        default=None,
+        metavar="PATH",
+        help="the stored docproc the record was built from (needed when a page goes to the ATR)",
+    )
+    research.add_argument(
+        "--teitok", default=None, metavar="PATH", help="nlp-enrich's TEITOK file (for embeddings)"
+    )
+    research.add_argument(
+        "--embed-model",
+        default=None,
+        help="the embeddings' encoder (default $DESCRIBE_EMBED_MODEL, else BAAI/bge-m3)",
+    )
+    research.add_argument(
+        "--topic-model",
+        default=None,
+        metavar="PATH",
+        help="a topic model folder tools/describe_corpus.py --fit-topics wrote (default $DESCRIBE_TOPIC_MODEL)",
+    )
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    research = (args.layers, args.stored_docproc, args.teitok, args.embed_model, args.topic_model)
+    if args.describe is None and any(v is not None for v in research):
+        parser.error(
+            "--layers, --stored-docproc, --teitok, --embed-model and --topic-model go with --describe"
+        )
     try:
         written = convert(
             args.input,
@@ -2072,7 +2142,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             markdown_out=args.markdown,
             describe_out=args.describe,
             include_text=args.include_text,
+            layers=args.layers,
+            stored_docproc=args.stored_docproc,
+            teitok=args.teitok,
+            embed_model=args.embed_model,
+            topic_model=args.topic_model,
         )
+    except LayerInputError as exc:
+        # The research layers' inputs (api_util/describe_layers.py): missing, unreadable, or not of one document.
+        print(f"[digital-convert] {exc.cause}: {exc.detail}", file=sys.stderr)
+        return 3
     except DigitalInputError as exc:
         print(f"[digital-convert] {exc.reason}: {exc}", file=sys.stderr)
         return exc.exit_code
