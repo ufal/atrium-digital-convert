@@ -59,11 +59,34 @@
 - Tests: `tests/test_digital_docling_vlm.py`, `tests/test_e2e_bench.py`, and fixtures in `tests/fixtures/e2e/`
   (real readings by Granite Docling V2 500M and Granite-Docling-258M of synthetic pages).
 
+## Round 2 (13 December, the same day)
+
+- **Asked:** refine #43; run the checks on research PRs; a SLURM job that runs the experiments on the 15 PDFs and
+  packs counts and the best results. 10 of the 15 PDFs and Dana's review of 12-08 are here to check on.
+- **The user's decisions:**
+  - CI is turned on in #43 itself;
+  - the best result per family goes into the files archive;
+  - every page, every model;
+  - one job on a 48 GB card (A40, L40: `gpuram48G`).
+- **Built:**
+  - `research` in the `pull_request` branches of the 7 PR workflows (publishing stays on `test` merges and tags);
+  - `api_params`: a served model name keeps the preset's API parameters;
+  - `page_batch_size` follows `DOCLING_VLM_CONCURRENCY` (Docling batches 4 pages by default);
+  - the `qwen3_8_27b_fp8` preset;
+  - `e2e_bench`: `pages --include`, `score --focus` and `--families` (`per_document.csv`, `ranking.csv`,
+    `best.json`), and `rank`.
+- **The job** (`cluster__lnet_atrium_GITHUB__e2e_models_job.sh`, cluster-side, delivered whole), in stages:
+  1. environments, inventory, models fetched once;
+  2. the light engine (the reference) and the pages;
+  3. Docling's 10 standard settings, every model (vLLM servers started and stopped by the job), PaddleOCR-VL;
+  4. the scores with Dana's pages as the focus, the best per family;
+  5. two archives: the counts (checked to hold no document text), and the light engine's files plus each family's
+     best (private).
+
 ## Next
 
-- The cluster commands for the 15 PDFs: per model an environment and, for the `api` engine, a vLLM server; the
-  pages (all, or a stratified sample first); a counts-only reply on #5.
-- After the first run, check:
+- The run on the cluster; a counts-only reply on #5.
+- After it, check:
   - that DeepSeek-OCR 2's grounding output reads with Docling's DeepSeek-OCR parser;
-  - the token budgets of long pages;
-  - PaddleOCR-VL's page naming.
+  - the token budgets of the densest pages (up to 12,900 characters on one page of the samples);
+  - PaddleOCR-VL's own GPU build on the cluster.

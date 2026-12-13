@@ -148,6 +148,9 @@ def test_text_scores_see_words_the_pdf_does_not_hold():
     layer = "Sonda II odkryla val. Hradiště u Horní Mezí"
     scores = eb.word_scores("Sonda II odkryla val.", "Sonda II odkryla hrad.", layer)
     assert scores["words_missing"] == 1 and scores["words_absent"] == 1
+    assert scores["words_absent_diacritic"] == 0
+    accent = eb.word_scores("Hradiště", "Hradiste", "Hradiště u Horní Mezí")
+    assert accent["words_absent"] == 1 and accent["words_absent_diacritic"] == 1
     assert eb.char_scores("archeolo-\ngický nález", "archeologický nález")["cer"] == 0.0
     assert eb.char_scores("Zpráva", "Zprava")["cer_nodia"] == 0.0
 
@@ -269,3 +272,105 @@ def test_run_skips_complete_ranges(tmp_path, monkeypatch):
     record = runs[0]
     assert "granite-docling-v2-500m" in {c["name"] for c in record["components"]}
     assert [i["name"] for i in record["inputs"]] == ["CTX000000004.pdf"]
+
+
+# ── focus pages, per document, the best per family ───────────────────────────
+
+
+def test_focus_pages_parse_ranges_lists_and_whole_documents():
+    focus = eb.parse_focus("CTX200802472:201,223-225 CTX202000362:all")
+    assert focus == {"CTX200802472": {201, 223, 224, 225}, "CTX202000362": None}
+    assert eb.in_focus(focus, "CTX202000362", 17) and not eb.in_focus(focus, "CTX200802472", 222)
+    with pytest.raises(Exception, match="pages as"):
+        eb.parse_focus("CTX1:x")
+
+
+def _summary_row(source, recall, precision, missing=0, incomplete=0, cell=None, seconds=None):
+    return {
+        "source": source,
+        "tier": "all",
+        "word_recall": recall,
+        "word_precision": precision,
+        "pages_missing": missing,
+        "pages_incomplete": incomplete,
+        "cell_f1_mean": cell,
+        "cer_mean": 0.1,
+        "seconds_per_page": seconds,
+    }
+
+
+def test_the_best_of_a_family_read_every_page_then_has_the_best_words():
+    summary = [
+        _summary_row("fast_but_stopped", 1.0, 1.0, incomplete=1),
+        _summary_row("good", 0.98, 0.99, cell=0.9, seconds=2.0),
+        _summary_row("good_slower", 0.98, 0.99, cell=0.9, seconds=3.0),
+        _summary_row("worse", 0.90, 0.99),
+        _summary_row("light", 1.0, 1.0),
+        _summary_row("only_stopped", 1.0, 1.0, missing=3),
+        _summary_row("stray", 0.5, 0.5),
+    ]
+    families = {
+        "fast_but_stopped": "vlm",
+        "good": "vlm",
+        "good_slower": "vlm",
+        "worse": "vlm",
+        "light": "reference",
+        "only_stopped": "general",
+    }
+    ranking, best = eb.rank_sources(summary, families)
+    assert best == {"vlm": "good", "unassigned": "stray"}, (
+        "an incomplete source is never best; ties go by time"
+    )
+    order = [r["source"] for r in ranking if r["family"] == "vlm"]
+    assert order == ["good", "good_slower", "worse", "fast_but_stopped"]
+    assert next(r for r in ranking if r["source"] == "light")["rank"] == ""
+
+
+def test_score_writes_per_document_rows_the_ranking_and_the_focus_pages(tmp_path):
+    _pages(tmp_path)
+    _collect(
+        tmp_path,
+        f"light=docproc:{LIGHT}",
+        f"docling=docproc:{DOCLING}",
+        f"v2=docling-ir:{FIX / 'granite_docling_v2_500m'}",
+    )
+    families = tmp_path / "families.tsv"
+    families.write_text(
+        "# label family\nlight reference\ndocling docling-standard\nv2 docling-vlm\n"
+    )
+    assert (
+        eb.main(
+            [
+                "score",
+                "--run",
+                str(tmp_path),
+                "--families",
+                str(families),
+                "--focus",
+                "CTX000000004:5-6",
+            ]
+        )
+        == 0
+    )
+    best = json.loads((tmp_path / "scores" / "best.json").read_text())
+    assert best == {"docling-standard": "docling"}, "v2 read 2 of 17 pages: complete sources only"
+    with open(tmp_path / "scores" / "per_document.csv", newline="", encoding="utf-8") as fh:
+        docs = list(csv.DictReader(fh))
+    assert {(r["source"], r["family"]) for r in docs} >= {
+        ("v2", "docling-vlm"),
+        ("light", "reference"),
+    }
+    assert len(docs) == 3 * 3
+    with open(tmp_path / "scores" / "focus.csv", newline="", encoding="utf-8") as fh:
+        focus = list(csv.DictReader(fh))
+    assert {(r["page_num"]) for r in focus} == {"5", "6"} and len(focus) == 6
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "## Best per family" in report and "## Pages of interest" in report
+    assert eb.main(["rank", "--run", str(tmp_path), "--families", str(families)]) == 0
+    assert json.loads((tmp_path / "scores" / "best.json").read_text()) == best
+
+
+def test_a_sample_always_holds_the_pages_it_must(tmp_path):
+    rows = _pages(tmp_path, "--sample", "3", "--seed", "1", "--include", "CTX000000004:5,9")
+    pages = {(r["file"], int(r["page_num"])) for r in rows}
+    assert {("CTX000000004", 5), ("CTX000000004", 9)} <= pages and len(rows) <= 5

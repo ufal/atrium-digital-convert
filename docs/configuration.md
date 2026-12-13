@@ -23,7 +23,7 @@ Every setting is an environment variable. [`.env.example`](../.env.example) is t
 | `DOCLING_VLM_MODEL`                                 | `granite_docling_v2_500m` | research: `--engine docling-vlm`'s model ([end-to-end models](evaluation/e2e-models.md))                                                 |
 | `DOCLING_VLM_ENGINE`                                | `transformers`            | research: `transformers` or `vllm` in process, `api` against an OpenAI-compatible server (two models run only there)                     |
 | `DOCLING_VLM_API_URL`, `DOCLING_VLM_API_MODEL`      | unset                     | research, with `api`: the server's chat completions address (never recorded) and the name it serves the model under                      |
-| `DOCLING_VLM_CONCURRENCY`, `DOCLING_VLM_TIMEOUT_S`  | 4, 600 s                  | research, with `api`: requests in flight, and the time one page may take                                                                 |
+| `DOCLING_VLM_CONCURRENCY`, `DOCLING_VLM_TIMEOUT_S`  | 4, 600 s                  | research, with `api`: requests in flight (and pages per Docling batch), and the time one page may take                                   |
 | `DESCRIBE_EMBED_MODEL`                              | `BAAI/bge-m3`             | research: the encoder of the `embeddings` layer, from the local Hugging Face cache ([describe layers](reference/describe-layers.md))     |
 | `DESCRIBE_TOPIC_MODEL`                              | unset                     | research: a topic model folder `tools/describe_corpus.py --fit-topics` wrote; without it `/describe` answers `topics` with 501           |
 

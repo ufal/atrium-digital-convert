@@ -189,10 +189,23 @@ VLM_PRESETS: Dict[str, VlmPreset] = {
         max_new_tokens=16384,
     ),
 }
+#: The same model in FP8, for a 48 GB card (an A40 or L40 of the ÚFAL cluster; #5, 12-13).
+VLM_PRESETS["qwen3_8_27b_fp8"] = VlmPreset(
+    "qwen3.8-27b-fp8",
+    "Qwen/Qwen3.8-27B-FP8",
+    boxes=False,
+    docling=False,
+    api_only=True,
+    response_format="markdown",
+    prompt=VLM_PRESETS["qwen3_8_27b"].prompt,
+    max_new_tokens=16384,
+)
 VLM_ENGINES: Tuple[str, ...] = ("transformers", "vllm", "api")
 #: The `para_config.txt` component of an in-process engine's library.
 _ENGINE_COMPONENT = {"transformers": "transformers", "vllm": "vllm"}
 _API_CONCURRENCY = 4
+#: Docling's default `settings.perf.page_batch_size`.
+_DOCLING_PAGE_BATCH = 4
 _API_TIMEOUT_S = 600.0
 
 #: Generation stops that leave a page's reading incomplete (Docling's `VlmStopReason` values):
@@ -261,6 +274,9 @@ def vlm_settings(env: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         settings["url"] = url
         settings["api_model"] = (env.get(VLM_API_MODEL_ENV) or "").strip() or None
         settings["concurrency"] = _positive(env, VLM_CONCURRENCY_ENV, _API_CONCURRENCY, int)
+        # Docling hands the engine `page_batch_size` pages at a time (4 by default), so more requests in
+        # flight than that need a larger batch.
+        settings["page_batch_size"] = max(_DOCLING_PAGE_BATCH, settings["concurrency"])
         settings["timeout_s"] = _positive(env, VLM_TIMEOUT_ENV, _API_TIMEOUT_S, float)
     return settings
 
@@ -364,6 +380,16 @@ def convert_with_docling(path: str) -> Dict[str, Any]:
     return run_standard(path).document.export_to_dict()
 
 
+def api_params(preset_params: Mapping[str, Any], api_model: Optional[str]) -> Dict[str, Any]:
+    """The request parameters the `api` engine sends. Docling uses a preset's own API parameters only
+    when the caller passes none, so a served model name passed alone would drop them (DocLang's special
+    tokens, LightOnOCR's sampling): with a name, the preset's parameters go along with it; without one,
+    none are passed and Docling applies the preset's."""
+    if not api_model:
+        return {}
+    return {**dict(preset_params), "model": api_model}
+
+
 def _vlm_options(settings: Mapping[str, Any]) -> Any:
     """Docling's `VlmConvertOptions` for the preset and engine of `settings`."""
     from docling.datamodel.pipeline_options import VlmConvertOptions  # noqa: PLC0415
@@ -377,7 +403,11 @@ def _vlm_options(settings: Mapping[str, Any]) -> Any:
     preset = VLM_PRESETS[settings["model"]]
     engine = settings["engine"]
     if engine == "api":
-        params = {"model": settings["api_model"]} if settings.get("api_model") else {}
+        preset_params: Dict[str, Any] = {"model": preset.repo}
+        if preset.docling:
+            spec = VlmConvertOptions.get_preset(settings["model"]).model_spec
+            preset_params = dict(spec.get_api_config(VlmEngineType.API).params)
+        params = api_params(preset_params, settings.get("api_model"))
         engine_options: Any = ApiVlmEngineOptions(
             engine_type=VlmEngineType.API,
             url=settings["url"],
@@ -386,8 +416,6 @@ def _vlm_options(settings: Mapping[str, Any]) -> Any:
             timeout=settings["timeout_s"],
         )
     elif preset.docling:
-        from docling.datamodel.stage_model_specs import StagePresetMixin  # noqa: PLC0415,F401
-
         trust = VlmConvertOptions.get_preset(settings["model"]).model_spec.trust_remote_code
         cls = TransformersVlmEngineOptions if engine == "transformers" else VllmVlmEngineOptions
         engine_options = cls(trust_remote_code=trust)
@@ -431,6 +459,10 @@ def run_vlm(
         options = VlmPipelineOptions(vlm_options=vlm)
         if settings["engine"] == "api":
             options.enable_remote_services = True
+        if settings.get("page_batch_size"):
+            from docling.datamodel.settings import settings as docling_settings  # noqa: PLC0415
+
+            docling_settings.perf.page_batch_size = int(settings["page_batch_size"])
         converter = DocumentConverter(
             format_options={
                 InputFormat.PDF: PdfFormatOption(pipeline_cls=VlmPipeline, pipeline_options=options)

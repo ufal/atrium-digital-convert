@@ -254,7 +254,12 @@ def word_scores(ref: str, hyp: str, layer: str) -> Dict[str, Any]:
     common = sum((ref_w & hyp_w).values())
     n_ref, n_hyp = sum(ref_w.values()), sum(hyp_w.values())
     layer_w = set(words(layer))
+    layer_plain = {strip_diacritics(w) for w in layer_w}
     absent = sum(n for w, n in hyp_w.items() if w not in layer_w)
+    # Of those, the words the layer holds once accents are set aside: a Czech letter misread.
+    diacritic = sum(
+        n for w, n in hyp_w.items() if w not in layer_w and strip_diacritics(w) in layer_plain
+    )
     return {
         "ref_words": n_ref,
         "hyp_words": n_hyp,
@@ -262,6 +267,7 @@ def word_scores(ref: str, hyp: str, layer: str) -> Dict[str, Any]:
         "word_recall": common / n_ref if n_ref else (1.0 if not n_hyp else 0.0),
         "word_precision": common / n_hyp if n_hyp else (1.0 if not n_ref else 0.0),
         "words_absent": absent,
+        "words_absent_diacritic": diacritic,
     }
 
 
@@ -714,13 +720,25 @@ def cmd_pages(args: argparse.Namespace) -> int:
         print("e2e_bench pages: no docproc pages found", file=sys.stderr)
         return 2
     selected = sample_rows(rows, args.sample, args.seed) if args.sample else rows
+    if args.include:
+        # Pages a sample must hold whatever it draws (Dana's pages in a quick check).
+        include = parse_focus(args.include)
+        chosen = {(r["file"], r["page_num"]) for r in selected}
+        extra = [
+            r
+            for r in rows
+            if in_focus(include, r["file"], r["page_num"])
+            and (r["file"], r["page_num"]) not in chosen
+        ]
+        selected = sorted(selected + extra, key=lambda r: (r["file"], r["page_num"]))
     if len(selected) < len(rows):
         logger.note_limit(
             "e2e_sample_pages",
             args.sample,
             "sampled",
             len(rows) - len(selected),
-            f"stratified by document and tier, seed {args.seed}",
+            f"stratified by document and tier, seed {args.seed}"
+            + (f", with {args.include}" if args.include else ""),
         )
     _write_csv(run_dir / MANIFEST, selected, MANIFEST_FIELDS)
     written = [run_dir / MANIFEST]
@@ -1080,6 +1098,7 @@ PAGE_FIELDS = [
     "word_recall",
     "word_precision",
     "words_absent",
+    "words_absent_diacritic",
     *[f"{k}" for k in STRUCTURE],
     *[f"ref_{k}" for k in STRUCTURE],
     "ref_tables_n",
@@ -1107,6 +1126,7 @@ SUMMARY_FIELDS = [
     "word_precision",
     "words_missing",
     "words_absent_per_1k",
+    "words_absent_diacritic_per_1k",
     *[f"{k}" for k in STRUCTURE],
     *[f"ref_{k}" for k in STRUCTURE],
     "tables_paired",
@@ -1180,6 +1200,11 @@ def summarise(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         / hyp_words
         if hyp_words
         else None,
+        "words_absent_diacritic_per_1k": 1000
+        * sum(int(r.get("words_absent_diacritic") or 0) for r in scored)
+        / hyp_words
+        if hyp_words
+        else None,
         "tables_paired": sum(int(r.get("tables_paired") or 0) for r in scored),
         "table_shape_equal": sum(int(r.get("table_shape_equal") or 0) for r in scored),
         "cell_f1_mean": _mean([r["cell_f1"] for r in scored if r.get("ref_tables_n")]),
@@ -1223,8 +1248,8 @@ def render_report(summary: List[Dict[str, Any]], labels: List[str], meta: Dict[s
         "",
         "## Text (pages with a trusted text layer)",
         "",
-        "| source | scored | missing | stopped short | CER mean | CER median | CER, no diacritics | NED | word recall | word precision | words missing | absent words / 1k |",
-        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "| source | scored | missing | stopped short | CER mean | CER median | CER, no diacritics | NED | word recall | word precision | words missing | absent words / 1k | of them, a letter's accent / 1k |",
+        "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
     ]
     for label in labels:
         r = overall.get(label)
@@ -1234,7 +1259,8 @@ def render_report(summary: List[Dict[str, Any]], labels: List[str], meta: Dict[s
             f"| {label} | {r['pages_scored']} | {r['pages_missing']} | {r['pages_incomplete']} | "
             f"{_fmt(r['cer_mean'], 'pct')} | {_fmt(r['cer_median'], 'pct')} | {_fmt(r['cer_nodia_mean'], 'pct')} | "
             f"{_fmt(r['ned_mean'], 'f3')} | {_fmt(r['word_recall'], 'pct')} | {_fmt(r['word_precision'], 'pct')} | "
-            f"{r['words_missing']} | {_fmt(r['words_absent_per_1k'], 'f1')} |"
+            f"{r['words_missing']} | {_fmt(r['words_absent_per_1k'], 'f1')} | "
+            f"{_fmt(r['words_absent_diacritic_per_1k'], 'f1')} |"
         )
     lines += [
         "",
@@ -1285,6 +1311,225 @@ def render_report(summary: List[Dict[str, Any]], labels: List[str], meta: Dict[s
     return "\n".join(lines)
 
 
+FOCUS_FIELDS = [
+    "source",
+    "file",
+    "page_num",
+    "tier",
+    "status",
+    "cer",
+    "word_recall",
+    "word_precision",
+    "words_absent",
+    *STRUCTURE,
+    *[f"ref_{k}" for k in STRUCTURE],
+    "tables_paired",
+    "table_shape_equal",
+    "cell_f1",
+    "stop_reason",
+]
+DOCUMENT_FIELDS = [
+    "source",
+    "family",
+    "file",
+    "pages",
+    "pages_scored",
+    "pages_missing",
+    "pages_incomplete",
+    "cer_mean",
+    "word_recall",
+    "word_precision",
+    "words_missing",
+    "words_absent_per_1k",
+    *STRUCTURE,
+    *[f"ref_{k}" for k in STRUCTURE],
+    "table_shape_equal",
+    "cell_f1_mean",
+    "seconds_per_page",
+]
+RANKING_FIELDS = [
+    "family",
+    "rank",
+    "source",
+    "complete",
+    "pages_missing",
+    "pages_incomplete",
+    "word_f1",
+    "cell_f1_mean",
+    "cer_mean",
+    "seconds_per_page",
+]
+#: The family of a source the families file does not name.
+UNASSIGNED = "unassigned"
+#: Families that are never "best": the reference itself, and docprocs whose text is the light engine's.
+UNRANKED = frozenset({"reference", "mapped"})
+
+
+def parse_focus(spec: str) -> Dict[str, Optional[set]]:
+    """`"CTX201900002:25,30 CTX202000362:all"` → {doc: {25, 30}, doc: None (every page)}; ranges as `3-7`."""
+    out: Dict[str, Optional[set]] = {}
+    for item in (spec or "").split():
+        doc, _, pages = item.partition(":")
+        if not doc:
+            continue
+        if pages in ("", "all"):
+            out[doc] = None
+            continue
+        numbers: set = set()
+        for part in pages.split(","):
+            first, _, last = part.partition("-")
+            if not first.strip().isdigit() or (last and not last.strip().isdigit()):
+                raise argparse.ArgumentTypeError(f"--focus {item!r}: pages as 25,30 or 3-7 or all")
+            numbers.update(range(int(first), int(last or first) + 1))
+        out[doc] = numbers
+    return out
+
+
+def in_focus(focus: Dict[str, Optional[set]], doc: str, page: int) -> bool:
+    if doc not in focus:
+        return False
+    return focus[doc] is None or page in focus[doc]
+
+
+def read_families(path: Optional[str]) -> Dict[str, str]:
+    """`label<TAB>family` lines (`#` comments and blank lines ignored)."""
+    if not path:
+        return {}
+    families: Dict[str, str] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            raise argparse.ArgumentTypeError(f"--families: `label family` per line, not {line!r}")
+        families[parts[0]] = parts[1]
+    return families
+
+
+def word_f1(row: Dict[str, Any]) -> Optional[float]:
+    recall, precision = row.get("word_recall"), row.get("word_precision")
+    if recall in (None, "") or precision in (None, ""):
+        return None
+    recall, precision = float(recall), float(precision)
+    return 2 * recall * precision / (recall + precision) if recall + precision else 0.0
+
+
+def rank_sources(
+    summary: List[Dict[str, Any]], families: Dict[str, str]
+) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+    """The sources of each family, best first, and the best of each family.
+
+    The keys, in order: every page of the manifest read (none missing, none stopped short); word F1 on
+    the pages with a trusted text layer, higher first; table cell F1, higher first; CER mean, lower first;
+    seconds per page, lower first; the label. A source that is not complete is never a family's best.
+    The `reference` and `mapped` families are listed, never ranked."""
+
+    def num(value: Any, default: float) -> float:
+        return default if value in (None, "") else float(value)
+
+    rows = []
+    for row in summary:
+        if row.get("tier") != "all":
+            continue
+        family = families.get(row["source"], UNASSIGNED)
+        missing = int(num(row.get("pages_missing"), 0))
+        incomplete = int(num(row.get("pages_incomplete"), 0))
+        rows.append(
+            {
+                "family": family,
+                "source": row["source"],
+                "complete": missing == 0 and incomplete == 0,
+                "pages_missing": missing,
+                "pages_incomplete": incomplete,
+                "word_f1": word_f1(row),
+                "cell_f1_mean": None
+                if row.get("cell_f1_mean") in (None, "")
+                else float(row["cell_f1_mean"]),
+                "cer_mean": None if row.get("cer_mean") in (None, "") else float(row["cer_mean"]),
+                "seconds_per_page": None
+                if row.get("seconds_per_page") in (None, "")
+                else float(row["seconds_per_page"]),
+            }
+        )
+
+    def key(r: Dict[str, Any]) -> Tuple:
+        return (
+            not r["complete"],
+            -(r["word_f1"] if r["word_f1"] is not None else -1.0),
+            -(r["cell_f1_mean"] if r["cell_f1_mean"] is not None else -1.0),
+            r["cer_mean"] if r["cer_mean"] is not None else float("inf"),
+            r["seconds_per_page"] if r["seconds_per_page"] is not None else float("inf"),
+            r["source"],
+        )
+
+    ranking: List[Dict[str, Any]] = []
+    best: Dict[str, str] = {}
+    for family in sorted({r["family"] for r in rows}):
+        members = sorted((r for r in rows if r["family"] == family), key=key)
+        for position, row in enumerate(members, start=1):
+            row["rank"] = position if family not in UNRANKED else ""
+            ranking.append(row)
+        if family not in UNRANKED and members and members[0]["complete"]:
+            best[family] = members[0]["source"]
+    return ranking, best
+
+
+def render_ranking(ranking: List[Dict[str, Any]], best: Dict[str, str]) -> str:
+    lines = [
+        "## Best per family",
+        "",
+        "Within a family: every page read first (none missing or stopped short), then word F1 on the pages with a "
+        "trusted text layer, table cell F1, CER and seconds per page. A family whose sources all miss or stop on a "
+        "page has no best.",
+        "",
+        "| family | rank | source | complete | word F1 | cell F1 | CER mean | seconds / page |",
+        "|---|--:|---|---|--:|--:|--:|--:|",
+    ]
+    for r in ranking:
+        mark = " **(best)**" if best.get(r["family"]) == r["source"] else ""
+        lines.append(
+            f"| {r['family']} | {r['rank']} | {r['source']}{mark} | {'yes' if r['complete'] else 'no'} | "
+            f"{_fmt(r['word_f1'], 'pct')} | {_fmt(r['cell_f1_mean'], 'f3')} | {_fmt(r['cer_mean'], 'pct')} | "
+            f"{_fmt(r['seconds_per_page'], 'f1')} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_focus(rows: List[Dict[str, Any]], labels: List[str]) -> str:
+    """The pages of interest, per document and source: counts only."""
+    lines = [
+        "## Pages of interest",
+        "",
+        "Per document, each source over the pages named: pages read, word recall, absent words and the structure "
+        "beside the light engine's (in brackets). One row per page and source is in `scores/focus.csv`.",
+        "",
+        "| document | pages | source | read | word recall | absent words | headings | tables | same shape | pictures |",
+        "|---|--:|---|--:|--:|--:|--:|--:|--:|--:|",
+    ]
+    for doc in sorted({r["file"] for r in rows}):
+        for label in labels:
+            mine = [r for r in rows if r["file"] == doc and r["source"] == label]
+            if not mine:
+                continue
+            read = [r for r in mine if r.get("status") != "missing"]
+            scored = [r for r in read if "cer" in r]
+            ref_words = sum(int(r.get("ref_words") or 0) for r in scored)
+            missing = sum(int(r.get("words_missing") or 0) for r in scored)
+            recall = (ref_words - missing) / ref_words if ref_words else None
+            total = {k: sum(int(r.get(k) or 0) for r in read) for k in STRUCTURE}
+            ref = {k: sum(int(r.get(f"ref_{k}") or 0) for r in scored) for k in STRUCTURE}
+            lines.append(
+                f"| {doc} | {len(mine)} | {label} | {len(read)} | {_fmt(recall, 'pct')} | "
+                f"{sum(int(r.get('words_absent') or 0) for r in scored)} | {total['heading']} ({ref['heading']}) | "
+                f"{total['table']} ({ref['table']}) | {sum(int(r.get('table_shape_equal') or 0) for r in scored)} | "
+                f"{total['picture']} ({ref['picture']}) |"
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     run_dir = Path(args.run)
     manifest = read_manifest(run_dir)
@@ -1295,7 +1540,13 @@ def cmd_score(args: argparse.Namespace) -> int:
         else sorted(p.name for p in collected.iterdir() if p.is_dir())
     )
     logger = _paradata(
-        run_dir, {"mode": "e2e_bench score", "sources": labels, "distance": distance_backend()}
+        run_dir,
+        {
+            "mode": "e2e_bench score",
+            "sources": labels,
+            "distance": distance_backend(),
+            "focus": args.focus or "",
+        },
     )
     page_rows: List[Dict[str, Any]] = []
     read: List[Path] = []
@@ -1321,8 +1572,29 @@ def cmd_score(args: argparse.Namespace) -> int:
             if part:
                 summary.append({"source": label, "tier": tier, **summarise(part)})
     scores = run_dir / "scores"
+    families = read_families(args.families)
+    focus = parse_focus(args.focus) if args.focus else {}
+    documents = []
+    for label in labels:
+        for doc in sorted({e["file"] for e in manifest}):
+            mine = [r for r in page_rows if r["source"] == label and r["file"] == doc]
+            documents.append(
+                {
+                    "source": label,
+                    "family": families.get(label, UNASSIGNED),
+                    "file": doc,
+                    **summarise(mine),
+                }
+            )
+    focus_rows = [r for r in page_rows if in_focus(focus, r["file"], r["page_num"])]
+    ranking, best = rank_sources(summary, families)
     _write_csv(scores / "pages.csv", page_rows, PAGE_FIELDS)
     _write_csv(scores / "summary.csv", summary, SUMMARY_FIELDS)
+    _write_csv(scores / "per_document.csv", documents, DOCUMENT_FIELDS)
+    _write_csv(scores / "ranking.csv", ranking, RANKING_FIELDS)
+    _write_json(scores / "best.json", best)
+    if focus:
+        _write_csv(scores / "focus.csv", focus_rows, FOCUS_FIELDS)
     meta = {
         "pages": len(manifest),
         "docs": len({e["file"] for e in manifest}),
@@ -1330,15 +1602,39 @@ def cmd_score(args: argparse.Namespace) -> int:
         "atr_pages": sum(1 for e in manifest if e["tier"] == "atr"),
         "distance": distance_backend(),
     }
-    _write_text(run_dir / "report.md", render_report(summary, labels, meta))
+    report = render_report(summary, labels, meta)
+    if families:
+        report += "\n" + render_ranking(ranking, best)
+    if focus_rows:
+        report += "\n" + render_focus(focus_rows, labels)
+    _write_text(run_dir / "report.md", report)
     logger.add_input_files(*read)
-    logger.add_output_files(scores / "pages.csv", scores / "summary.csv", run_dir / "report.md")
+    written = [
+        scores / name
+        for name in ("pages.csv", "summary.csv", "per_document.csv", "ranking.csv", "best.json")
+    ]
+    if focus:
+        written.append(scores / "focus.csv")
+    logger.add_output_files(*written, run_dir / "report.md")
     logger.log_success("csv", count=2)
     logger.log_success("md")
     logger.finalize(input_total=len(manifest) * len(labels), processed_total=len(page_rows))
     print(
         f"e2e_bench score: {len(labels)} source(s) × {len(manifest)} page(s) → {run_dir / 'report.md'}"
     )
+    return 0
+
+
+def cmd_rank(args: argparse.Namespace) -> int:
+    """The ranking of `score --families`, again, without scoring: from `scores/summary.csv`."""
+    run_dir = Path(args.run)
+    with open(run_dir / "scores" / "summary.csv", newline="", encoding="utf-8") as fh:
+        summary = list(csv.DictReader(fh))
+    ranking, best = rank_sources(summary, read_families(args.families))
+    _write_csv(run_dir / "scores" / "ranking.csv", ranking, RANKING_FIELDS)
+    _write_json(run_dir / "scores" / "best.json", best)
+    for family in sorted({r["family"] for r in ranking}):
+        print(f"e2e_bench rank: {family}: {best.get(family, '— (none complete or not ranked)')}")
     return 0
 
 
@@ -1368,6 +1664,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="pages to sample, stratified by document and tier (0: all)",
     )
     p.add_argument("--seed", type=int, default=5)
+    p.add_argument(
+        "--include",
+        default=None,
+        help='pages a sample always holds, e.g. "CTX201900002:25,30" (the syntax of score --focus)',
+    )
     p.set_defaults(func=cmd_pages)
 
     p = sub.add_parser("render", help="the manifest's pages as PNG")
@@ -1420,7 +1721,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--sources", default=None, help="comma-separated labels (default: all collected)"
     )
+    p.add_argument(
+        "--families",
+        default=None,
+        help="a file of `label family` lines: per-document rows and the best per family (ranking.csv, best.json)",
+    )
+    p.add_argument(
+        "--focus",
+        default=None,
+        help='pages of interest, e.g. "CTX201900002:25,30 CTX202000362:all": focus.csv and a report section',
+    )
     p.set_defaults(func=cmd_score)
+
+    p = sub.add_parser("rank", help="the best per family again, from scores/summary.csv")
+    p.add_argument("--run", required=True)
+    p.add_argument("--families", required=True, help="a file of `label family` lines")
+    p.set_defaults(func=cmd_rank)
     return parser
 
 

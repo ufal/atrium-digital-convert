@@ -172,8 +172,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
 ## On the `research` branch
 
 What left this tool's releases in 2.1.0-beta is on the
-[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research), which has no CI, images or releases
-([CONTRIBUTING](CONTRIBUTING.md#the-research-branch) says how it is kept in step):
+[`research` branch](https://github.com/ufal/atrium-digital-convert/tree/research), which has no images or releases; its
+pull requests run the same checks as `test`'s ([CONTRIBUTING](CONTRIBUTING.md#the-research-branch) says how it is kept
+in step):
 
 - **The Docling engine** (`--engine docling`): [`api_util/digital_docling.py`](https://github.com/ufal/atrium-digital-convert/blob/research/api_util/digital_docling.py),
   [`requirements_digital_docling.txt`](https://github.com/ufal/atrium-digital-convert/blob/research/requirements_digital_docling.txt), the `digital-docling` image target and

@@ -2270,3 +2270,44 @@ Documentation only; no code, test or configuration change.
 * **Found while checking:** Docling gives every page of a batch the batch's generation time. A page's cost is
   therefore the run's wall time over its pages (`collect`), and the facts keep `generation_seconds`.
 * **Not pushed.** Delivered as a zip, with this PR's description and #42's refined.
+
+## 2026-12-13 (round 2) — #5: CI on research PRs, refinements, the cluster job
+
+* **Asked (the user):**
+  * fetch `research` and #43, refine them;
+  * run GitHub Actions on research PRs;
+  * a SLURM job for the ÚFAL cluster that runs every model on the 15 PDFs and packs counts plus only the best
+    results.
+* **Samples:** 10 of the 15 PDFs and Dana's review of 12-08 are here, in the scratchpad only.
+* **The user's decisions:** CI in #43; the best per family; every page and every model; one 48 GB job.
+* **Found:**
+  * #43 is round 1 rebased onto `research` (#42 squash-merged), with three tables realigned.
+  * Docling's API engine drops a preset's API parameters when any are passed.
+  * Docling sends 4 pages at a time whatever the concurrency.
+  * vLLM 0.35 pins torch 2.14 and transformers below 5.26.
+  * `Qwen/Qwen3.8-27B-FP8` exists.
+  * The ÚFAL cards with 48 GB are `gpuram48G` (A40, L40).
+* **Changed:**
+  * `research` in the `pull_request` branches of the 7 PR workflows, with CONTRIBUTING and the README;
+  * `digital_docling`: `api_params`, `page_batch_size`, the `qwen3_8_27b_fp8` preset;
+  * `e2e_bench`: `pages --include`, `score --focus` and `--families` (`per_document.csv`, `ranking.csv`,
+    `best.json`), and `rank`.
+* **Tests:** the API parameters, the page batch, the FP8 preset, the ranking, the focus pages, per-document rows,
+  the included pages.
+* **Checked here** (CPU; outputs in the scratchpad only):
+  * the light engine read all 10 reports: 796 pages, 520 of them with a trusted text layer;
+  * Docling (Heron) read 3 reports in 85, 55 and 233 s;
+  * Granite Docling V2 500M read 14 sampled pages, Dana's CTX201900002 pp. 25 and 30 among them, at 37.5 s a page,
+    none stopped short;
+  * on the 11 scored pages: V2 500M has word recall 95.9 % and precision 97.9 %, with 18.3 absent words per 1,000
+    (8.8 of them a misread accent); Docling has 97.7 % and 99.8 %, with none absent; 3 tables paired for each;
+  * the job script ran locally on one report (`SYNC=0`, no GPU, no vLLM) with one Docling setting, Granite
+    Docling V2 500M in process and SmolDocling through the fallback (no server found). Stages 00–30 passed: the
+    fast lane and the live tests, Docling in 44 s, and V2 500M over the 36-page report in 607 s.
+* **The job** (`cluster__lnet_atrium_GITHUB__e2e_models_job.sh`, delivered whole):
+  * stages: environments built or skipped with their reason; the models fetched once; the light engine; Docling's
+    10 settings; every model, its vLLM server started and stopped by the job; PaddleOCR-VL; the scores with Dana's
+    pages; the best per family;
+  * packs: the counts, checked for document text, and privately the files of the light engine and each family's
+    best.
+* **Not pushed.**

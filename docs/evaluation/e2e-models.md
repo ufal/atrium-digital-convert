@@ -48,13 +48,15 @@ them the same way.
 | `chandra_ocr2`                          | `datalab-to/chandra-ocr-2`                              | 5.3B           | modified OpenRAIL-M: research and personal use, not in competition with Datalab's API | HTML with layout              | yes   | all               |
 | `dots_mocr`                             | `rednote-hilab/dots.mocr` (now `dots-studio/dots.mocr`) | 3.0B           | MIT on the card, plus an agreement in the repository                                  | JSON with boxes               | yes   | all               |
 | `qwen3_8_27b`                           | `Qwen/Qwen3.8-27B`                                      | 28B            | Apache-2.0                                                                            | Markdown, tables in HTML      | no    | api               |
+| `qwen3_8_27b_fp8`                       | `Qwen/Qwen3.8-27B-FP8`                                  | 28B            | Apache-2.0                                                                            | Markdown, tables in HTML      | no    | api               |
 | — (its own pipeline)                    | `PaddlePaddle/PaddleOCR-VL-1.8`                         | 0.96B + layout | Apache-2.0                                                                            | JSON blocks, tables in HTML   | yes   | PaddleOCR         |
 
 Notes:
 
 - The shortlist starts from the hub's [research note on DU benchmarks and models](https://github.com/ufal/atrium-project/blob/test/docs/evaluation/du-benchmarks-and-models.md)
   (atrium-project#22) and adds the Docling family and Granite Docling V2.
-- `deepseek_ocr2` and `qwen3_8_27b` have no Docling preset. The engine builds their specification itself, and they
+- `deepseek_ocr2` and `qwen3_8_27b` have no Docling preset. `qwen3_8_27b_fp8` is the same model in FP8, for a
+  48 GB card. The engine builds their specification itself, and they
   run only against a server. Whether DeepSeek-OCR 2's grounding output reads with Docling's DeepSeek-OCR parser is
   checked on the first run.
 - PaddleOCR-VL runs in PaddleOCR's own pipeline (its layout model, then its VLM). The harness reads its JSON.
@@ -74,7 +76,8 @@ the exact text, so the text needs no gold set:
 - **Text:** the character error rate (CER) and the normalised edit distance (NED) of the page's body text, the CER
   with diacritics removed, word recall (the words missing) and word precision.
 - **Words absent:** words the model wrote that the page's text layer does not hold anywhere (body, furniture or
-  pictures). On a born-digital page this is an exact count of invented or misread words.
+  pictures). On a born-digital page this is an exact count of invented or misread words. Those the layer holds
+  once accents are set aside are counted apart: a Czech letter misread.
 - **Structure:** headings, tables, pictures, captions, list items and footnotes per page, beside the light engine's.
   For each table the light engine found, the model's table with most cells in common, whether its shape is the
   same, and the cell-text F1. This is agreement with the light engine, not accuracy.
@@ -86,6 +89,20 @@ the exact text, so the text needs no gold set:
   - reading order across columns, beyond what CER sees;
   - TEDS, until `table_teds.py` is vendored ([benchmark](benchmark.md));
   - anything that needs a gold set: that stays with atrium-project#22.
+
+`score --focus "CTX201900002:25,30 CTX202000362:all"` adds the pages of interest (Dana's) page by page
+(`scores/focus.csv`) and per document in the report. `score --families FILE` (a `label family` line per source) adds
+each source's rows per document (`scores/per_document.csv`) and the best of each family (`scores/ranking.csv`,
+`scores/best.json`; `rank` recomputes them from `scores/summary.csv`). Within a family the keys are, in order:
+
+1. every page of the manifest read: none missing, none stopped short. A source that misses a page is never best;
+2. word F1 on the pages with a trusted text layer, higher first;
+3. table cell F1 against the light engine's tables, higher first;
+4. the mean CER, lower first;
+5. seconds per page, lower first.
+
+The families `reference` (the light engine) and `mapped` (a docproc, whose text is the light engine's) are listed,
+never ranked.
 
 ## The converter engine
 
@@ -119,10 +136,16 @@ python tools/e2e_bench.py collect --run RUN --source light=docproc:LIGHT \
 python tools/e2e_bench.py score --run RUN
 ```
 
-The models of the `api` engine run behind a server (`vllm serve <repo>`), each in its own environment, with
-`--backend api --api-url http://127.0.0.1:8000/v1/chat/completions`. PaddleOCR-VL reads the pages
-`tools/e2e_bench.py render` writes, and `collect --source paddle=paddleocr-vl:DIR` reads its `*_res.json`. The
-cluster commands for the 15 PDFs are delivered with the run.
+The models of the `api` engine run behind a server (`vllm serve <repo> --served-model-name <repo>`), each in its own
+environment, with `--backend api --api-url http://127.0.0.1:8000/v1/chat/completions`. A served model name keeps the
+preset's own request parameters, and `DOCLING_VLM_CONCURRENCY` also sets how many pages Docling hands the engine at
+a time (Docling's own default is 4). PaddleOCR-VL reads the pages `tools/e2e_bench.py render` writes, and
+`collect --source paddle=paddleocr-vl:DIR` reads its `*_res.json`.
+
+On the ÚFAL cluster a job script, kept beside the checkout and not in the repository, runs the whole comparison on a
+48 GB card: the light engine, Docling's 10 standard settings, every model above over every page, PaddleOCR-VL, the
+scores with Dana's pages as the focus, and the best per family. It packs the counts of every source (checked to hold
+no document text) and, privately, the files of the light engine and of each family's best.
 
 ## What stays private
 

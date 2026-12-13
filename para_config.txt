@@ -80,6 +80,7 @@ deepseek-ocr-2          = Apache-2.0          ; conditional ; VLM weights (deeps
 chandra-ocr-2           = OpenRAIL-M (modified, Datalab) ; conditional ; VLM weights (datalab-to/chandra-ocr-2)
 dots.mocr               = MIT                 ; conditional ; VLM weights (dots-studio/dots.mocr, formerly rednote-hilab)
 qwen3.8-27b             = Apache-2.0          ; conditional ; general VLM weights (Qwen/Qwen3.8-27B), served
+qwen3.8-27b-fp8         = Apache-2.0          ; conditional ; general VLM weights in FP8 (Qwen/Qwen3.8-27B-FP8), served
 #
 # ── flexiconv (optional; api_util/flexiconv_convert.py, vendored from nlp-enrich) ─
 # MIT: its LICENSE file (since v0.3.11) and, from the pinned v0.3.12, its pyproject.toml say so, and

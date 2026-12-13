@@ -6,7 +6,7 @@ name: Docker Build & Publish
 # GITHUB_TOKEN never fired it.
 on:
   pull_request:
-    branches: [test, main]
+    branches: [test, main, research]  # research: tested and built, never published (only a merge into `test` or a tag publishes)
     # `closed` lets a merge into `test` publish the `:test` image (docker-tool.reusable.yml);
     # an unmerged close runs nothing.
     types: [opened, synchronize, reopened, closed]

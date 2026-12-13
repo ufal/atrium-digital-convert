@@ -226,6 +226,29 @@ def test_the_vlm_settings_check_preset_engine_and_server():
     assert "url" not in dd.recorded_settings(served), "a server's address never goes into paradata"
 
 
+def test_a_served_model_name_keeps_the_presets_api_parameters():
+    """Docling drops a preset's API parameters when the caller passes any: a name alone would lose DocLang's
+    `skip_special_tokens`, so the preset's go along with it."""
+    preset = {"model": "ibm-granite/granite-docling-v2-500m", "skip_special_tokens": False}
+    assert dd.api_params(preset, None) == {}
+    assert dd.api_params(preset, "granite") == {"model": "granite", "skip_special_tokens": False}
+
+
+def test_more_requests_in_flight_raise_doclings_page_batch():
+    env = {
+        "DOCLING_VLM_ENGINE": "api",
+        "DOCLING_VLM_API_URL": "http://127.0.0.1:8000/v1/chat/completions",
+    }
+    assert dd.vlm_settings(env)["page_batch_size"] == 4
+    assert dd.vlm_settings({**env, "DOCLING_VLM_CONCURRENCY": "16"})["page_batch_size"] == 16
+    assert "page_batch_size" not in dd.vlm_settings({})
+
+
+def test_the_27b_model_has_an_fp8_preset_for_a_48_gb_card():
+    preset = dd.VLM_PRESETS["qwen3_8_27b_fp8"]
+    assert (preset.repo, preset.api_only, preset.boxes) == ("Qwen/Qwen3.8-27B-FP8", True, False)
+
+
 def test_every_preset_has_its_weights_terms_in_para_config():
     config = (REPO / "para_config.txt").read_text(encoding="utf-8")
     rows = {
