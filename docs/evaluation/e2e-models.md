@@ -74,7 +74,10 @@ Notes:
 the exact text, so the text needs no gold set:
 
 - **Text:** the character error rate (CER) and the normalised edit distance (NED) of the page's body text, the CER
-  with diacritics removed, word recall (the words missing) and word precision.
+  with diacritics removed, word recall (the words missing) and word precision. A source's CER is given three ways:
+  over all characters (`cer_all`: every edit over every reference character), and the mean and median of its pages.
+  The mean can mislead: on the cluster's first run one page with a 7-word reference reached 875 % and lifted
+  Granite Docling V2 500M's mean to 49.6 %, with a median of 1.8 %.
 - **Words absent:** words the model wrote that the page's text layer does not hold anywhere (body, furniture or
   pictures). On a born-digital page this is an exact count of invented or misread words. Those the layer holds
   once accents are set aside are counted apart: a Czech letter misread.
@@ -98,7 +101,7 @@ each source's rows per document (`scores/per_document.csv`) and the best of each
 1. every page of the manifest read: none missing, none stopped short. A source that misses a page is never best;
 2. word F1 on the pages with a trusted text layer, higher first;
 3. table cell F1 against the light engine's tables, higher first;
-4. the mean CER, lower first;
+4. the CER over all characters (`cer_all`), lower first: one short page cannot outweigh the rest;
 5. seconds per page, lower first.
 
 The families `reference` (the light engine) and `mapped` (a docproc, whose text is the light engine's) are listed,
@@ -144,8 +147,11 @@ a time (Docling's own default is 4). PaddleOCR-VL reads the pages `tools/e2e_ben
 
 On the ÚFAL cluster a job script, kept beside the checkout and not in the repository, runs the whole comparison on a
 48 GB card: the light engine, Docling's 10 standard settings, every model above over every page, PaddleOCR-VL, the
-scores with Dana's pages as the focus, and the best per family. It packs the counts of every source (checked to hold
-no document text) and, privately, the files of the light engine and of each family's best.
+scores with Dana's pages as the focus, and the best per family. Before any model runs, it checks that each
+environment's torch reaches the GPU with a small computation, and stops with the cause when it does not. It also
+calls `/reformat` in its four setups and `/describe` with and without text, against the command line, and checks
+the refusals, the describe layers' included. It packs the counts of every source (checked to hold no document text)
+and, privately, the files of the light engine and of each family's best.
 
 ## What stays private
 

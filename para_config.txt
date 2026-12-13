@@ -82,6 +82,10 @@ dots.mocr               = MIT                 ; conditional ; VLM weights (dots-
 qwen3.8-27b             = Apache-2.0          ; conditional ; general VLM weights (Qwen/Qwen3.8-27B), served
 qwen3.8-27b-fp8         = Apache-2.0          ; conditional ; general VLM weights in FP8 (Qwen/Qwen3.8-27B-FP8), served
 #
+# PaddleOCR-VL runs in its own pipeline (PaddleOCR, its own environment), never through digital_to_json.py; the row
+# gives the terms of the weights the cluster job's 04_models lists (#5, 12-13; model card checked 2026-12-13).
+paddleocr-vl-1.8        = Apache-2.0          ; conditional ; VLM weights (PaddlePaddle/PaddleOCR-VL-1.8), own pipeline
+#
 # ── flexiconv (optional; api_util/flexiconv_convert.py, vendored from nlp-enrich) ─
 # MIT: its LICENSE file (since v0.3.11) and, from the pinned v0.3.12, its pyproject.toml say so, and
 # `pip show` reports MIT (atrium-project#6, ufal/flexiconv#1). It asks to be cited: its CITATION.cff.

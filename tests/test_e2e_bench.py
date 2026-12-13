@@ -180,7 +180,8 @@ def test_the_report_scores_every_source_holds_no_text_and_is_stable(tmp_path):
     report = (tmp_path / "report.md").read_text(encoding="utf-8")
     summary = _summary(tmp_path)
     light = summary[("light", "all")]
-    assert float(light["cer_mean"]) == 0.0 and float(light["word_recall"]) == 1.0
+    assert float(light["cer_mean"]) == 0.0 and float(light["cer_all"]) == 0.0
+    assert float(light["word_recall"]) == 1.0
     v2 = summary[("granite_docling_v2_500m", "all")]
     assert (v2["pages_scored"], v2["pages_missing"]) == ("2", "15")
     assert float(v2["word_recall"]) == 1.0 and float(v2["words_absent_per_1k"]) == 0.0
@@ -285,7 +286,23 @@ def test_focus_pages_parse_ranges_lists_and_whole_documents():
         eb.parse_focus("CTX1:x")
 
 
-def _summary_row(source, recall, precision, missing=0, incomplete=0, cell=None, seconds=None):
+def test_the_cer_over_all_characters_is_not_led_by_one_short_page():
+    long_page = {"status": "ok", **eb.char_scores("a" * 1000, "a" * 990), "ref_words": 1}
+    short_page = {
+        "status": "ok",
+        **eb.char_scores("abc", "abcdefghijklmnopqrstuvwxyz"),
+        "ref_words": 1,
+    }
+    assert (long_page["edits"], long_page["ref_chars"]) == (10, 1000)
+    assert short_page["cer"] > 7
+    out = eb.summarise([long_page, short_page])
+    assert out["cer_mean"] > 3.5, "the mean is led by the 3-character page"
+    assert out["cer_all"] == pytest.approx((10 + 23) / 1003)
+
+
+def _summary_row(
+    source, recall, precision, missing=0, incomplete=0, cell=None, seconds=None, cer=0.1
+):
     return {
         "source": source,
         "tier": "all",
@@ -294,7 +311,7 @@ def _summary_row(source, recall, precision, missing=0, incomplete=0, cell=None, 
         "pages_missing": missing,
         "pages_incomplete": incomplete,
         "cell_f1_mean": cell,
-        "cer_mean": 0.1,
+        "cer_all": cer,
         "seconds_per_page": seconds,
     }
 
@@ -304,6 +321,7 @@ def test_the_best_of_a_family_read_every_page_then_has_the_best_words():
         _summary_row("fast_but_stopped", 1.0, 1.0, incomplete=1),
         _summary_row("good", 0.98, 0.99, cell=0.9, seconds=2.0),
         _summary_row("good_slower", 0.98, 0.99, cell=0.9, seconds=3.0),
+        _summary_row("good_more_edits", 0.98, 0.99, cell=0.9, seconds=1.0, cer=0.2),
         _summary_row("worse", 0.90, 0.99),
         _summary_row("light", 1.0, 1.0),
         _summary_row("only_stopped", 1.0, 1.0, missing=3),
@@ -313,6 +331,7 @@ def test_the_best_of_a_family_read_every_page_then_has_the_best_words():
         "fast_but_stopped": "vlm",
         "good": "vlm",
         "good_slower": "vlm",
+        "good_more_edits": "vlm",
         "worse": "vlm",
         "light": "reference",
         "only_stopped": "general",
@@ -322,7 +341,9 @@ def test_the_best_of_a_family_read_every_page_then_has_the_best_words():
         "an incomplete source is never best; ties go by time"
     )
     order = [r["source"] for r in ranking if r["family"] == "vlm"]
-    assert order == ["good", "good_slower", "worse", "fast_but_stopped"]
+    assert order == ["good", "good_slower", "good_more_edits", "worse", "fast_but_stopped"], (
+        "the CER over all characters comes before time"
+    )
     assert next(r for r in ranking if r["source"] == "light")["rank"] == ""
 
 
