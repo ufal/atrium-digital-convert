@@ -54,7 +54,8 @@ jobs:
       # because the converter's readers are what most tests exercise. The DOC/XLS/XLSX conversion
       # tests run against a fake `soffice`; the rendering tests and one XLSX test need the real
       # one (apt-packages).
-      requirements: "requirements.txt requirements_digital.txt requirements-test.txt"
+      # research: requirements-test-research.txt lets the describe layers' repetition tests run (#5, 12-13).
+      requirements: "requirements.txt requirements_digital.txt requirements-test.txt requirements-test-research.txt"
       hf-model-cache: false
       # "base" is deliberately NOT listed: it has no ENTRYPOINT and is not meant to be run
       # standalone. `digital-docling` is a local, opt-in build (a torch image of several GB).

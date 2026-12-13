@@ -2302,8 +2302,12 @@ Documentation only; no code, test or configuration change.
   * on the 11 scored pages: V2 500M has word recall 95.9 % and precision 97.9 %, with 18.3 absent words per 1,000
     (8.8 of them a misread accent); Docling has 97.7 % and 99.8 %, with none absent; 3 tables paired for each;
   * the job script ran locally on one report (`SYNC=0`, no GPU, no vLLM) with one Docling setting, Granite
-    Docling V2 500M in process and SmolDocling through the fallback (no server found). Stages 00–30 passed: the
-    fast lane and the live tests, Docling in 44 s, and V2 500M over the 36-page report in 607 s.
+    Docling V2 500M in process and SmolDocling through the fallback (no server found). Every stage passed:
+    * the fast lane and the live tests;
+    * Docling in 44 s, and V2 500M over the 36-page report in 607 s;
+    * SmolDocling stopped short on a page (exit 4: its document kept, no docproc), so it is not its family's best;
+    * the counts archive holds no document text (510 words of the document checked);
+    * the files archive holds the light engine and the two best (Docling Heron accurate, V2 500M).
 * **The job** (`cluster__lnet_atrium_GITHUB__e2e_models_job.sh`, delivered whole):
   * stages: environments built or skipped with their reason; the models fetched once; the light engine; Docling's
     10 settings; every model, its vLLM server started and stopped by the job; PaddleOCR-VL; the scores with Dana's
@@ -2311,3 +2315,18 @@ Documentation only; no code, test or configuration change.
   * packs: the counts, checked for document text, and privately the files of the light engine and each family's
     best.
 * **Not pushed.**
+
+## 2026-12-13 (round 2, later) — #43's first CI run on a research PR
+
+* **Found:** two checks failed on `970b96a`. Neither failure was in the e2e code; both were `research`'s own state,
+  never checked on a PR before:
+  * `workflow-lint`'s image closure: `service/api.py` reaches the describe layers (`api_util/describe_*.py`, #42),
+    and `.github/production-image.json` did not declare them;
+  * `build / test`: 28 tests skipped against a ceiling of 23. Five of them were the describe layers' repetition
+    tests, which skip without `datasketch`.
+* **Changed:**
+  * the five modules are now in the declaration's `core`, with a note (checked with the hub's
+    `tools/ci/image_closure.py` at the pinned commit: 36 files, 25 core);
+  * `requirements-test-research.txt` (`datasketch`) is installed by the test job, and the five tests run and pass
+    (23 skipped in CI by count; locally 1,339 passed, 8 skipped). The ceiling stays.
+
