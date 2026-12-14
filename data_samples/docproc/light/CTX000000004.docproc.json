@@ -1,12 +1,74 @@
 {
   "version": "1.1",
-  "sourceFormat": "pdf-digital",
+  "pageCount": 9,
+  "metadata": {
+    "routing": {
+      "pages": [
+        {
+          "page": 1,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 2,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 3,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 4,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 5,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 6,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 7,
+          "route": "atr",
+          "text_layer_verdict": "none",
+          "forced": false,
+          "reason": "furniture_only: no text layer under the page furniture: images cover 88% of the page and its only text is its running header or footer ('Hradiště u Horní Mezí — zpráva o výzkumu 2024 / 5') — a scanned page that the PDF's producer numbered or stamped"
+        },
+        {
+          "page": 8,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        },
+        {
+          "page": 9,
+          "route": "digital-convert",
+          "text_layer_verdict": "digital",
+          "forced": false
+        }
+      ]
+    }
+  },
   "pages": [
     {
       "pageNumber": 1,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p1-b0",
@@ -155,14 +217,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 2,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p2-b0",
@@ -275,14 +337,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 3,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p3-b0",
@@ -511,14 +573,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 4,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p4-b0",
@@ -806,14 +868,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 5,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p5-b0",
@@ -1071,14 +1133,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 6,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p6-b0",
@@ -1170,90 +1232,14 @@
             "source:raster"
           ]
         }
-      ],
-      "textLayer": "digital"
-    },
-    {
-      "pageNumber": 7,
-      "width": 595.276,
-      "height": 841.89,
-      "coordinateUnit": "pt",
-      "blocks": [
-        {
-          "id": "p7-b0",
-          "type": "header",
-          "bbox": [
-            70.0,
-            33.289,
-            255.659,
-            41.789
-          ],
-          "readingOrder": 0,
-          "confidence": 1.0,
-          "content": "Hradiště u Horní Mezí — zpráva o výzkumu 2024",
-          "lines": [
-            {
-              "text": "Hradiště u Horní Mezí — zpráva o výzkumu 2024",
-              "bbox": [
-                70.0,
-                33.289,
-                255.659,
-                41.789
-              ],
-              "bboxPrecision": "measured"
-            }
-          ]
-        },
-        {
-          "id": "p7-b1",
-          "type": "footer",
-          "bbox": [
-            295.138,
-            802.048,
-            300.138,
-            812.048
-          ],
-          "readingOrder": 1,
-          "confidence": 1.0,
-          "content": "5",
-          "lines": [
-            {
-              "text": "5",
-              "bbox": [
-                295.138,
-                802.048,
-                300.138,
-                812.048
-              ],
-              "bboxPrecision": "measured"
-            }
-          ]
-        },
-        {
-          "id": "p7-b2",
-          "type": "figure",
-          "bbox": [
-            15.0,
-            47.0,
-            580.28,
-            826.89
-          ],
-          "readingOrder": 2,
-          "confidence": 1.0,
-          "flags": [
-            "source:raster"
-          ]
-        }
-      ],
-      "textLayer": "none",
-      "needsAtr": true,
-      "needsAtrReason": "no text layer under the page furniture: images cover 88% of the page and its only text is its running header or footer ('Hradiště u Horní Mezí — zpráva o výzkumu 2024 / 5') — a scanned page that the PDF's producer numbered or stamped"
+      ]
     },
     {
       "pageNumber": 8,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p8-b0",
@@ -1548,14 +1534,14 @@
             }
           ]
         }
-      ],
-      "textLayer": "digital"
+      ]
     },
     {
       "pageNumber": 9,
       "width": 595.276,
       "height": 841.89,
       "coordinateUnit": "pt",
+      "rotation": 0,
       "blocks": [
         {
           "id": "p9-b0",
@@ -1631,6 +1617,7 @@
               "bboxPrecision": "measured"
             }
           ],
+          "readingOrderRole": "caption",
           "parentBlockId": "p9-b4"
         },
         {
@@ -1674,65 +1661,7 @@
           ],
           "captionBlockId": "p9-b2"
         }
-      ],
-      "textLayer": "digital"
+      ]
     }
-  ],
-  "metadata": {
-    "routing": {
-      "pages": [
-        {
-          "page": 1,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 2,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 3,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 4,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 5,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 6,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 7,
-          "route": "atr",
-          "text_layer": false
-        },
-        {
-          "page": 8,
-          "route": "text-layer",
-          "text_layer": true
-        },
-        {
-          "page": 9,
-          "route": "text-layer",
-          "text_layer": true
-        }
-      ],
-      "counts": {
-        "by_route": {
-          "text-layer": 8,
-          "atr": 1
-        }
-      }
-    }
-  }
+  ]
 }

@@ -264,9 +264,10 @@ def test_garbage_lines_are_kept_with_their_flag_but_excluded_from_content():
     assert "quality_score" not in dev["lines"][0] and 0 <= dev["lines"][0]["decode_score"] < 1
     assert "sondì" not in (dev["content"]["text"] or "")
     assert "Vrstva ornice." in dev["content"]["text"]
-    page = _docproc(doc)["pages"][0]
-    assert page["blocks"][0]["lines"][0]["flags"] == ["decode:garbled"]
-    assert page["needsAtr"] is True and page["needsAtrReason"]
+    docproc = _docproc(doc)
+    assert docproc["pages"] == [], "the page goes to the ATR: only the ATR's page of it is stored"
+    entry = docproc["metadata"]["routing"]["pages"][0]
+    assert entry["route"] == "atr" and entry["reason"].partition(": ")[2]
 
 
 def test_a_seed_is_read_never_written(tmp_path, digital_fixtures):
@@ -640,14 +641,14 @@ def test_every_page_row_carries_its_text_layer_and_it_matches_needs_ocr(monkeypa
 
 
 def test_the_docproc_carries_the_verdict_on_the_garbled_fixture(digital_fixtures, tmp_path):
-    """The page verdict and the routing are in the docproc (#84 §1): a garbled page is
-    `textLayer: garbled`, `needsAtr`, routed `atr`; no document is refused for it."""
+    """The page verdict and the routing are in the docproc (#84 §1; 1.1): a garbled page is routed
+    `atr` with `text_layer_verdict: garbled`; no document is refused for it."""
     pytest.importorskip("pdfplumber")
     out = d2j.convert(str(digital_fixtures / "garbled.pdf"), out_dir=str(tmp_path))
     docproc = json.loads(Path(out).read_text(encoding="utf-8"))
-    assert {p["textLayer"] for p in docproc["pages"] if p.get("needsAtr")} == {"garbled"}
-    assert all("textLayer" in p for p in docproc["pages"])
-    assert {r["route"] for r in docproc["metadata"]["routing"]["pages"]} == {"atr"}
+    routing = docproc["metadata"]["routing"]["pages"]
+    assert {r["text_layer_verdict"] for r in routing} == {"garbled"}
+    assert {r["route"] for r in routing} == {"atr"}
 
 
 def test_group_ids_are_unique_across_pages_and_split_on_column_and_region():
@@ -956,15 +957,18 @@ def test_layout_frames_are_not_tables(digital_fixtures):
 
 def test_an_ocr_layer_pdf_is_converted_with_its_pages_routed_to_the_atr(digital_fixtures, tmp_path):
     """G7, since atrium-project#84 §1: invisible text over page images is a prior OCR run, so
-    those pages need the ATR (`textLayer: ocr`, routed `atr`); the document is not refused.
+    those pages need the ATR (routed `atr`, `text_layer_verdict: ocr`); the document is not refused.
     Until #84 a PDF mostly of such pages was refused whole (`ocr_text_layer`, exit 3)."""
     pytest.importorskip("pdfplumber")
     assert d2j.main([str(digital_fixtures / "ocr_layer.pdf"), "--out-dir", str(tmp_path)]) == 0
     (out,) = tmp_path.glob("*.docproc.json")
     docproc = json.loads(out.read_text(encoding="utf-8"))
-    assert {p["textLayer"] for p in docproc["pages"]} == {"ocr"}
-    assert all(p["needsAtr"] for p in docproc["pages"])
-    assert docproc["sourceFormat"] == "pdf-scanned"
+    routing = docproc["metadata"]["routing"]["pages"]
+    assert {r["text_layer_verdict"] for r in routing} == {"ocr"} and {
+        r["route"] for r in routing
+    } == {"atr"}
+    assert all(r["reason"].startswith("suspected_ocr_layer") for r in routing)
+    assert "sourceFormat" not in docproc, "docproc 1.1: the original's format is the paradata's"
 
 
 def test_docx_pages_follow_explicit_section_and_rendered_breaks(digital_fixtures):
@@ -1051,7 +1055,11 @@ def test_every_fixture_converts_to_a_valid_docproc(digital_fixtures, tmp_path):
         assert docproc_writer.problems(data) == [], name
         routed = {r["page"]: r["route"] for r in data["metadata"]["routing"]["pages"]}
         listed = {p["pageNumber"] for p in data["pages"]}
-        assert {n for n, r in routed.items() if r != "empty"} == listed, name
+        assert data["pageCount"] == len(routed) and sorted(routed) == list(
+            range(1, len(routed) + 1)
+        ), name
+        assert {n for n, r in routed.items() if r == "digital-convert"} <= listed, name
+        assert listed <= {n for n, r in routed.items() if r != "empty"}, name
 
 
 def test_paradata_name_the_original_read_and_the_docproc_written(digital_fixtures, tmp_path):
@@ -1611,15 +1619,18 @@ def _routes(path):
 
 def test_a_page_losing_letters_goes_to_the_atr(digital_fixtures):
     """#5 (12-08): a page whose words lose letters to unmapped glyphs is re-read by the ATR, the page
-    alone; its docproc lines keep the text as read, U+FFFD and all."""
+    alone; its lines keep the text as read, U+FFFD and all (the page is not in the docproc: only the
+    ATR's page of it is stored)."""
     pytest.importorskip("pdfplumber")
     routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
-    page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    document, _ = d2j.prepare(str(digital_fixtures / "unmapped.pdf"))
+    assert 2 not in {p["pageNumber"] for p in docproc["pages"]}
+    entry = docproc["metadata"]["routing"]["pages"][1]
     assert (routes[1], routes[2]) == ("atr", "atr")
-    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
-    assert "LOST_LETTER_WORD_SHARE" in page_two["needsAtrReason"]
-    (line,) = [ln for block in page_two["blocks"] for ln in block.get("lines") or []]
-    assert line["text"] == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
+    assert entry["text_layer_verdict"] == "garbled" and entry["reason"].startswith("lost_letters: ")
+    assert "LOST_LETTER_WORD_SHARE" in entry["reason"]
+    (line,) = document.pages[1].lines
+    assert line.text == "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
 
 
 def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
@@ -1631,7 +1642,7 @@ def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
     for value in ("0.25", "0"):
         monkeypatch.setenv("LOST_LETTER_WORD_SHARE", value)
         routes, _ = _routes(digital_fixtures / "unmapped.pdf")
-        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+        assert (routes[1], routes[2]) == ("atr", "digital-convert"), value
 
 
 def test_a_document_missing_letters_goes_to_the_atr_whole(digital_fixtures, monkeypatch):
@@ -1642,14 +1653,16 @@ def test_a_document_missing_letters_goes_to_the_atr_whole(digital_fixtures, monk
     pytest.importorskip("pdfplumber")
     monkeypatch.setenv("LOST_LETTER_WORD_SHARE", "0.25")
     routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
-    page_two = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
+    entry = docproc["metadata"]["routing"]["pages"][1]
     assert (routes[1], routes[2]) == ("atr", "atr")
-    assert (page_two["textLayer"], page_two["needsAtr"]) == ("garbled", True)
-    assert page_two["needsAtrReason"].startswith("lost letters in the document: 1 of its 2 pages")
+    assert entry["text_layer_verdict"] == "garbled"
+    assert entry["reason"].startswith(
+        "lost_letters_document: lost letters in the document: 1 of its 2 pages"
+    )
     for value in ("0.6", "0"):
         monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", value)
         routes, _ = _routes(digital_fixtures / "unmapped.pdf")
-        assert (routes[1], routes[2]) == ("atr", "text-layer"), value
+        assert (routes[1], routes[2]) == ("atr", "digital-convert"), value
 
 
 def _letter_pages(*texts):

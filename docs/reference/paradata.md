@@ -79,9 +79,10 @@ output (`reader.conversion`, `reader.rendering`).
 
 ## The output schema
 
-The output is docproc, validated against
-[schemas/docproc/document.atrium-proposal.schema.json](../../schemas/docproc/README.md): the ATR's schema with the
-changes the README there lists. digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
+The output is docproc 1.1, validated against
+[schemas/docproc/1.1/docproc.schema.json](../../schemas/docproc/README.md), a verbatim copy of the draft in
+ARUP-CAS/aiscr-docs-pipeline#21 (a document without page geometry against its flow profile, as the README there
+says). digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
 docproc.
 
 The record schema and the other shared modules (`atrium_document.py`, `atrium_service.py`, `atrium_openapi.py`,

@@ -2,15 +2,19 @@
 
 Since ARÚP's output contract of 12 November 2026 digital-convert writes no record: it writes the
 document's layout as docproc, the format the ATR writes for scanned pages, and ocr-postprocess
-builds the record from it (#84 §1). ``build_docproc()`` maps the converter's internal
-``DigitalDocument`` (``api_util/digital_ir.py``) to it:
+builds the record from it (#84 §1). The shape is docproc 1.1, the draft in
+ARUP-CAS/aiscr-docs-pipeline#21 (pending #22): digital-convert reports what it finds on every page,
+and the pipeline chooses the pages the ATR reads and assembles the stored docproc one source per
+page. ``build_docproc()`` maps the converter's internal ``DigitalDocument`` (``api_util/digital_ir.py``)
+to it:
 
-* **pages** -- one per page that has text or needs the ATR, numbered by ``pageNumber`` (the page
-  index, the record's ``page_index``). A page with nothing on it (a blank page, an empty
-  section) has no entry: it is routed ``empty`` (H15). A page carries its size in points when the
-  reader knows one (a PDF, an office document's rendered page; never the textual workflow), the
-  text-layer verdict (``textLayer``) and, when its text cannot be used, ``needsAtr`` with
-  ``needsAtrReason``.
+* **pages** -- one per page digital-convert reads (routed ``digital-convert``), numbered by
+  ``pageNumber`` (the page index, the record's ``page_index``). A page with nothing on it (a blank
+  page, an empty section) has no entry: it is routed ``empty`` (H15). Nor has a page whose text cannot
+  be used: it is routed ``atr``, and only the ATR's page of it is ever stored, so a reader that finds
+  an ``atr`` page without a page knows the docproc was not assembled (``needs_atr``), and one with a
+  page knows the page is the ATR's. A page carries its size in points when the reader knows one (a
+  PDF, an office document's rendered page; never the textual workflow) and its ``rotation``.
 * **blocks** -- one per paragraph group on a page (``lines[].group_id`` of the IR: a paragraph
   from the vertical gaps, a DOCX paragraph, a sheet, a TXT paragraph, a JSON string value), ids
   ``p{page}-b{n}`` (``n`` from 0), ``readingOrder``
@@ -41,20 +45,27 @@ builds the record from it (#84 §1). ``build_docproc()`` maps the converter's in
   drawing that draws it; ``digital_pdf._figure_text``) is kept, and none is chosen by what it says. It
   is the figure's child block, as the schema writes the text found in a figure: ``p{page}-b{n}.t0``,
   ``type`` ``text``, ``parent`` the figure's id, with its ``content`` and ``lines`` like any text block,
-  right after the figure, whose ``children`` names it. It is not in the page's other blocks, so it
-  changes none of their reading order, paragraphs or headings.
-* **routing** -- ``metadata.routing.pages[]`` lists every page: ``page``, ``route``
-  (``text-layer``, ``atr``, ``empty``) and ``text_layer`` (whether the page's text layer is
-  used), and nothing else (atrium-project#84 decision 6: the ``graphics`` and ``tables`` counts of
-  ask 14 are withdrawn; what a page shows is its ``figure`` and ``table`` blocks). The pages
+  right after the figure, whose ``children`` names it, marked ``readingOrderRole: figure-text`` (1.1).
+  It is not in the page's other blocks, so it changes none of their reading order, paragraphs or
+  headings. A caption linked to its figure or table is marked ``readingOrderRole: caption``.
+* **routing** -- ``metadata.routing.pages[]`` lists every page of the original once, ``pageCount``
+  of them: ``page``, ``route`` (``digital-convert``, ``atr``, ``empty``), ``text_layer_verdict``
+  (``digital`` on a page it reads, ``blank`` on an empty one, else the page's verdict: ``garbled``,
+  ``ocr``, ``none``, or ``digital`` for an office page that shows only a picture), ``forced: false``
+  (the pipeline forces pages, not digital-convert) and, on an ``atr`` page, ``reason``: its stable
+  codes (``REASON_CODES`` of ``digital_to_json``) and, after a colon, why in words. Nothing else
+  (atrium-project#84 decision 6: what a page shows is its ``figure`` and ``table`` blocks). The pages
   with ``figure`` blocks go with the forced pages to page-classification (decision 4; the hub's
   ``atrium_page_selection``). A rendered office page with no line outside its running header and
-  footer that shows a picture is routed ``atr`` with ``needsAtr`` (decision 3).
+  footer that shows a picture is routed ``atr`` (decision 3).
 
-No run data: no ``processedAt``, ``pipeline``, ``sourceFile`` or ``sourceHash`` (the run, the
-original and its SHA-512 are the paradata's; ask 3). The output validates against
-``schemas/docproc/document.atrium-proposal.schema.json``: the ATR's schema with asks 3 and 13
-applied (``tools/docproc_proposal.py``).
+No run data: no ``processedAt``, ``pipeline``, ``sourceFile``, ``sourceHash`` or ``sourceFormat`` (the
+run, the original, its media type and its SHA-512 are the paradata's; ask 3). The output validates
+against ``schemas/docproc/1.1/docproc.schema.json``, a verbatim copy of the draft. A document some of
+whose pages or blocks have no geometry (a text-only input or a spreadsheet; an office drawing the
+rendering could not box) cannot meet it, and validates against the same schema without the geometry
+it requires (``docproc.flow.schema.json``, ``tools/docproc_flow.py``) until ARÚP decides (#17). A
+PDF always meets the draft.
 
 **Coordinates** (D28, ask 10): every box is on the displayed page, origin top-left of the CropBox,
 after /Rotate, in 1/72 inch x UserUnit; a page's ``width`` and ``height`` are the displayed page's,
@@ -84,16 +95,21 @@ from api_util.digital_ir import (
     text_layer_of,
 )
 
-#: The docproc version this writer emits: v1 with asks 3 and 13 (the ATRIUM proposal).
+#: The docproc version this writer emits: 1.1, the draft in ARUP-CAS/aiscr-docs-pipeline#21.
 DOCPROC_VERSION = "1.1"
 
 #: The AMČR distribution name of docproc (#84 §4).
 DISTRIBUTION = "atr/docproc-json"
 
-#: Routes of `metadata.routing.pages[].route` (#84 §7, H15).
-ROUTE_TEXT_LAYER = "text-layer"
+#: Routes of `metadata.routing.pages[].route` (docproc 1.1; #84 §7, H15).
+ROUTE_DIGITAL = "digital-convert"
 ROUTE_ATR = "atr"
 ROUTE_EMPTY = "empty"
+
+#: `text_layer_verdict` of a page digital-convert reads, and of an empty page (docproc 1.1).
+VERDICT_DIGITAL = "digital"
+VERDICT_BLANK = "blank"
+VERDICT_NONE = "none"
 
 #: digital-convert's decode verdicts, as line flags (`atrium_vocab.DECODE_FLAGS`).
 DECODE_FLAGS: Tuple[str, ...] = ("decode:garbled", "decode:inverted")
@@ -119,6 +135,11 @@ SOURCE_FORMATS: Dict[str, str] = {
 }
 
 _SCHEMAS = Path(__file__).resolve().parent.parent / "schemas" / "docproc"
+#: The docproc 1.1 draft, verbatim (ARUP-CAS/aiscr-docs-pipeline@ad08eb2), and the same without the
+#: geometry it requires, for documents that have none (`tools/docproc_flow.py`).
+SCHEMA = _SCHEMAS / "1.1" / "docproc.schema.json"
+FLOW_SCHEMA = _SCHEMAS / "1.1" / "docproc.flow.schema.json"
+#: Before 1.1: the ATR's schema of 10 November 2026 and ÚFAL's proposal on it (history only).
 PROPOSAL_SCHEMA = _SCHEMAS / "document.atrium-proposal.schema.json"
 ACTUAL_SCHEMA = _SCHEMAS / "document.actual.schema.json"
 
@@ -128,7 +149,8 @@ class DocprocError(ValueError):
 
 
 def source_format(document: DigitalDocument) -> str:
-    """`pdf-scanned` when no page's text layer is used, else `pdf-digital` (a mixed PDF too)."""
+    """`pdf-scanned` when no page's text layer is used, else `pdf-digital` (a mixed PDF too). Not in
+    docproc 1.1 (no `sourceFormat`): the paradata and `/describe` still say it."""
     if document.kind == "pdf" or not document.kind:
         used = any(not page.needs_ocr and page.lines for page in document.pages)
         return "pdf-digital" if used else "pdf-scanned"
@@ -141,7 +163,29 @@ def route(page: DigitalPage) -> str:
         return ROUTE_ATR
     if not page.lines:
         return ROUTE_EMPTY
-    return ROUTE_TEXT_LAYER
+    return ROUTE_DIGITAL
+
+
+def verdict(page: DigitalPage) -> str:
+    """The page's `text_layer_verdict` in the routing (docproc 1.1): `digital` when digital-convert
+    reads it, `blank` when it is empty, else its own verdict (`digital_ir.text_layer_of`; a page the
+    ATR reads is never `blank`: it shows something)."""
+    where = route(page)
+    if where == ROUTE_DIGITAL:
+        return VERDICT_DIGITAL
+    if where == ROUTE_EMPTY:
+        return VERDICT_BLANK
+    found = text_layer_of(page)
+    return VERDICT_NONE if found == VERDICT_BLANK else found
+
+
+def reason(page: DigitalPage) -> Optional[str]:
+    """Why a page goes to the ATR: its codes, then a colon and why in words; None for any other page."""
+    if route(page) != ROUTE_ATR:
+        return None
+    codes = ",".join(page.needs_ocr_codes) or "needs_atr"
+    words = (page.needs_ocr_reason or "").strip()
+    return f"{codes}: {words}" if words else codes
 
 
 def _union(boxes: Sequence[Sequence[float]]) -> Optional[List[float]]:
@@ -291,6 +335,7 @@ def _figure_text_block(
         block["bbox"] = bbox
     block["readingOrder"] = reading_order
     block["confidence"] = 1.0  # native text extraction, as every other text block
+    block["readingOrderRole"] = "figure-text"  # docproc 1.1: a figure's labels, kept out of prose
     block["parent"] = figure["id"]
     block["content"] = "\n".join(line.text for line in lines)
     block["lines"] = [_line(line, place) for line in lines]
@@ -350,6 +395,7 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
     for caption, key in captions:
         target = targets.get(key)
         if target is not None:
+            caption["readingOrderRole"] = "caption"
             caption["parentBlockId"] = target["id"]
             target["captionBlockId"] = caption["id"]
         else:  # its figure or table is not written: a paragraph again
@@ -361,13 +407,12 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         out["width"] = round(float(width), 3)
         out["height"] = round(float(height), 3)
         out["coordinateUnit"] = "pt" if page.unit in ("pt", "", None) else "px"
+        rotation = getattr(page.frame, "rotation", None) if page.frame is not None else None
+        if rotation in (0, 90, 180, 270):
+            out["rotation"] = int(rotation)
         if page.user_unit:
             out["userUnit"] = page.user_unit
     out["blocks"] = blocks
-    out["textLayer"] = text_layer_of(page)
-    if page.needs_ocr:
-        out["needsAtr"] = True
-        out["needsAtrReason"] = page.needs_ocr_reason or "the page's text layer cannot be used"
     return out
 
 
@@ -389,27 +434,27 @@ def build_docproc(document: DigitalDocument) -> Dict[str, Any]:
     pages = [
         _page(page, pictures)
         for page, pictures in zip(document.pages, shown, strict=True)
-        if route(page) != ROUTE_EMPTY
+        if route(page) == ROUTE_DIGITAL
     ]
-    routing = [
-        {
+    routing = []
+    for page in document.pages:
+        entry: Dict[str, Any] = {
             "page": page.page_index,
             "route": route(page),
-            # whether the page's own text layer is what its text comes from
-            "text_layer": route(page) == ROUTE_TEXT_LAYER,
+            "text_layer_verdict": verdict(page),
+            "forced": False,  # the pipeline forces pages (aiscr-docs-pipeline#22), not digital-convert
         }
-        for page in document.pages
-    ]
-    by_route: Dict[str, int] = {}
-    for entry in routing:
-        by_route[entry["route"]] = by_route.get(entry["route"], 0) + 1
-    out: Dict[str, Any] = {"version": DOCPROC_VERSION, "sourceFormat": source_format(document)}
+        why = reason(page)
+        if why:
+            entry["reason"] = why
+        routing.append(entry)
+    out: Dict[str, Any] = {"version": DOCPROC_VERSION, "pageCount": len(document.pages)}
     language = _language(document)
     if language:
         out["documentLanguage"] = language
+    out["metadata"] = {"routing": {"pages": routing}}
     out["pages"] = pages
-    out["metadata"] = {"routing": {"pages": routing, "counts": {"by_route": by_route}}}
-    validate(out)
+    validate(out, strict=document.kind == "pdf")
     return out
 
 
@@ -437,6 +482,31 @@ def needs_atr(docproc: Dict[str, Any]) -> bool:
     return any(entry.get("route") == ROUTE_ATR for entry in docproc["metadata"]["routing"]["pages"])
 
 
+def atr_pages(docproc: Dict[str, Any]) -> Dict[int, str]:
+    """The pages routed `atr`, each with its reason codes (the part of `reason` before the colon): what
+    the pipeline forces by default."""
+    return {
+        int(entry["page"]): str(entry.get("reason") or "needs_atr").split(":", 1)[0]
+        for entry in docproc["metadata"]["routing"]["pages"]
+        if entry.get("route") == ROUTE_ATR
+    }
+
+
+def has_geometry(docproc: Dict[str, Any]) -> bool:
+    """Whether every page has its size and every block its box: what the 1.1 draft requires."""
+    return all(
+        page.get("width")
+        and page.get("height")
+        and all("bbox" in block for block in page.get("blocks") or [])
+        for page in docproc.get("pages") or []
+    )
+
+
+def schema_of(docproc: Dict[str, Any]) -> Path:
+    """The schema a docproc validates against: the 1.1 draft, or the flow profile without geometry."""
+    return SCHEMA if has_geometry(docproc) else FLOW_SCHEMA
+
+
 @lru_cache(maxsize=2)
 def _validator(path: str):
     import jsonschema  # noqa: PLC0415  (requirements.txt; the gate never passes without it)
@@ -445,17 +515,18 @@ def _validator(path: str):
     return jsonschema.Draft202012Validator(schema)
 
 
-def problems(docproc: Dict[str, Any], schema: Path = PROPOSAL_SCHEMA) -> List[str]:
-    """Every schema problem of `docproc` against `schema` (the proposal by default)."""
+def problems(docproc: Dict[str, Any], schema: Optional[Path] = None) -> List[str]:
+    """Every schema problem of `docproc` against `schema` (by default `schema_of(docproc)`)."""
     return [
         f"{error.json_path}: {error.message}"
-        for error in _validator(str(schema)).iter_errors(docproc)
+        for error in _validator(str(schema or schema_of(docproc))).iter_errors(docproc)
     ]
 
 
-def validate(docproc: Dict[str, Any]) -> None:
-    """Raise `DocprocError` when `docproc` does not validate against the proposal schema."""
-    found = problems(docproc)
+def validate(docproc: Dict[str, Any], strict: bool = False) -> None:
+    """Raise `DocprocError` when `docproc` does not validate: against the 1.1 draft when `strict` (a PDF)
+    or when it has its geometry, else against the flow profile."""
+    found = problems(docproc, SCHEMA if strict else None)
     if found:
         raise DocprocError("the docproc does not validate: " + "; ".join(found[:5]))
 
@@ -464,17 +535,24 @@ __all__ = [
     "ACTUAL_SCHEMA",
     "DISTRIBUTION",
     "DOCPROC_VERSION",
+    "FLOW_SCHEMA",
     "PROPOSAL_SCHEMA",
     "ROUTE_ATR",
+    "ROUTE_DIGITAL",
     "ROUTE_EMPTY",
-    "ROUTE_TEXT_LAYER",
+    "SCHEMA",
     "DocprocError",
+    "atr_pages",
     "build_docproc",
     "figure_pages",
     "figures_without_box",
+    "has_geometry",
     "needs_atr",
     "problems",
+    "reason",
     "route",
+    "schema_of",
     "source_format",
     "validate",
+    "verdict",
 ]

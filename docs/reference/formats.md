@@ -12,14 +12,14 @@ upload is read as what it is; for plain text it chooses the dialect (`.csv`, `.t
 Each type takes one of two workflows:
 
 * **visual**: a document with pages. Every page gets a text-layer verdict, and a PDF page whose text cannot be
-  used is `needsAtr`, so the whole document goes to the ATR with that page forced. An office document keeps its
-  native text and takes its pages from a LibreOffice rendering (see below); a page of it with no text of its own
-  that shows a picture is `needsAtr` too, as a PDF page without text is. Each picture is a `figure` block: with the
+  used is routed `atr` with its reason, so the pipeline forces it to the ATR (docproc 1.1). An office document keeps
+  its native text and takes its pages from a LibreOffice rendering (see below); a page of it with no text of its own
+  that shows a picture is routed `atr` too, as a PDF page without text is. Each picture is a `figure` block: with the
   forced pages, the pages holding one are the ones for page-classification.
 * **textual**: text with nothing to render, extracted as it is. It has no page geometry and never goes to the
   ATR, only straight to scoring.
 
-| Input | Workflow | Recognised by                        | Text from                                                                   | `sourceFormat` | Pages                                                | Geometry                             |
+| Input | Workflow | Recognised by                        | Text from                                                                   | format (≤ 1.0) | Pages                                                | Geometry                             |
 |-------|----------|--------------------------------------|-----------------------------------------------------------------------------|----------------|------------------------------------------------------|--------------------------------------|
 | PDF   | visual   | `%PDF-`                              | `digital_pdf.py` (pdfplumber, pypdfium2)                                    | `pdf-digital`  | PDF pages, named by `/PageLabels` (`i`, `ii`, `A-1`) | exact boxes, points, top-left origin |
 | DOCX  | visual   | ZIP with `word/document.xml`         | `digital_docx.py` (python-docx, lxml)                                       | `docx`         | the rendering's pages                                | boxes measured on the rendering      |
@@ -34,10 +34,10 @@ Each type takes one of two workflows:
 | TSV   | textual  | text named `.tsv`/`.tab`             | `digital_text.py`                                                           | `tsv`          | one                                                  | none                                 |
 | JSON  | textual  | text named `.json`                   | `digital_text.py` (the standard `json` module)                              | `json`         | one                                                  | none                                 |
 
-* **`sourceFormat` of a PDF** is `pdf-scanned` when no page's text layer is used (every page needs the ATR),
-  else `pdf-digital`, a mixed PDF too. `txt`, `csv`, `tsv` and `json` are values this repository's schema copy adds
-  to the ATR's list.
-* **A PDF page for the ATR** (`needsAtr`, routed `atr`): no text layer, a prior OCR layer (invisible text), a
+* **The format column** is what docproc's `sourceFormat` said until 1.1, which has none: the original's media type
+  is the paradata's (`encodingFormat`), and `/reformat`'s `reader` says the workflow. A PDF was `pdf-scanned` when
+  no page's text layer was used, else `pdf-digital`, a mixed PDF too.
+* **A PDF page for the ATR** (routed `atr`, with its reason's codes): no text layer, a prior OCR layer (invisible text), a
   layer that does not decode (`garbled`: mojibake, or lines over 15 % unmapped glyphs), and since 2.1.0-beta a page
   whose words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two words
   or more; `garbled`, reason `lost letters: …`), counted over all of its lines, its running header and footer
@@ -133,9 +133,9 @@ Each type takes one of two workflows:
   * Each page then gets the PDF page's decode verdicts as flags, but its text is what the XML holds: a layer that
     does not decode never sends an office page to the ATR. What does is the PDF rule (atrium-project#84 decision
     3): a page with **no text of its own that shows a picture**, that is no line outside its running header and
-    footer, and at least one picture (24 pt or more, not a repeated logo, or a drawing). Such a page is `needsAtr`,
-    routed `atr`, and the whole document goes to the ATR, as the rendered PDF: a scan pasted into a report is the
-    usual case. Its `textLayer` stays the rendering's. A page of a table, a chart or a text box alone keeps its
+    footer, and at least one picture (24 pt or more, not a repeated logo, or a drawing). Such a page is routed `atr`
+    (`picture_only`), and the ATR reads it from the rendered PDF: a scan pasted into a report is the usual case. Its
+    `text_layer_verdict` stays the rendering's. A page of a table, a chart or a text box alone keeps its
     text (they are the page's own text); a rule, a page border or a repeated logo sends no page; a page with nothing
     on it is `empty`. ODT and RTF follow the same rule; their headers and footers are not read.
   * Each picture a page shows is a `figure` block after its text and table blocks (decision 6): a raster image of
@@ -190,14 +190,14 @@ Each type takes one of two workflows:
     (`LIBREOFFICE_TIMEOUT_S`). `LIBREOFFICE_BIN` names the binary (default: `soffice` or
     `libreoffice` on `PATH`).
   * The paradata name the original file by its SHA-512, so the run describes the file that
-    was uploaded, not the converted or rendered one. `sourceFormat` is the original's.
+    was uploaded, not the converted or rendered one, with its media type.
   * LibreOffice is listed among the run's components with its version, as a fact.
   * A spreadsheet's conversion sets the profile's locale (cs-CZ, above); a rendering sets none.
   * Without LibreOffice an office document, an XLSX or an XLS fails with `dependency_missing` (HTTP 501, CLI exit
     2). PDF, ODS and the text-only inputs still work.
 * **The OCR-layer census of a PDF** (pypdfium2) decides whether a page's text layer is a prior OCR run. It fails
   closed: without pypdfium2 a PDF fails with `dependency_missing` (HTTP 501, CLI exit 2), and a page whose census
-  cannot be taken keeps its words and goes to the ATR (`none`, `needsAtr`, its reason naming the census). Until
+  cannot be taken keeps its words and goes to the ATR (`none`, routed `atr`, its reason `census_failed`). Until
   v2.0.2-beta such a page passed as born-digital text.
 
 ## What the docproc holds
@@ -217,8 +217,8 @@ Each type takes one of two workflows:
 | Tables                    | ruled; unruled of 3+ lined-up columns (gutters)        | tables, merged cells, one per page they reach                      | cells as lines           | — (follow-up)    | — (rows as lines)                          | `type: table`, `cellGrid` (`tables[]` + `cells[].group_id`)              |
 | Bounding boxes, page size | exact, points, top-left origin                         | measured on the rendering, points                                  | the same                 | none             | none                                       | block and line `bbox`, `bboxPrecision`, page `width`/`height` (`canvas`) |
 | Graphics                  | photos 1-90 %, drawings 3-90 % of the page, merged     | pictures; charts, SmartArt, shapes, OLE, boxed                     | the rendering's pictures | —                | —                                          | `figure` blocks with their `bbox`, no `imageRef` (decision 6)            |
-| Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never `needsAtr`)                                | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`, page `textLayer`, `needsAtr`             |
-| A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | page `needsAtr`, `needsAtrReason`; routing `atr`                         |
+| Untrustworthy text        | mojibake, unmapped glyphs, lost letters, no layer, OCR | decode flag only (never routed `atr`)                              | the same                 | decode flag only | decode flag only                           | line `flags: [decode:garbled]`; routing `text_layer_verdict`, `atr`      |
+| A page for the ATR        | no usable text layer                                   | no text of its own, and a picture                                  | the same                 | never            | never                                      | routing `atr` with its `reason` (codes, then why)                        |
 
 * **The engine.** The light engine uses `requirements_digital.txt`: permissive licences, no models, no network, no
   OCR. (The opt-in Docling engine is on the `research` branch since 2.1.0-beta.)
@@ -226,5 +226,6 @@ Each type takes one of two workflows:
   /Rotate, in 1/72 inch × UserUnit, and `userUnit` is written when it is not 1. They are checked against pdfium's
   rendering of rotated, cropped and offset pages.
 * **Output gate.** A docproc is never written if it fails any of these:
-  * the proposal schema (`schemas/docproc/document.atrium-proposal.schema.json`);
+  * the docproc 1.1 draft (`schemas/docproc/1.1/docproc.schema.json`), or for a document without page geometry its
+    flow profile (`docproc.flow.schema.json`);
   * the seed digest check.

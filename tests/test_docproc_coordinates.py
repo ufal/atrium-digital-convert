@@ -158,7 +158,7 @@ def test_a_blank_page_is_routed_empty_and_keeps_the_document_off_the_atr(tmp_pat
     docproc = _docproc(tmp_path, mf._serialize_pdf(objects))
     assert [page["pageNumber"] for page in docproc["pages"]] == [1]
     assert [(row["page"], row["route"]) for row in docproc["metadata"]["routing"]["pages"]] == [
-        (1, "text-layer"),
+        (1, "digital-convert"),
         (2, "empty"),
     ]
     assert not docproc_writer.needs_atr(docproc)

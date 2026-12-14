@@ -6,13 +6,13 @@
   "runner_ref": "",
   "docker_image": "",
   "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
-  "run_id": "261210-183838",
-  "run_uuid": "urn:uuid:5686f6c8-2da2-4fca-908d-bbd0c09a4939",
+  "run_id": "261214-193248",
+  "run_uuid": "urn:uuid:bf2180ac-d5af-425b-ac03-2e55fc5c4bd3",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-12-10T18:38:38.990606+00:00",
-  "end_time": "2026-12-10T18:38:39.135852+00:00",
-  "duration_seconds": 0.145,
+  "start_time": "2026-12-14T19:32:48.864932+00:00",
+  "end_time": "2026-12-14T19:32:49.004756+00:00",
+  "duration_seconds": 0.14,
   "config": {
     "engine": "light"
   },
@@ -70,6 +70,8 @@
       "written_as": "figure child block (.t0)"
     },
     "spatial_images_num": 0,
+    "figures_dropped_background": 4,
+    "images_clipped": 4,
     "lost_letters": {
       "word_share": 0.05,
       "min_words": 2,
@@ -101,7 +103,7 @@
   "inputs": [
     {
       "name": "original",
-      "sha512": "d8eec01ce60a51f08bbfa49149333440424eb0fdc3984ab99cb9a9fb56cba32b96b986c51c25919f6f97155a56c82c06ad78ad7264b7ab71f726de65b00fdc90",
+      "sha512": "47f45b4479bf35aa4b4d435b22752f384c2661b4a42fa11e192e4d88eb99fae7870e8012ac4ecce7b493b0ded6eff6e2d0ea4178cf21795090eb95ff932edf7d",
       "media_type": "application/pdf",
       "stored": true
     }
@@ -109,7 +111,7 @@
   "outputs": [
     {
       "name": "atr/docproc-json",
-      "sha512": "4eb200ed908b8092b7e1b42656c6f1fed5154dd00c214f18e757131fbd63c8731991b17c85a757b9d2f7aa0d800a45888099becc1eaaae23e2bf597b151cc1cb",
+      "sha512": "da41b24f487da128677bda4a0da6100addf231f36f985f03c527cb4d91ebf7f4d7675f4a466117d594016e6792e1cc884ff49105cf21ed6286cfac70cd549d0e",
       "media_type": "application/json",
       "stored": false
     }
@@ -144,7 +146,7 @@
       "docproc_json": 1
     },
     "performance_per_minute": {
-      "docproc_json": 413.0923
+      "docproc_json": 429.1109
     }
   },
   "skipped_files_detail": [],

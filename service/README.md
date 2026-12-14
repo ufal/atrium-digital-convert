@@ -113,19 +113,22 @@ before the conversion (422 `invalid_paradata_job`). A re-run of the conversion o
 answers 409. A call never reads `ATRIUM_PARADATA_JOB`; the command line adds its run to that file with
 `--paradata-dir`. `/describe` (parked) does not take it.
 
-**The text layer.** Every page in `pages[]` carries the converter's verdict in `textLayer`:
+**The text layer.** Every page of the original has its entry in `metadata.routing.pages[]` (docproc 1.1, the draft
+in ARUP-CAS/aiscr-docs-pipeline#21): its `route`, its `text_layer_verdict`, `forced: false` and, for a page routed
+`atr`, its `reason`. The converter's verdict is:
 
 * `digital`: the layer decodes;
 * `garbled`: the layer does not decode (CP1250 read as CP1252, U+FFFD and control characters);
 * `ocr`: a prior OCR run;
 * `none`: no text layer.
 
-A PDF's `garbled`, `ocr` and `none` pages also carry `needsAtr: true` with a `needsAtrReason`, and are routed `atr`
-in `metadata.routing.pages[]`; an empty page is routed `empty` and is not in `pages[]`. No document is refused for
+A PDF's `garbled`, `ocr` and `none` pages are routed `atr` with their `reason` (codes such as `no_text_layer`,
+`suspected_ocr_layer`, `undecodable_text`, `lost_letters`, then why); a page digital-convert reads is routed
+`digital-convert` (`digital`), an empty one `empty` (`blank`), and is not in `pages[]`. No document is refused for
 its pages. An office document (DOCX, DOC, ODT, RTF) keeps its own text, read in full from its XML, but the PDF rule
 holds for it too: a page with no text of its own (no line outside its running header and footer) that shows a
 picture goes to the ATR, a pasted scan the usual case. A page of a table, a chart or a text box alone keeps its text.
-Its `textLayer` stays the rendering's (`digital` or `none`). A rule, a page border or a repeated logo alone sends no
+Its `text_layer_verdict` stays the rendering's (`digital` or `none`), its reason `picture_only`. A rule, a page border or a repeated logo alone sends no
 page, and a page with nothing on it is `empty`.
 
 **What a page shows.** Each picture is a `figure` block after the page's text and table blocks. In a PDF, raster
@@ -218,9 +221,9 @@ checks this table against `tool_limits.py` and `.env.example`.
 
 A limit that would cut content fails the call: nothing partial is returned. Read these before using the result:
 
-- `needsAtr` pages are routed `atr`: a PDF's pages with no usable text layer, and an office document's pages with
-  no text of their own that show a picture. The ATR's docproc is then the stored one, and this docproc is an
-  intermediate (`stored: false` in the paradata).
+- Pages routed `atr`: a PDF's pages with no usable text layer, and an office document's pages with no text of
+  their own that show a picture. The pipeline forces them to the ATR and stores a docproc assembled one source per
+  page; this docproc is then an intermediate (`stored: false` in the paradata).
 - An office page with text keeps its text as the XML holds it: text inside a picture on such a page (a photo of a
   page beside a paragraph, a scan with a caption) is not read; the picture is a figure block, for
   page-classification.
@@ -236,7 +239,7 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 - A PDF page whose fonts do not map to Unicode for some letters goes to the ATR when 5 % of its words, two or more,
   lost a letter (`LOST_LETTER_WORD_SHARE`, its running header and footer counted); below that it keeps its text
   layer, the lost letters shown as U+FFFD. A layer that does not decode at all is `garbled` and goes to the ATR
-  (`needsAtr`). When half of a PDF's text-layer pages are `garbled` (`LOST_LETTER_DOCUMENT_SHARE`), all its
+  (routed `atr`). When half of a PDF's text-layer pages are `garbled` (`LOST_LETTER_DOCUMENT_SHARE`), all its
   text-layer pages with a letter go.
 - An unruled table of two columns is read by column; unruled tables of three or more columns (centred cells, cells
   that run together and cells of two lines included), letter-spaced captions and doubled letters are repaired.
@@ -279,7 +282,7 @@ listed under [Limits](#limits); `.env.example` is the complete ledger.
    (`text_formats.py`, vendored byte-identical; `digital_text.py`), DOC after a headless
    LibreOffice conversion with a throw-away profile (`digital_legacy.py`), and an XLSX or XLS as
    the ODS LibreOffice makes of it, displayed in cs-CZ (every cell as the sheet shows it).
-3. **Check the text layer** — decode sanity per line, `needsAtr` per page; no document is refused for its pages.
+3. **Check the text layer** — decode sanity per line, a route and its reason per page; no document is refused for its pages.
 4. **Build and gate the docproc** — `api_util/docproc_writer.py`, validated against its schema
    (`schemas/docproc/`); a docproc that fails is never returned. The paradata name the original and the docproc by SHA-512 and list the
    components that ran, each with its own terms (`para_config.txt`).

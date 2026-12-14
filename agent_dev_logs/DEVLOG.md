@@ -2239,3 +2239,26 @@ Documentation only; no code, test or configuration change.
 * **Tests:** `tests/test_original_name.py`; `tests/test_docproc_writer.py` (the two pages measured as displayed).
   The fast lane gives 1106 passed, 6 skipped; ruff is clean; `make_fixtures.py --verify` passes.
 * **Not pushed;** the pins move after the hub merges.
+
+## 2026-12-14 (second round) — docproc 1.1 (ARUP-CAS/aiscr-docs-pipeline#21, #22)
+
+* **Asked (motyc, 12-13, aiscr-docs-pipeline#17 and #22):** can the pipeline build the docproc 1.1 draft from our
+  output, can ocr-postprocess read it; can digital-convert tell when the only text beside a figure is a header,
+  footer or caption. **The user (12-14):** move the tools, the hub docs, GHP, GHA and tests to 1.1; the PRs merge
+  before the cluster checks run.
+* **Built (not pushed):**
+  * `schemas/docproc/1.1/docproc.schema.json`, a verbatim copy of the draft at `ad08eb2` (its example beside it),
+    and `docproc.flow.schema.json`, the same without the page sizes and block boxes it requires
+    (`tools/docproc_flow.py`), for a text-only input, a spreadsheet or an office drawing the rendering could not
+    box. A PDF always meets the draft (`validate(strict=True)`).
+  * The writer: `pageCount`; routing `{page, route: digital-convert|atr|empty, text_layer_verdict, forced: false,
+    reason}` with stable reason codes (`digital_to_json.REASON_CODES`, then the words); no `sourceFormat`, no
+    `routing.counts`, no page `textLayer`/`needsAtr`; `rotation`; `.t0` figure text `readingOrderRole: figure-text`,
+    linked captions `readingOrderRole: caption`. An `atr` page is in the routing only: a listed `atr` page is
+    always the ATR's, so an unassembled docproc cannot pass for a stored one.
+  * `service/api.py` descriptions, `service/openapi.json` re-exported; README, the schema README, the formats,
+    paradata, parked and how-it-works pages, `service/README.md`; the samples regenerated (the three superseded
+    paradata files removed).
+* **Open, for the meeting (not GitHub):** whether 1.1 should cover documents without geometry (#17).
+* **Tests:** the fast lane is green; `tests/test_docproc_writer.py` pins the copy's digest and the flow profile.
+* **Also:** the hub's shared modules re-vendored (docproc 1.1's page selection, the `docproc-atr` stand-in name).

@@ -82,7 +82,7 @@ The response is `/reformat`'s plus `document` (the converter's development dict)
     that draws nothing, or a page whose only text is its running header or footer over images covering at least
     `FURNITURE_ONLY_IMAGE_COVERAGE` of it, or over images that cannot be measured), `blank` (an empty page: nothing
     on a page of a format without page images, or nothing rendered on a PDF page);
-  * `needs_atr`, `needs_atr_reason` (docproc's `needsAtr`, `needsAtrReason`);
+  * `needs_atr`, `needs_atr_reason` (docproc's routing: route `atr` and its `reason`);
   * `decode`: the converter's decode check: `decode_score` (how the characters decode, not how the text reads),
     `lines_by_flag` (`decode:garbled`, `decode:inverted`), `lines_decoded`;
   * `route` and `route_reason`, below;
@@ -116,5 +116,5 @@ text is its running header or footer goes where a text-bearing page type (`DRAW_
 sends it. Categories are read through the page-category facets of `atrium_vocab.COLLECTIONS`, so a category added to
 the registry is routed without a code change.
 
-In the pipeline no route is taken from this report: digital-convert's docproc marks the pages that need the ATR
-(`needsAtr`), and the pipeline's own steps classify the pages and score the lines.
+In the pipeline no route is taken from this report: digital-convert's docproc routes the pages that need the ATR
+(`atr`, with a reason), and the pipeline's own steps classify the pages and score the lines.

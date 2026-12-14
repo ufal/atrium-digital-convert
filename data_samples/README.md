@@ -8,7 +8,8 @@
 
 The three PDFs in [`pdf/`](pdf) were made by [`pdf/make_synthetic_pdfs.py`](pdf/make_synthetic_pdfs.py)
 (reportlab, Pillow and pypdf with the DejaVu and Liberation fonts; deterministic). Each page is
-built to show one thing the converter decides. The verdict column is the docproc's `pages[].textLayer`, from the
+built to show one thing the converter decides. The verdict column is the docproc's routing
+`text_layer_verdict` (docproc 1.1: `digital` for a page digital-convert reads, else the page's own), from the
 light engine.
 
 | Document       | Page (label) | What the page is                                                                     | Verdict   |
@@ -33,8 +34,7 @@ light engine.
 Page 2 of `CTX000000006` is `garbled` and goes to the ATR again: 8 of its 46 words (17 %), its running
 header and footer counted, lost a letter, at least `LOST_LETTER_WORD_SHARE` (5 %; #5, 12-08 and 12-10). Since
 `LOST_LETTER_DOCUMENT_SHARE` (12-10), page 1 goes with the rest: 3 of the document's 4 text-layer pages are
-`garbled`, at least 50 %, so one engine reads the whole document, and with no page's text layer used its
-`sourceFormat` is `pdf-scanned`. The caption on page 4 of `CTX000000004` is letter-spaced in the PDF, and the
+`garbled`, at least 50 %, so one engine reads the whole document: every page is routed `atr`. The caption on page 4 of `CTX000000004` is letter-spaced in the PDF, and the
 converter joins it into words; the caption on page 7 is a `caption` block linked to its figure (12-10).
 
 ## The outputs

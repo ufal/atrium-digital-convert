@@ -1,10 +1,13 @@
 """tests/test_docproc_writer.py — digital-convert's docproc and the schema it is written against.
 
 Since ARÚP's output contract of 12 November 2026 (atrium-project#84 §1) digital-convert writes
-docproc (`atr/docproc-json`), not the record. `schemas/docproc/document.actual.schema.json` is the
-ATR's schema as delivered (#84 comment 1); `document.atrium-proposal.schema.json` is that schema
-with asks 3 and 13 applied (`tools/docproc_proposal.py`). These tests pin the two together and
-the writer to the proposal.
+docproc (`atr/docproc-json`), not the record. It writes docproc 1.1, the draft in
+ARUP-CAS/aiscr-docs-pipeline#21 (pending #22): `schemas/docproc/1.1/docproc.schema.json` is a verbatim
+copy of it, and `docproc.flow.schema.json` the same without the geometry it requires
+(`tools/docproc_flow.py`), for documents that have none. These tests pin the copies and the writer to
+them. `schemas/docproc/document.actual.schema.json` (the ATR's schema as delivered, #84 comment 1) and
+`document.atrium-proposal.schema.json` (asks 3 and 13 applied, `tools/docproc_proposal.py`) stay as the
+history of the asks, pinned together as before.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tests" / "fixtures" / "digital"))
 
+import docproc_flow  # noqa: E402
 import docproc_proposal  # noqa: E402
 
 from api_util import digital_to_json as d2j  # noqa: E402
@@ -95,6 +99,39 @@ def test_the_proposal_changes_only_what_the_asks_name():
     } == {k: v for k, v in actual["properties"].items() if k not in ("pipeline", "sourceFormat")}
 
 
+def test_the_vendored_draft_is_the_one_of_ad08eb2():
+    """A verbatim copy of ARUP-CAS/aiscr-docs-pipeline@ad08eb2 (PR #21): never edited here; a new
+    revision is copied, and this digest moves with it."""
+    import hashlib
+
+    data = docproc_writer.SCHEMA.read_bytes()
+    assert (
+        hashlib.sha256(data).hexdigest()
+        == "ef1afb1b151628470c6302afb92b6b563c37b92c689e6897dede2147eddb62c8"
+    )
+    assert json.loads(data)["properties"]["version"] == {"const": "1.1"}
+
+
+def test_the_flow_profile_is_the_draft_without_its_geometry_only():
+    """`docproc.flow.schema.json` is exactly what `tools/docproc_flow.py` derives: the draft with
+    `Page.required` and `Block.required` relaxed, nothing else."""
+    draft, flow = _load(docproc_writer.SCHEMA), _load(docproc_writer.FLOW_SCHEMA)
+    assert flow == docproc_flow.flow()
+    assert flow["$defs"]["Page"]["required"] == ["pageNumber", "blocks"]
+    assert flow["$defs"]["Block"]["required"] == ["id", "type", "readingOrder"]
+    for schema in (draft, flow):
+        for key in ("title", "description", "$comment"):
+            schema.pop(key, None)
+        del schema["$defs"]["Page"]["required"], schema["$defs"]["Block"]["required"]
+    assert flow == draft
+
+
+def test_the_drafts_example_validates_against_the_copy():
+    example = _load(docproc_writer.SCHEMA.parent / "examples" / "mixed-six-pages.json")
+    assert docproc_writer.problems(example, docproc_writer.SCHEMA) == []
+    assert docproc_writer.schema_of(example) == docproc_writer.SCHEMA
+
+
 def test_the_atrs_own_output_shape_still_validates_against_the_proposal():
     """The proposal only widens: a document the ATR emits today stays valid."""
     atr = {
@@ -122,7 +159,9 @@ def test_the_atrs_own_output_shape_still_validates_against_the_proposal():
         "metadata": {"routing": {"pages": [{"page": 1, "route": "ocr", "text_layer": False}]}},
     }
     assert docproc_writer.problems(atr, docproc_writer.ACTUAL_SCHEMA) == []
-    assert docproc_writer.problems(atr) == []
+    assert docproc_writer.problems(atr, docproc_writer.PROPOSAL_SCHEMA) == []
+    # docproc 1.1 has no run data, no `sourceFormat` and the routes `digital-convert`, `atr`, `empty`
+    assert docproc_writer.problems(atr, docproc_writer.SCHEMA) != []
 
 
 # ── the writer ─────────────────────────────────────────────────────────────────────────────
@@ -162,23 +201,40 @@ def test_a_block_is_its_lines_and_its_box_their_union(fixtures):
             assert block["bbox"][3] == max(line["bbox"][3] for line in lines)
 
 
-def test_every_page_is_routed_and_an_empty_one_is_not_listed(fixtures):
-    """H15: every page 1..N is in `pages[]` or routed `empty`; the image-only fixture's plate and
-    blank page need the ATR or nothing."""
+def test_every_page_is_routed_once_and_only_its_own_pages_are_listed(fixtures):
+    """H15, docproc 1.1: every page 1..`pageCount` is routed once; `pages[]` holds the pages
+    digital-convert reads, not the empty one, nor an `atr` page on which it found nothing."""
     docproc = _docproc(fixtures / "image_only.pdf")
     routing = docproc["metadata"]["routing"]["pages"]
-    assert [r["page"] for r in routing] == [1, 2, 3]
+    assert docproc["pageCount"] == 3 and [r["page"] for r in routing] == [1, 2, 3]
     listed = {p["pageNumber"] for p in docproc["pages"]}
-    assert listed == {r["page"] for r in routing if r["route"] != "empty"}
-    assert routing[0] == {"page": 1, "route": "text-layer", "text_layer": True}
+    assert listed == {r["page"] for r in routing if r["route"] == "digital-convert"}
+    assert routing[0] == {
+        "page": 1,
+        "route": "digital-convert",
+        "text_layer_verdict": "digital",
+        "forced": False,
+    }
+    assert (routing[1]["route"], routing[1]["text_layer_verdict"]) == ("atr", "none")
+    assert routing[1]["reason"].startswith("no_text_layer: ")
+    assert routing[2] == {
+        "page": 3,
+        "route": "empty",
+        "text_layer_verdict": "blank",
+        "forced": False,
+    }
 
 
 def test_routing_says_nothing_but_the_route(fixtures):
-    """atrium-project#84 decision 6: a routing entry carries `page`, `route` and `text_layer`
-    only; what a page shows besides its text is its blocks (`figure`, `table`)."""
+    """atrium-project#84 decision 6, docproc 1.1: a routing entry carries `page`, `route`,
+    `text_layer_verdict` and `forced: false`, and on an `atr` page its `reason`; what a page shows
+    besides its text is its blocks (`figure`, `table`). digital-convert forces nothing."""
     for name in ("image_only.pdf", "scan_page.pdf", "minimal.pdf", "sample.csv"):
         for entry in _docproc(fixtures / name)["metadata"]["routing"]["pages"]:
-            assert set(entry) == {"page", "route", "text_layer"}, (name, entry)
+            expected = {"page", "route", "text_layer_verdict", "forced"} | (
+                {"reason"} if entry["route"] == "atr" else set()
+            )
+            assert set(entry) == expected and entry["forced"] is False, (name, entry)
 
 
 def test_each_picture_is_a_figure_block_without_an_image(fixtures):
@@ -205,8 +261,8 @@ def test_a_full_page_image_is_no_figure_but_its_page_still_goes_to_the_atr(fixtu
     still reads it, with the forced pages (decision 4)."""
     docproc = _docproc(fixtures / "image_only.pdf")
     assert docproc_writer.figure_pages(docproc) == []
-    page = next(p for p in docproc["pages"] if p["pageNumber"] == 2)
-    assert (page["blocks"], page["textLayer"], page["needsAtr"]) == ([], "none", True)
+    assert 2 not in {p["pageNumber"] for p in docproc["pages"]}, "nothing found on it: routing only"
+    assert docproc_writer.atr_pages(docproc) == {2: "no_text_layer"}
 
 
 def test_the_mixed_pdf_sends_only_its_picture_page_to_the_atr(fixtures):
@@ -214,8 +270,9 @@ def test_the_mixed_pdf_sends_only_its_picture_page_to_the_atr(fixtures):
     keep their text layer. The scan covers its page: no `figure` block (#5), the page is forced."""
     docproc = _docproc(fixtures / "scan_page.pdf")
     routing = docproc["metadata"]["routing"]["pages"]
-    assert [r["route"] for r in routing] == ["text-layer", "atr", "text-layer"]
+    assert [r["route"] for r in routing] == ["digital-convert", "atr", "digital-convert"]
     assert docproc_writer.figure_pages(docproc) == []
+    assert docproc_writer.problems(docproc, docproc_writer.SCHEMA) == [], "a PDF meets the draft"
 
 
 @pytest.mark.parametrize(
@@ -233,9 +290,10 @@ def test_a_rotated_or_cropped_text_page_is_measured_as_displayed(fixtures, name,
     producers' sizes differ."""
     docproc = _docproc(fixtures / name)
     routing = docproc["metadata"]["routing"]["pages"]
-    assert [r["route"] for r in routing] == ["text-layer", "atr", "text-layer"]
+    assert [r["route"] for r in routing] == ["digital-convert", "atr", "digital-convert"]
     page = next(p for p in docproc["pages"] if p["pageNumber"] == 1)
     assert (page["width"], page["height"]) == size
+    assert page["rotation"] == (90 if "rotated" in name else 0)
     assert page["blocks"][0]["bbox"] == first_box
 
 
@@ -243,12 +301,17 @@ def test_a_textual_input_holds_no_figure(fixtures):
     assert docproc_writer.figure_pages(_docproc(fixtures / "sample.csv")) == []
 
 
-def test_a_page_for_the_atr_says_why(fixtures):
-    for page in _docproc(fixtures / "image_only.pdf")["pages"]:
-        if page.get("needsAtr"):
-            assert page["needsAtrReason"] and page["textLayer"] in ("none", "garbled", "ocr")
-        else:
-            assert "needsAtrReason" not in page
+def test_a_page_for_the_atr_says_why_in_codes_then_words(fixtures):
+    """docproc 1.1: the routing `reason` of an `atr` page starts with its stable codes
+    (`digital_to_json.REASON_CODES`), which the pipeline passes on as `forced_reason`."""
+    for name in ("image_only.pdf", "garbled.pdf", "ocr_layer.pdf", "scan_page.pdf"):
+        for entry in _docproc(fixtures / name)["metadata"]["routing"]["pages"]:
+            if entry["route"] != "atr":
+                assert "reason" not in entry
+                continue
+            codes, _, words = entry["reason"].partition(": ")
+            assert words and set(codes.split(",")) <= set(d2j.REASON_CODES), (name, entry)
+            assert entry["text_layer_verdict"] in ("none", "garbled", "ocr", "digital")
 
 
 def test_no_run_data_is_written(fixtures):

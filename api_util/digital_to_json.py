@@ -29,11 +29,12 @@ against the bytes of the original before anything is read (`source_digest_mismat
 `verify_seed_digest()`).
 
 Since ARÚP's output contract of 12 November 2026 (atrium-project#84 §1) the output is docproc,
-the layout format the ATR writes for scanned pages: pages, blocks and lines with the text-layer
-verdict of each page and `needs_atr` where its text cannot be used (`api_util/docproc_writer.py`).
-digital-convert writes no record and refuses no document: ocr-postprocess builds the record from
-docproc. The docproc of a document with pages that need the ATR is an intermediate (`stored:
-false` in the paradata, H14): the ATR's is the stored one.
+the layout format the ATR writes for scanned pages; since docproc 1.1 (the draft in
+ARUP-CAS/aiscr-docs-pipeline#21) pages, blocks and lines, and every page's route, text-layer verdict and
+reason in its routing (`api_util/docproc_writer.py`). digital-convert writes no record and refuses no
+document: ocr-postprocess builds the record from docproc. The docproc of a document with pages that
+need the ATR is an intermediate (`stored: false` in the paradata, H14): the pipeline forces those pages
+and stores a docproc assembled one source per page.
 
 Four layers, per §2 of llm-enrich's #18 plan (this repository's name before v1.0.0-beta; the plan was
 not carried over to the new dev logs):
@@ -76,8 +77,8 @@ Detection feeds two outputs, and deliberately not a third:
     text): the decode verdict, never a line category (D18 rule 2: categories are the record
     builder's), with the line's `decode_score`. `json_to_md` drops such a line from the Markdown
     view.
-  * the page's `needsAtr` + `needsAtrReason` (in the development dict `needs_ocr` and its
-    reason) — the page goes to the ATR, and `metadata.routing` says so.
+  * the page's route `atr` and its `reason` in docproc's routing (in the development dict
+    `needs_ocr` and its reason) — the page goes to the ATR.
   * **Not** a silent repair. `decode_sanity()` returns the recovered string because it is
     the single most useful thing a human triaging the document can see, but this converter
     REPORTS; routing policy lives outside it. Rewriting text under the reader's feet would
@@ -603,6 +604,31 @@ def assign_group_ids(lines: Sequence[DigitalLine], prefix: str = "p") -> None:
         current.group_id = f"{prefix}{group_index}"
 
 
+#: Why a page goes to the ATR, as the stable codes docproc 1.1's routing `reason` starts with
+#: (ARUP-CAS/aiscr-docs-pipeline#22): the pipeline passes them on as `forced_reason`, and the prose of
+#: `needs_ocr_reason` follows them after a colon.
+REASON_NO_TEXT_LAYER = "no_text_layer"
+REASON_MOJIBAKE = "mojibake"
+REASON_UNDECODABLE = "undecodable_text"
+REASON_LOST_LETTERS = "lost_letters"
+REASON_LOST_LETTERS_DOCUMENT = "lost_letters_document"
+REASON_FURNITURE_ONLY = "furniture_only"
+REASON_CENSUS_FAILED = "census_failed"
+REASON_OCR_LAYER = "suspected_ocr_layer"
+REASON_PICTURE_ONLY = "picture_only"
+REASON_CODES = (
+    REASON_NO_TEXT_LAYER,
+    REASON_MOJIBAKE,
+    REASON_UNDECODABLE,
+    REASON_LOST_LETTERS,
+    REASON_LOST_LETTERS_DOCUMENT,
+    REASON_FURNITURE_ONLY,
+    REASON_CENSUS_FAILED,
+    REASON_OCR_LAYER,
+    REASON_PICTURE_ONLY,
+)
+
+
 def _reason_no_text(page: DigitalPage) -> str:
     drawn = []
     if page.images:
@@ -744,10 +770,12 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
     ocr-postprocess's scoring; #5 had flagged it from 10-22, at `ROUTE_DAMAGED_WORD_SHARE`.
     """
     reasons: List[str] = []
+    codes: List[str] = []
     if not page.lines:
         page.decode_score = None
         if page.text_layer == TEXT_LAYER_NONE:
             reasons.append(_reason_no_text(page))
+            codes.append(REASON_NO_TEXT_LAYER)
     else:
         scored = [ln.decode_score for ln in page.lines if ln.decode_score is not None]
         page.decode_score = round(sum(scored) / len(scored), 4) if scored else 1.0
@@ -756,6 +784,7 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
         undecodable = [ln for ln in garbled if decode_sanity(ln.text).is_undecodable]
         mojibake = [ln for ln in garbled if ln not in undecodable]
         if mojibake:
+            codes.append(REASON_MOJIBAKE)
             reasons.append(
                 f"embedded text layer does not decode: {len(mojibake)} of {len(page.lines)} "
                 f"lines carry CP1250 bytes read as CP1252 (mojibake diacritics), page "
@@ -763,6 +792,7 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
                 f"not trustworthy."
             )
         if undecodable:
+            codes.append(REASON_UNDECODABLE)
             reasons.append(
                 f"garbled text layer: {len(undecodable)} of {len(page.lines)} lines are over "
                 f"{GARBLE_CHAR_SHARE:.0%} glyphs without a Unicode mapping (U+FFFD) or control "
@@ -773,6 +803,7 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
             lost = _reason_lost_letters(page)
             if lost:
                 reasons.append(lost)
+                codes.append(REASON_LOST_LETTERS)
         if page.text_layer == TEXT_LAYER_NONE:
             # The page's content has no text layer that can be trusted: its lines are a page number
             # or a running header, or its census could not be taken. A decode score of them would
@@ -780,8 +811,10 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
             reasons.append(
                 _reason_census(page) if page.census_error else _reason_furniture_only(page)
             )
+            codes.append(REASON_CENSUS_FAILED if page.census_error else REASON_FURNITURE_ONLY)
             page.decode_score = None
     if page.text_layer == TEXT_LAYER_OCR:
+        codes.append(REASON_OCR_LAYER)
         reasons.append(
             f"the text layer is a prior OCR run: {page.invisible_text_objects} of "
             f"{page.text_objects} text objects are invisible (render mode 3) over a page "
@@ -790,12 +823,13 @@ def assess_page(page: DigitalPage, textual: bool = False, pictures: int = 0) -> 
         )
 
     if textual:
-        reasons = []
+        reasons, codes = [], []
     elif page.render_words is not None:
         picture = _reason_picture_only(page, pictures)
-        reasons = [picture] if picture else []
+        reasons, codes = ([picture], [REASON_PICTURE_ONLY]) if picture else ([], [])
     page.needs_ocr = bool(reasons)
     page.needs_ocr_reason = " ".join(reasons)
+    page.needs_ocr_codes = list(dict.fromkeys(codes))
 
 
 def _assess_document(doc: DigitalDocument) -> None:
@@ -822,6 +856,7 @@ def _assess_document(doc: DigitalDocument) -> None:
         if page.needs_ocr or not any(char.isalpha() for line in page.lines for char in line.text):
             continue
         page.needs_ocr = True
+        page.needs_ocr_codes = [REASON_LOST_LETTERS_DOCUMENT]
         page.needs_ocr_reason = (
             f"lost letters in the document: {garbled} of its {len(pages)} pages with a text layer "
             f"do not decode or lose letters to glyphs without a Unicode mapping (U+FFFD), at least "
@@ -1961,10 +1996,11 @@ def build_parser() -> argparse.ArgumentParser:
     """Exposed separately so `--help` is testable in-process (repo convention I1)."""
     parser = argparse.ArgumentParser(
         prog="digital_to_json.py",
-        description="Convert a born-digital document into docproc (atr/docproc-json; "
-        "atrium-project#84). Visual workflow: a PDF on its pages, a DOCX, DOC, ODT or RTF as its "
-        "native text on the pages of its LibreOffice rendering; each page gets a text-layer verdict "
-        "and needsAtr where its text cannot be used. Textual workflow (no pages to render, never the "
+        description="Convert a born-digital document into docproc 1.1 (atr/docproc-json; "
+        "atrium-project#84, ARUP-CAS/aiscr-docs-pipeline#21). Visual workflow: a PDF on its pages, a DOCX, "
+        "DOC, ODT or RTF as its native text on the pages of its LibreOffice rendering; every page is routed "
+        "(digital-convert, atr or empty) with its text-layer verdict, and an atr page with its reason. "
+        "Textual workflow (no pages to render, never the "
         "ATR): ODS, XLSX, XLS, TXT, CSV, TSV, JSON, extracted as they are, every cell of a sheet as "
         "it displays (an XLSX or XLS through LibreOffice, in cs-CZ; atrium-digital-convert#9). "
         "The ATRIUM record is built from the docproc by ocr-postprocess.",

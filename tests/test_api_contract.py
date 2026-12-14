@@ -329,8 +329,14 @@ def test_an_ocr_layer_pdf_is_converted_and_routed_to_the_atr():
 def test_a_garbled_page_is_flagged_not_refused():
     files = {"file": ("g.pdf", _pdf("garbled.pdf"), "application/pdf")}
     body = _conforms("/reformat", 200, client.post("/reformat", files=files))
-    page = body["docproc"]["pages"][0]
-    assert page["needsAtr"] is True and page["needsAtrReason"]
+    (entry,) = body["docproc"]["metadata"]["routing"]["pages"]
+    assert (entry["route"], entry["text_layer_verdict"], entry["forced"]) == (
+        "atr",
+        "garbled",
+        False,
+    )
+    assert entry["reason"].split(":")[0]
+    assert body["docproc"]["pages"] == [], "only the ATR's page of it is stored"
 
 
 def test_a_type_the_converter_does_not_read_is_415():

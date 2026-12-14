@@ -56,9 +56,10 @@ TEXT_LAYER_BLANK = "blank"
 #: Not an adapter's census value: a `digital` layer that Layer B's decode check
 #: (`digital_to_json.assess_page`) found does not decode, so the page is flagged `needs_ocr`.
 TEXT_LAYER_GARBLED = "garbled"
-#: The verdicts of `text_layer_of()`: docproc's page `textLayer` (the record's `pages[].text_layer`
-#: until record schema 2.0) and `/describe`'s `text_layer`. `garbled`, `ocr` and `none` are exactly
-#: the pages Layer B flags `needs_ocr` (docproc's `needsAtr`). A page verdict, apart from the line
+#: The verdicts of `text_layer_of()`: docproc's routing `text_layer_verdict` of a page the ATR reads
+#: (the record's `pages[].text_layer` until record schema 2.0) and `/describe`'s `text_layer`.
+#: `garbled`, `ocr` and `none` are exactly the pages Layer B flags `needs_ocr` (docproc's route `atr`).
+#: A page verdict, apart from the line
 #: decode verdicts (`decode:garbled`, `decode:inverted`).
 TEXT_LAYERS: Tuple[str, ...] = (
     TEXT_LAYER_DIGITAL,
@@ -353,6 +354,9 @@ class DigitalPage:
     tables: List[DigitalTable] = field(default_factory=list)
     needs_ocr: bool = False
     needs_ocr_reason: str = ""
+    #: Why, as stable codes (docproc 1.1 routing `reason`, ARUP-CAS/aiscr-docs-pipeline#22): one per
+    #: sentence of `needs_ocr_reason`, from `REASON_CODES`.
+    needs_ocr_codes: List[str] = field(default_factory=list)
     #: The mean `decode_score` of the page's lines; None for a page without lines.
     decode_score: Optional[float] = None
     #: Per-page census (PDF). DOCX pages are always `digital`.

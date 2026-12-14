@@ -6,13 +6,13 @@
   "runner_ref": "",
   "docker_image": "",
   "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
-  "run_id": "261210-183836",
-  "run_uuid": "urn:uuid:375cfd4b-3945-49b5-b19a-9e435f7d5893",
+  "run_id": "261214-193249",
+  "run_uuid": "urn:uuid:b084f3ea-94e8-4e9c-977c-40d2e5bd1e70",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-12-10T18:38:36.681882+00:00",
-  "end_time": "2026-12-10T18:38:36.927599+00:00",
-  "duration_seconds": 0.246,
+  "start_time": "2026-12-14T19:32:49.204128+00:00",
+  "end_time": "2026-12-14T19:32:49.344341+00:00",
+  "duration_seconds": 0.14,
   "config": {
     "engine": "light"
   },
@@ -69,8 +69,7 @@
       "position": "line centre on a part; an embedded drawing's own text objects",
       "written_as": "figure child block (.t0)"
     },
-    "spatial_images_num": 3,
-    "images_clipped": 1,
+    "spatial_images_num": 0,
     "lost_letters": {
       "word_share": 0.05,
       "min_words": 2,
@@ -97,13 +96,12 @@
         "reference_raise_pt": 1.0,
         "where": "the bottom of the page's text, no line at the body size below it"
       }
-    },
-    "captions_num": 1
+    }
   },
   "inputs": [
     {
       "name": "original",
-      "sha512": "327d9c5c01db34d119b46a21163793cc999cf970efb1c6d6dd0f106a8fb3e2ab6984020b4e52012600d348bb39e43be8686a7a448a182cc04dfe5476c330f832",
+      "sha512": "d8eec01ce60a51f08bbfa49149333440424eb0fdc3984ab99cb9a9fb56cba32b96b986c51c25919f6f97155a56c82c06ad78ad7264b7ab71f726de65b00fdc90",
       "media_type": "application/pdf",
       "stored": true
     }
@@ -111,7 +109,7 @@
   "outputs": [
     {
       "name": "atr/docproc-json",
-      "sha512": "e04d447a10341637bbc834765641be870f70e0974a5f59fed70701c85d6e1d19330bde13ecc44d0f6091e70746819b0891ce24a5b6ea8d9d98df5924e7a37c62",
+      "sha512": "fcb35639a0f218f2849e78675fb103dac5f2419b23fe547085e7ae160a6399cc26db622af13c6e8089cfbd12e98c839db6ba676f48bad8995e94f8d5420c4056",
       "media_type": "application/json",
       "stored": false
     }
@@ -146,7 +144,7 @@
       "docproc_json": 1
     },
     "performance_per_minute": {
-      "docproc_json": 244.1833
+      "docproc_json": 427.9204
     }
   },
   "skipped_files_detail": [],
