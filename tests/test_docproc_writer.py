@@ -218,6 +218,27 @@ def test_the_mixed_pdf_sends_only_its_picture_page_to_the_atr(fixtures):
     assert docproc_writer.figure_pages(docproc) == []
 
 
+@pytest.mark.parametrize(
+    "name, size, first_box",
+    [
+        ("scan_page_rotated.pdf", (792.0, 612.0), [717.516, 72.0, 729.516, 331.476]),
+        ("scan_page_cropped.pdf", (540.0, 720.0), [36.0, 26.484, 230.088, 38.484]),
+    ],
+)
+def test_a_rotated_or_cropped_text_page_is_measured_as_displayed(fixtures, name, size, first_box):
+    """atrium-project#84, 13 December (answer 3): the open ATR measures the displayed page (CropBox,
+    /Rotate, UserUnit), and so does digital-convert (D28). Page 1 of each mixed PDF is its text-layer
+    page, turned or cropped; page 2 is the scan the ATR reads. These are the two pages to check once
+    the open ATR is connected: ocr-postprocess fails the job (`coordinate_mismatch`) when the two
+    producers' sizes differ."""
+    docproc = _docproc(fixtures / name)
+    routing = docproc["metadata"]["routing"]["pages"]
+    assert [r["route"] for r in routing] == ["text-layer", "atr", "text-layer"]
+    page = next(p for p in docproc["pages"] if p["pageNumber"] == 1)
+    assert (page["width"], page["height"]) == size
+    assert page["blocks"][0]["bbox"] == first_box
+
+
 def test_a_textual_input_holds_no_figure(fixtures):
     assert docproc_writer.figure_pages(_docproc(fixtures / "sample.csv")) == []
 

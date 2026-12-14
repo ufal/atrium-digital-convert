@@ -138,7 +138,7 @@
     "/reformat": {
       "post": {
         "summary": "Reformat",
-        "description": "Convert a born-digital document into docproc (§4.2; atrium-project#84).\n\nCalls no other service. A PDF page whose text layer cannot be used (it does not decode, it is\na prior OCR run, there is none) carries `needsAtr` with its reason and is routed `atr`; no\ndocument is refused for its pages. An office document keeps its own text, but a page of it\nwith no line outside its running header and footer that shows a picture is routed `atr` too\n(atrium-project#84 decision 3). Each picture is a `figure` block (decision 6), and the text that\nis part of it its `.t0` child block (#5); with the forced pages, the pages holding one are those\npage-classification reads (decision 4). An office\ndocument's rendered PDF comes with it when the ATR or page-classification reads it, and the\nparadata name it, not stored, either way (decision 5). A textual input is never routed `atr`.\nNo record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job\ncrate, atrium-project#84 Q23), checked before the conversion, the call's run comes back in it.",
+        "description": "Convert a born-digital document into docproc (§4.2; atrium-project#84).\n\nCalls no other service. A PDF page whose text layer cannot be used (it does not decode, it is\na prior OCR run, there is none) carries `needsAtr` with its reason and is routed `atr`; no\ndocument is refused for its pages. An office document keeps its own text, but a page of it\nwith no line outside its running header and footer that shows a picture is routed `atr` too\n(atrium-project#84 decision 3). Each picture is a `figure` block (decision 6), and the text that\nis part of it its `.t0` child block (#5); with the forced pages, the pages holding one are those\npage-classification reads (decision 4). An office\ndocument's rendered PDF comes with it when the ATR or page-classification reads it, and the\nparadata name it, not stored, either way (decision 5). A textual input is never routed `atr`.\nNo record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job\ncrate, atrium-project#84 Q23), checked before the conversion, the call's run comes back in it.\nThe paradata name the original by `original_name`, the workflow's name for it (`original`\nwithout one), checked before the conversion too (atrium-project#84, 13 December).",
         "operationId": "reformat",
         "requestBody": {
           "content": {
@@ -415,6 +415,18 @@
             "contentMediaType": "application/json",
             "title": "Paradata Job",
             "description": "Optional: the document's job crate (`atrium_rocrate.job_crate`, RO-Crate 1.2 JSON), as the previous step returned it. The response returns it as `paradata_job` with this call's run added to this service's own block; every other block is left as it was. A re-run of the same step on the same inputs replaces the earlier run, keeps it, or is refused with 409 (`ATRIUM_PARADATA_JOB_ON_RERUN`: replace, keep, fail). A job crate that is not one is refused with 422 `invalid_paradata_job`."
+          },
+          "original_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name",
+            "description": "Optional: the AMČR distribution name of the original file, as the workflow stores it. The call's paradata name the original by it, unchanged; without it, `original`. A name with whitespace, a control character or `://`, longer than 128 characters, or another AMČR distribution's (`atrium/document-json`, …) is refused (422 `invalid_original_name`)."
           }
         },
         "type": "object",
@@ -1702,6 +1714,12 @@
       "description": "The job crate sent as `paradata_job` cannot take this call's run (atrium-project#84 Q23). HTTP 422 when it is not a job crate: not UTF-8 JSON, not an RO-Crate, or a file that is not the rendering of its blocks (an entity was edited outside its service's block), or the request asked for an answer that cannot carry it (bare XML); `errors` lists what is wrong. HTTP 409 when the service's block already holds a run of the same step on the same inputs and the deployment's re-run policy (`ATRIUM_PARADATA_JOB_ON_RERUN`) is `fail`. Send the job crate as the last step returned it; do not retry unchanged.",
       "statuses": [
         409,
+        422
+      ]
+    },
+    "invalid_original_name": {
+      "description": "The `original_name` sent is not a name the original can be stored under (HTTP 422): it holds whitespace, a control character or `://`, is longer than 128 characters, or is another AMČR distribution's name (`atrium/document-json`, `atr/docproc-json`, …). The original is recorded by the name the workflow passes, never renamed (atrium-project#84, 13 December). Send the name AMČR stores the original under, or none for `original`; do not retry unchanged.",
+      "statuses": [
         422
       ]
     },

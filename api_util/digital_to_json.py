@@ -183,9 +183,18 @@ from atrium_document import (  # noqa: E402
 from atrium_limits import ContentLimitError, LimitExceeded  # noqa: E402
 
 try:
-    from atrium_paradata import RENDERED_PDF_DISTRIBUTION  # noqa: E402
+    from atrium_paradata import (  # noqa: E402
+        ORIGINAL_DISTRIBUTION,
+        RENDERED_PDF_DISTRIBUTION,
+        original_distribution,
+    )
 except ImportError:  # pragma: no cover - a bundle without the paradata module writes none
     RENDERED_PDF_DISTRIBUTION = "rendered-pdf"
+    ORIGINAL_DISTRIBUTION = "original"
+
+    def original_distribution(value: Any = None) -> str:
+        return value or ORIGINAL_DISTRIBUTION
+
 
 __all__ = [
     "REGION_FOOTER",
@@ -1547,8 +1556,9 @@ def build_development(
 # Layer D — docproc, validated, and the run's paradata
 # ──────────────────────────────────────────────────────────────────────────────
 
-#: AMČR distribution names (atrium-project#84). The original's name is open (#84, Q11).
-ORIGINAL_DISTRIBUTION = "original"
+#: AMČR distribution names (atrium-project#84). The original's is whatever the workflow passes in
+#: (`--original-name`, `/reformat`'s `original_name`), `original` without one (`ORIGINAL_DISTRIBUTION`,
+#: from the shared `atrium_paradata`; atrium-project#84, 13 December): no step renames it.
 RECORD_DISTRIBUTION = "atrium/document-json"
 #: The rendered PDF of an office document (atrium-digital-convert#9): the pages the docproc's page
 #: numbers and boxes refer to. Not stored: named in `result` by its SHA-512, `stored: false`, for
@@ -1602,9 +1612,11 @@ def record_run(
     original: Dict[str, Any],
     docproc_data: bytes,
     seed: Optional[Dict[str, Any]] = None,
+    original_name: Optional[str] = None,
 ) -> None:
-    """Paradata 3.0 of one conversion (atrium-project#84, H14): the original read (`original`,
-    and the seed if one was sent, by SHA-512), the docproc written (`atr/docproc-json`, marked
+    """Paradata 3.0 of one conversion (atrium-project#84, H14): the original read (under
+    `original_name`, the name the workflow passed, else `original`; and the seed if one was sent,
+    by SHA-512), the docproc written (`atr/docproc-json`, marked
     `stored: false` when a page needs the ATR: the ATR's docproc is then the stored one), the
     parameters that shaped it, the splits it rests on, and the components used, as facts.
 
@@ -1622,7 +1634,7 @@ def record_run(
     (`lost_letters`). A text-only input's wrapped lines are `split` notes in `limits` (D13)."""
     from api_util import docproc_writer  # noqa: PLC0415
 
-    logger.add_input(ORIGINAL_DISTRIBUTION, **original)
+    logger.add_input(original_distribution(original_name), **original)
     if seed is not None:
         logger.add_input(RECORD_DISTRIBUTION, **seed)
     logger.add_output(
@@ -1778,11 +1790,14 @@ def convert(
     markdown_out: Optional[str] = None,
     describe_out: Optional[str] = None,
     include_text: bool = True,
+    original_name: Optional[str] = None,
 ) -> str:
     """A → D for one file. Returns the written docproc's path (`<doc_id>.docproc.json` in
     `out_dir` unless `out_path` names one).
 
-    With `paradata_dir`, the run also writes its paradata record there (`record_run()`). A
+    With `paradata_dir`, the run also writes its paradata record there (`record_run()`), naming
+    the original by `original_name`, the workflow's name for it (`original` without one;
+    ValueError, before anything is read, for a name that cannot be the original's). A
     failed conversion writes no docproc, and its paradata say `failed` (D13).
 
     With `rendered_out`, an office document's rendered PDF is written there too when it is read
@@ -1798,6 +1813,7 @@ def convert(
     """
     from api_util import docproc_writer  # noqa: PLC0415
 
+    original_name = original_distribution(original_name)
     logger = None
     if paradata_dir:
         config = run_config(
@@ -1867,6 +1883,7 @@ def convert(
             {"path": input_path, "media_type": document.media_type},
             data,
             {"path": baseline, "media_type": "application/json"} if baseline else None,
+            original_name=original_name,
         )
         logger.log_success("docproc_json")
         logger.log_document_success()
@@ -1993,6 +2010,13 @@ def build_parser() -> argparse.ArgumentParser:
         "pages the docproc's page numbers and boxes refer to. Not stored; the paradata name it by "
         "SHA-512 for every office document",
     )
+    parser.add_argument(
+        "--original-name",
+        default=None,
+        metavar="NAME",
+        help="the original file's AMČR distribution name, as the workflow stores it: the paradata "
+        "name the original by it, unchanged (default: original; atrium-project#84)",
+    )
     views = parser.add_argument_group(
         "views (what POST /reformat's markdown=true and POST /describe return)"
     )
@@ -2027,6 +2051,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        original_distribution(args.original_name)
+    except ValueError as exc:
+        parser.error(f"--original-name: {exc}")
+    try:
         written = convert(
             args.input,
             out_path=args.out,
@@ -2038,6 +2066,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             markdown_out=args.markdown,
             describe_out=args.describe,
             include_text=args.include_text,
+            original_name=args.original_name,
         )
     except DigitalInputError as exc:
         print(f"[digital-convert] {exc.reason}: {exc}", file=sys.stderr)

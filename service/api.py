@@ -74,6 +74,7 @@ from tool_limits import (
 # enforced by para-drift.reusable.yml.
 from .atrium_service import (
     JOB_PART_DESCRIPTION,
+    ORIGINAL_NAME_DESCRIPTION,
     AtriumHTTPError,
     CreateAction,
     InfoBase,
@@ -91,6 +92,7 @@ from .atrium_service import (
     job_with_action,
     operation_id,
     parse_job_part,
+    parse_original_name,
     parse_record_part,
     read_tool_version,
     read_upload_bounded,
@@ -584,9 +586,11 @@ def _action(
     docproc: Dict[str, Any],
     docproc_data: bytes,
     seed_bytes: Optional[bytes],
+    original_name: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """The call's CreateAction (paradata 3.0, atrium-project#84): the original read and the
-    docproc written, by distribution name and SHA-512 (`d2j.record_run`, as the command line).
+    """The call's CreateAction (paradata 3.0, atrium-project#84): the original read (under the
+    name the workflow passed, `original_name`) and the docproc written, by distribution name and
+    SHA-512 (`d2j.record_run`, as the command line).
     The seed, when one was sent, is an input as the bytes of the part (`atrium/document-json`).
     An office document's rendered PDF is an output, `stored: false`, whether or not it was handed
     over (decision 5).
@@ -601,6 +605,7 @@ def _action(
         {"data": upload_bytes, "media_type": document.media_type},
         docproc_data,
         seed,
+        original_name=original_name,
     )
     run.finalize()
     return atrium_rocrate.action_from_paradata(run.record)
@@ -703,6 +708,7 @@ async def reformat(
         description=JOB_PART_DESCRIPTION,
         json_schema_extra={"contentMediaType": "application/json"},
     ),
+    original_name: Optional[str] = Form(None, description=ORIGINAL_NAME_DESCRIPTION),
 ):
     """Convert a born-digital document into docproc (§4.2; atrium-project#84).
 
@@ -717,7 +723,10 @@ async def reformat(
     paradata name it, not stored, either way (decision 5). A textual input is never routed `atr`.
     No record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job
     crate, atrium-project#84 Q23), checked before the conversion, the call's run comes back in it.
+    The paradata name the original by `original_name`, the workflow's name for it (`original`
+    without one), checked before the conversion too (atrium-project#84, 13 December).
     """
+    source_name = parse_original_name(original_name)
     name, data, baseline, seed_bytes = await _read_parts(file, document_json)
     job = await _read_job_part(paradata_job)
 
@@ -752,6 +761,7 @@ async def reformat(
                 docproc,
                 docproc_data,
                 seed_bytes,
+                source_name,
             )
             result["limits_applied"] = run.limits
             return result

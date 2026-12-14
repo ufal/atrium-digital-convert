@@ -153,6 +153,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   the Markdown, so a failure in those leaves it on disk, with paradata that say the run failed.
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
+- **Untested.** OCR that replaces the scan with visible text (Acrobat's ClearScan) reads as born-digital text;
+  AMČR adds no OCR at upload, and no such PDF has been tested. Office documents are tested on invented samples
+  only until real reports arrive from ARÚP in January 2027 ([what the samples showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
   columns of short lines). Unruled tables of three or more columns (centred cells, cells that run together, cells
   of two lines), letter-spaced captions and doubled letters are repaired; a form's labels are read with their

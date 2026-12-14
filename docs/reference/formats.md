@@ -45,6 +45,9 @@ Each type takes one of two workflows:
   of the PDF's pages with a text layer are `garbled`: then every page of it with a text layer that holds a letter
   is `garbled` too (reason `lost letters in the document: …`), so one engine reads the document (since 12-10). A
   page of a mixed PDF that is born-digital keeps its text.
+* **OCR with visible text** (Acrobat's ClearScan and the like: the scan replaced by text drawn as text) has no
+  image under its text, so it reads as a born-digital text layer. AMČR adds no OCR at upload, and such a PDF
+  has not been tested (atrium-project#84, 13 December).
 * **A PDF's pictures** (`digital_graphics.py`, since 2.1.0-beta, #5):
   * Raster images and vector drawings (curves, diagonal lines, filled shapes; never rules, borders, table grids
     or white boxes) that overlap or lie within `FIGURE_MERGE_GAP_PT` (10 pt) of each other are **one picture**,

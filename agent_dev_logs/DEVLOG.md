@@ -2207,3 +2207,35 @@ Documentation only; no code, test or configuration change.
 * **Residues:** captions beside a figure or further than 1.5 line heights; "o" bullets; a value run into the next
   label in one segment.
 * **Not pushed.**
+
+## 2026-12-14 — atrium-project#84: ARÚP's answers of 13 December; #5 and #9
+
+* **Answered (motyc, 12-13, [atrium-project#84](https://github.com/ufal/atrium-project/issues/84#issuecomment-7677181580)):**
+  3 (c), the open ATR measures the displayed page, a rotated and a cropped page to check once it is connected;
+  6 (a), the names kept, the original's name is whatever the workflow passes in; 8 (b) proposed, drawings are
+  pictures, their pages stay in page classification with their labels linked to the figure (to answer on
+  aiscr-docs-pipeline#22 Q4); 9 (a), AMČR adds no OCR, ClearScan-type OCR untested; 10 (b), about 15 real office
+  reports from Dana in January, invented samples until then; 2 (a), no invented content on a real id.
+* **Also on 12-13:** on #9, motyc asked whether any of the five points needs a fix; K4TEL: none does, closing is
+  fine (point 3 is touched by #5's lost-letter rule, unreleased). On #5, motyc asked for an ATR run on
+  CTX202000362's pages 32, 34, 79, 80, 82, 83 (page 81 as control), for Dana to compare in January, and to keep the
+  document-wide lost-letter rule experimental (aiscr-docs-pipeline#22). **Logged only (the user, 12-14):** both go
+  to a later #5 round.
+* **Built (not pushed):**
+  * `original_name` on `/reformat` and `--original-name` on the command line (`digital_to_json.convert`,
+    `record_run`): the paradata name the original by it, `original` without one; a name that cannot be the
+    original's is refused before the conversion (422 `invalid_original_name`; exit 2). `service/openapi.json`
+    re-exported.
+  * `scan_page_rotated.pdf` (page 1 turned by `/Rotate 90`, displayed 792 × 612 pt) and `scan_page_cropped.pdf`
+    (page 1 cropped to 540 × 720 pt): page 2 goes to the ATR, page 1 is measured as displayed (`_build_pdf_ex`'s
+    `page_extra`; the manifest regenerated).
+  * The fixtures are labelled invented (the module docstring): a builder that names an AMČR page names the layout
+    it imitates. `docs/evaluation/amcr-samples.md` labels its counts as test results.
+  * Known limits: ClearScan-type OCR untested, office documents tested on invented samples until January (README,
+    `docs/reference/formats.md`, the samples page). `docs/reference/paradata.md`, `service/README.md`, the
+    CONTRIBUTING row. The shared modules re-vendored.
+* **Answer 8 checked:** `vector_plan.pdf` and `plan_sheet.pdf` give one figure page each, the labels in the figure's
+  `.t0` block; ocr-postprocess keeps that block id on every label line (its new test, and the hub's digital lane).
+* **Tests:** `tests/test_original_name.py`; `tests/test_docproc_writer.py` (the two pages measured as displayed).
+  The fast lane gives 1106 passed, 6 skipped; ruff is clean; `make_fixtures.py --verify` passes.
+* **Not pushed;** the pins move after the hub merges.

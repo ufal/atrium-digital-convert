@@ -70,12 +70,13 @@ Nothing is downloaded at start or per request: the converter has no model and ne
 
 ### `POST /reformat` (multipart form)
 
-| Field           | Required | Meaning                                                                                                                                |
-|-----------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
-| `file`          | yes      | the document                                                                                                                           |
-| `document_json` | no       | the AMČR seed (`doc_id`, `source.sha512`, `filename`, `media_type`), read only; an empty part counts as none                           |
-| `markdown`      | no       | `true` to also get the document rendered as annotated Markdown (`json_to_md`; a development view)                                      |
-| `paradata_job`  | no       | the document's job crate (atrium-project#84 Q23), checked before the conversion; returned as `paradata_job` with this call's run added |
+| Field           | Required | Meaning                                                                                                                                                                         |
+|-----------------|----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `file`          | yes      | the document                                                                                                                                                                    |
+| `document_json` | no       | the AMČR seed (`doc_id`, `source.sha512`, `filename`, `media_type`), read only; an empty part counts as none                                                                    |
+| `markdown`      | no       | `true` to also get the document rendered as annotated Markdown (`json_to_md`; a development view)                                                                               |
+| `paradata_job`  | no       | the document's job crate (atrium-project#84 Q23), checked before the conversion; returned as `paradata_job` with this call's run added                                          |
+| `original_name` | no       | the original file's AMČR distribution name, as the workflow stores it; the paradata name the original by it, unchanged (`original` without one; atrium-project#84, 13 December) |
 
 The response:
 
@@ -163,6 +164,7 @@ cause in `cause`. Each row gives the status, the cause and what to do.
 | 422    | `source_digest_mismatch` | the seed's `source.sha512` is not the uploaded file's                                                                                                                                                          | send the file the seed was made for, or a new seed                                 |
 | 422    | `invalid_record`         | `document_json` cannot be opened (not UTF-8 JSON, not an object, a newer schema major)                                                                                                                         | send the seed AMČR made; update this service if the record is newer                |
 | 422    | `invalid_paradata_job`   | the `paradata_job` part is not a job crate (not JSON, not an RO-Crate, or edited outside its blocks)                                                                                                           | send the job crate as the last step returned it                                    |
+| 422    | `invalid_original_name`  | `original_name` holds whitespace, a control character or `://`, is over 128 characters, or is another AMČR distribution's name                                                                                 | send the name AMČR stores the original under, or none                              |
 | 422    | `limit_exceeded`         | over `MAX_PAGES` or `LIBREOFFICE_TIMEOUT_S`; a repeated ODF cell or row past the repeat cap (`limit.effect` `trimmed`: no content is cut)                                                                      | raise the setting `limit.env` names, or split the document                         |
 | 422    | `null`                   | an empty or broken file (`cause`: `corrupt` — a CSV/JSON that does not parse, a reading that would skip content —, `encrypted`, `zip_limits_exceeded`, `conversion_failed` — a failed conversion or rendering) | repair or decrypt the file `cause` names                                           |
 | 429    | `busy`                   | `MAX_CONCURRENT_JOBS` conversions already running; retry after `Retry-After`                                                                                                                                   | retry after `Retry-After`; raise `MAX_CONCURRENT_JOBS` if memory allows            |
