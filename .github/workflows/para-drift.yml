@@ -12,9 +12,9 @@ permissions:
 
 jobs:
   check-drift:
-    uses: ufal/atrium-project/.github/workflows/para-drift.reusable.yml@f5c75be28477b51b761d913fef29812377a8273a  # v1
+    uses: ufal/atrium-project/.github/workflows/para-drift.reusable.yml@c72b1e4b437ef7531aa6b90232b3cab17b45b7ed  # v1
     with:
-      hub-ref: f5c75be28477b51b761d913fef29812377a8273a
+      hub-ref: c72b1e4b437ef7531aa6b90232b3cab17b45b7ed
       # atrium-project#72 B: api_util/teitok_read.py, bbox_scale.py, flexiconv_convert.py and their
       # fixtures are nlp-enrich's, pinned by tests/test_vendored_teitok_parity.py; text_formats.py
       # (the ODT/ODS/XLSX/RTF reader, atrium-digital-convert#2 W2) is ocr-postprocess's, pinned by

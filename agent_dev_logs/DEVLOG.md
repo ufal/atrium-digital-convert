@@ -2277,3 +2277,11 @@ Documentation only; no code, test or configuration change.
   lane gives 1010 passed, 26 skipped here (1006 and the same skips without the fix); ruff is clean.
 * **To confirm on the cluster:** that the document's log names this error (the JSON path of a `bbox`), then its
   docproc and the 11 December totals (599 by the page rule, 605 with the document rule).
+
+## 2026-12-15 — tool ids of unreleased builds (ARUP-CAS/aiscr-docs-pipeline#13)
+
+* **Re-vendored from the hub:** `atrium_rocrate.py` and `tests/test_atrium_rocrate.py`. A run's tool is its release
+  page only for a released version; a build whose version names its commit (`git-<sha>`, `0.1.0.dev0+<sha>`) is
+  `<repository>/tree/<sha>`, any other development version its repository. The cluster run of 15 December had named
+  the ATR's dev build and the hub's assemble step by release pages that do not exist. No logic of this tool changes.
+* **Not pushed;** the hub pins move with the copies once the hub commit exists.
