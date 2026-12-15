@@ -1,18 +1,18 @@
 {
   "schema_version": "3.0",
   "program": "digital-convert",
-  "tool_version": "v2.0.2-beta",
+  "tool_version": "v2.1.0-beta",
   "repository": "https://github.com/ufal/atrium-digital-convert",
   "runner_ref": "",
   "docker_image": "",
   "python_version": "3.11.18 (main, Oct 26 2026, 15:28:55) [GCC 13.3.0]",
-  "run_id": "261214-193248",
-  "run_uuid": "urn:uuid:7a3bc7f8-aadc-4656-be50-4ee15e0e3f68",
+  "run_id": "261215-153554",
+  "run_uuid": "urn:uuid:198fd959-a32f-494a-bebc-831c4c6561df",
   "run_agent": "",
   "action_status": "completed",
-  "start_time": "2026-12-14T19:32:48.090408+00:00",
-  "end_time": "2026-12-14T19:32:48.320260+00:00",
-  "duration_seconds": 0.23,
+  "start_time": "2026-12-15T15:35:54.183337+00:00",
+  "end_time": "2026-12-15T15:35:54.596017+00:00",
+  "duration_seconds": 0.413,
   "config": {
     "engine": "light"
   },
@@ -146,7 +146,7 @@
       "docproc_json": 1
     },
     "performance_per_minute": {
-      "docproc_json": 261.0375
+      "docproc_json": 145.3911
     }
   },
   "skipped_files_detail": [],
