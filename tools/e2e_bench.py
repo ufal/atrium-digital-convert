@@ -639,8 +639,35 @@ def _shape(rows: List[List[str]]) -> Tuple[int, int]:
 # ── pages ─────────────────────────────────────────────────────────────────────
 
 
-def page_tier(page: Dict[str, Any], elements: List[Dict[str, Any]]) -> str:
-    if page.get("textLayer") != "digital" or page.get("needsAtr"):
+def routed_pages(docproc: Dict[str, Any]) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
+    """Every page of a docproc with its routing entry, in page order. Since docproc 1.1 a page the ATR
+    reads is in `metadata.routing.pages[]` only, not in `pages[]`; it comes back with no blocks."""
+    pages = {int(page["pageNumber"]): page for page in docproc.get("pages") or []}
+    routing = {
+        int(entry["page"]): entry
+        for entry in ((docproc.get("metadata") or {}).get("routing") or {}).get("pages") or []
+    }
+    return [
+        (pages.get(number, {"pageNumber": number, "blocks": []}), routing.get(number, {}))
+        for number in sorted(set(pages) | set(routing))
+    ]
+
+
+def text_layer(page: Dict[str, Any], entry: Dict[str, Any]) -> Optional[str]:
+    """The page's text-layer verdict: the routing's (docproc 1.1), else the page's own (1.0)."""
+    return entry.get("text_layer_verdict", page.get("textLayer"))
+
+
+def goes_to_atr(page: Dict[str, Any], entry: Dict[str, Any]) -> bool:
+    """Whether the page is the ATR's: routed `atr` (docproc 1.1), else `needsAtr` (1.0)."""
+    return entry.get("route") == "atr" if entry else bool(page.get("needsAtr"))
+
+
+def page_tier(
+    page: Dict[str, Any], elements: List[Dict[str, Any]], entry: Optional[Dict[str, Any]] = None
+) -> str:
+    entry = entry or {}
+    if text_layer(page, entry) != "digital" or goes_to_atr(page, entry):
         return "atr"
     kinds = {item["type"] for item in elements}
     if "table" in kinds and "picture" in kinds:
@@ -692,11 +719,11 @@ def cmd_pages(args: argparse.Namespace) -> int:
             logger.log_skip(path.name, "no PDF of this docproc in --pdfs")
             continue
         used.append(path)
-        for page in _json(path).get("pages") or []:
+        for page, entry in routed_pages(_json(path)):
             number = int(page["pageNumber"])
             elements = docproc_elements(page)
             texts = page_texts(elements)
-            tier = page_tier(page, elements)
+            tier = page_tier(page, elements, entry)
             counts = structure_counts(elements)
             rows.append(
                 {
@@ -704,8 +731,8 @@ def cmd_pages(args: argparse.Namespace) -> int:
                     "page_num": number,
                     "tier": tier,
                     "split": "test",
-                    "text_layer": page.get("textLayer"),
-                    "needs_atr": bool(page.get("needsAtr")),
+                    "text_layer": text_layer(page, entry),
+                    "needs_atr": goes_to_atr(page, entry),
                     "body_words": len(words(texts["body"])),
                     "tables": counts["table"],
                     "pictures": counts["picture"],
@@ -1019,7 +1046,7 @@ def collect_source(
             if doc not in wanted:
                 continue
             read.append(dp_path)
-            for page in _json(dp_path).get("pages") or []:
+            for page, _entry in routed_pages(_json(dp_path)):
                 number = int(page["pageNumber"])
                 if number in wanted[doc]:
                     pages[(doc, number)] = {"elements": docproc_elements(page), "facts": {}}

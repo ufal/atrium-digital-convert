@@ -334,7 +334,8 @@ def test_the_command_line_writes_the_docproc_side_files_and_paradata(monkeypatch
     )
     assert code == 0
     docproc = json.loads((tmp_path / "CTX000000004.docproc.json").read_text(encoding="utf-8"))
-    assert len(docproc["pages"]) == 9
+    # docproc 1.1: every page is routed once; a page the ATR reads is in the routing only.
+    assert docproc["pageCount"] == 9 and len(docproc["metadata"]["routing"]["pages"]) == 9
     assert ir_out.exists()
     facts = [
         json.loads(x)

@@ -45,8 +45,8 @@ digital-convert writes the layout as docproc and no record; ocr-postprocess buil
   `source.sha512` is checked against the uploaded bytes before anything is parsed: a mismatch is
   `source_digest_mismatch` (HTTP 422, CLI exit 3), so nothing is produced for the wrong file. The seed is read,
   never written, and the run's paradata name it as an input.
-* **Pages the converter cannot vouch for** carry `needsAtr` with a reason (`needsAtrReason`), and every page in
-  `pages[]` says why in `textLayer` (`digital`, `garbled`, `ocr`, `none`):
+* **Pages the converter cannot vouch for** are routed `atr` in `metadata.routing.pages[]` (docproc 1.1) with a
+  `reason` (stable codes, then why in words), and their `text_layer_verdict` says why (`garbled`, `ocr`, `none`):
   * no text layer (a scan, text drawn as curves): `none`;
   * a text layer that does not decode (broken font encodings, replacement characters): `garbled`;
   * since 2.1.0-beta, a layer that decodes but whose words lose letters to unmapped glyphs, in 5 % of the page's

@@ -9,6 +9,10 @@ wrote the record and routed pages with `/describe`, now parked; the defects and 
 
 What 15 AMČR excavation reports showed about the collection, and what the converter does about it.
 
+The record ids and page numbers below name real AMČR reports. Every count here is a **test result** of
+this converter on them, not verified AMČR data: do not reuse a count, a route or a reading as a fact
+about a record (atrium-project#84, 13 December). The reports and the outputs stay on the cluster.
+
 Issue [#5](https://github.com/ufal/atrium-digital-convert/issues/5) ran 15 excavation reports from AMČR through
 every stage on the cluster, twice (2026-10-09 and 2026-10-14). The reports come from ARÚP and ARÚB and date from
 2008 to 2022. They range from 2.1 to 156 MB and from 34 to 529 pages (2,514 pages and 525 MB in all). They show
@@ -178,6 +182,15 @@ the following about the collection, and the converter handles each point as stat
     label in one segment ("Autor výzkumu:" before "Mgr. … Datum výzkumu:").
 * **Known, not handled:** an unruled table of two columns (it cannot be told from two page columns of short
   lines), and Docling's own cell text, which keeps doubled glyphs.
+* **Untested:**
+  * **OCR that replaces the scan with visible text** (Acrobat's ClearScan and the like) reads as born-digital
+    text, since the page has no image under its text to tell it by. AMČR adds no OCR at upload, and the
+    programs uploaders use are not known, so it stays untested until such a PDF turns up (atrium-project#84,
+    13 December). The usual OCR, an invisible text layer over the scan, is recognised and sent to the ATR.
+  * **Real office documents.** The 15 reports are PDFs. DOCX, ODT and RTF are tested on invented samples only,
+    so the known gaps there (footnotes, unruled two-column tables, the headers and footers of ODT and RTF) are
+    measured on none. About 15 real reports follow from ARÚP in January 2027, kept on the cluster like these,
+    with only counts on GitHub (atrium-project#84, 13 December).
 * **Resources** (2026-10-14, an A40 node; times differ between nodes, memory does not):
   * the light engine takes 3–50 s per document. Its peak is at most 0.7 GB on the command line and 0.8 GB in the
     service (783 MB for a 282-page report; 560 MB for the 156 MB one);

@@ -98,7 +98,10 @@ def layer_docproc(own: Dict[str, Any], stored: Optional[Dict[str, Any]]) -> Dict
 
     if stored is not None:
         return stored
-    if any(page.get("needsAtr") for page in own.get("pages") or []):
+    routing = ((own.get("metadata") or {}).get("routing") or {}).get("pages") or []
+    if any(entry.get("route") == "atr" for entry in routing) or any(
+        page.get("needsAtr") for page in own.get("pages") or []
+    ):
         raise LayerInputError(
             MISSING,
             "pages of this document go to the ATR, so its stored docproc is the ATR's: send it (docproc_json, --stored-docproc)",

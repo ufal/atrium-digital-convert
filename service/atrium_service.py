@@ -41,6 +41,9 @@ service reports an identical shape and agents/clients can rely on it:
   as ``paradata_job`` (atrium-project#84 Q23): opened and checked, then returned with the call's run in
   the service's own block; refused with ``reason: "invalid_paradata_job"`` (422, or 409 for a re-run
   under the ``fail`` policy). ``atrium_rocrate`` is imported lazily, like ``atrium_document``.
+* ``parse_original_name`` — the original file's distribution name a request passes as
+  ``original_name`` (atrium-project#84, 13 December), ``original`` without one; refused with
+  ``reason: "invalid_original_name"`` (422). ``atrium_paradata`` is imported lazily.
 * ``parse_record_part`` — opens the document record a request carries and refuses one that
   cannot be opened with ``reason: "invalid_record"``; a record that opens but fails the
   schema is left to the tool, which reports it as ``document_json_schema_error``. A record
@@ -195,7 +198,7 @@ def build_info(
 #: outage, which is worth retrying later, from a 502 with ``reason: null`` such as an empty run.
 #: A backing service's timeout is not this code: it is a 504 ``limit_exceeded`` naming the timeout.
 #: ``ocr_text_layer`` is DEPRECATED since doc-schema-v2 (atrium-project#84, H12): digital-convert no
-#: longer refuses a document, it marks those pages `needs_atr` in docproc's routing. The code stays
+#: longer refuses a document, it routes those pages `atr` in docproc's routing. The code stays
 #: registered, since a published code is never removed, and no service sends it.
 REASON_CODES: Dict[str, str] = {
     "limit_exceeded": (
@@ -226,7 +229,7 @@ REASON_CODES: Dict[str, str] = {
     "ocr_text_layer": (
         "DEPRECATED since doc-schema-v2 (atrium-project#84, H12): no service sends it. It meant: the "
         "PDF's text layer is an earlier OCR run's invisible text over page images (HTTP 422). Such "
-        "pages are now marked `needs_atr` in docproc's routing, and the document goes through the ATR."
+        "pages are now routed `atr` in docproc's routing, and the ATR reads them."
     ),
     "source_digest_mismatch": (
         "The record sent with the request names the original by its `source.sha512`, and the uploaded "
@@ -242,6 +245,13 @@ REASON_CODES: Dict[str, str] = {
         "when the service's block already holds a run of the same step on the same inputs and the deployment's "
         "re-run policy (`ATRIUM_PARADATA_JOB_ON_RERUN`) is `fail`. Send the job crate as the last step returned "
         "it; do not retry unchanged."
+    ),
+    "invalid_original_name": (
+        "The `original_name` sent is not a name the original can be stored under (HTTP 422): it holds "
+        "whitespace, a control character or `://`, is longer than 128 characters, or is another AMČR "
+        "distribution's name (`atrium/document-json`, `atr/docproc-json`, …). The original is recorded by "
+        "the name the workflow passes, never renamed (atrium-project#84, 13 December). Send the name AMČR "
+        "stores the original under, or none for `original`; do not retry unchanged."
     ),
     "upstream_unavailable": (
         "A backing service the tool calls (named at the start of `detail`, e.g. LINDAT UDPipe) did not "
@@ -264,6 +274,7 @@ REASON_STATUSES: Dict[str, Tuple[int, ...]] = {
     "source_digest_mismatch": (422,),
     "upstream_unavailable": (502,),
     "invalid_paradata_job": (409, 422),
+    "invalid_original_name": (422,),
 }
 
 
@@ -578,6 +589,28 @@ def parse_job_part(raw: Any, label: str = JOB_PART) -> Optional[Dict[str, Any]]:
             errors=[{"msg": p} for p in problems],
         )
     return dict(raw)
+
+
+#: The request field that names the original file's distribution (atrium-project#84, 13 December).
+ORIGINAL_NAME_FIELD = "original_name"
+
+ORIGINAL_NAME_DESCRIPTION = (
+    "Optional: the AMČR distribution name of the original file, as the workflow stores it. The call's "
+    "paradata name the original by it, unchanged; without it, `original`. A name with whitespace, a "
+    "control character or `://`, longer than 128 characters, or another AMČR distribution's "
+    "(`atrium/document-json`, …) is refused (422 `invalid_original_name`)."
+)
+
+
+def parse_original_name(raw: Any, label: str = ORIGINAL_NAME_FIELD) -> str:
+    """The original's distribution name a request passes (``atrium_paradata.original_distribution()``),
+    or ``original`` when it passes none; refused with ``invalid_original_name`` (HTTP 422)."""
+    from atrium_paradata import original_distribution  # lazily, as atrium_rocrate above
+
+    try:
+        return original_distribution(raw)
+    except ValueError as exc:
+        raise AtriumHTTPError(422, f"{label}: {exc}.", reason="invalid_original_name") from exc
 
 
 def job_with_action(job: Optional[Mapping[str, Any]], action: Mapping[str, Any]) -> Optional[Dict[str, Any]]:

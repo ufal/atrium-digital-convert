@@ -22,6 +22,8 @@
 > issue existed), in which digital-convert wrote the born-digital record, read images and CSV, and kept the
 > `ocr_text_layer` refusal — all superseded below._
 
+**Status (2026-12-14)**: 🟡 **ARÚP's answers of 13 December (atrium-project#84), built here (not pushed): `original_name` on `/reformat` and `--original-name`; `scan_page_rotated.pdf` and `scan_page_cropped.pdf` for the open ATR's check; fixtures labelled invented, samples' counts as test results; ClearScan and office documents named untested. The pins move after the hub merges. See DEVLOG 12-14.**
+
 **Status (2026-11-30)**: 🟡 **Prepared for v2.0.1-beta (not pushed): the hub's `atrium_paradata.py` with paradata file names that cannot collide (`<run_id>-<8 hex>_<program>.json`). See "Status — 11-30".**
 
 **Status (2026-11-29)**: 🟡 **After the release, the command line aligned with the service once more on record 2.0 and

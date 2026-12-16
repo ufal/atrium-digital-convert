@@ -3,8 +3,9 @@
 Two operations, one converter:
 
 * ``POST /reformat`` — the production endpoint the AMČR route calls. A born-digital file and
-  optionally the AMČR seed in; the document's layout out as docproc (``atr/docproc-json``: pages,
-  blocks and lines with each page's text-layer verdict and ``needsAtr``; atrium-project#84), with
+  optionally the AMČR seed in; the document's layout out as docproc 1.1 (``atr/docproc-json``, the draft
+  in ARUP-CAS/aiscr-docs-pipeline#21: pages, blocks and lines, and every page's route, text-layer verdict
+  and reason in its routing; atrium-project#84), with
   Markdown only on request and the run's Process Run Crate ``CreateAction`` as ``paradata``. Two
   workflows (atrium-digital-convert#9): **visual** — a PDF on its pages; a DOCX, DOC, ODT or RTF
   as its native text on the pages of its LibreOffice rendering, a page with no text of its own
@@ -79,6 +80,7 @@ from tool_limits import (
 # enforced by para-drift.reusable.yml.
 from .atrium_service import (
     JOB_PART_DESCRIPTION,
+    ORIGINAL_NAME_DESCRIPTION,
     AtriumHTTPError,
     CreateAction,
     InfoBase,
@@ -96,6 +98,7 @@ from .atrium_service import (
     job_with_action,
     operation_id,
     parse_job_part,
+    parse_original_name,
     parse_record_part,
     read_tool_version,
     read_upload_bounded,
@@ -228,15 +231,17 @@ class ReformatResponse(BaseModel):
     )
     docproc: Dict[str, Any] = Field(
         description=(
-            "The document's layout as docproc (`atr/docproc-json`, atrium-project#84): pages with the text-layer "
-            "verdict (`textLayer`) and, where the text cannot be used, `needsAtr` with its reason; blocks with their "
-            "`lines[]`; each picture a page shows a `figure` block with its `bbox` and no `imageRef` (atrium-project#84 "
-            "decision 6), and the text that is part of a picture, kept, its child block `<figure id>.t0` (#5); "
-            "`metadata.routing.pages[]` routing every page (`text-layer`, `atr`, `empty`). An office "
-            "document's page with no line outside its running header and footer that shows a picture is routed `atr` "
-            "(decision 3). The forced pages and the pages with `figure` blocks are the pages page-classification reads "
-            "(decision 4). Valid against `schemas/docproc/document.atrium-proposal.schema.json` (the ATR's schema with "
-            "asks 3, 5, 10 and 13 and answer 12). No record is written: ocr-postprocess builds it from this."
+            "The document's layout as docproc 1.1 (`atr/docproc-json`; the draft in ARUP-CAS/aiscr-docs-pipeline#21, "
+            "pending #22): `pageCount`; pages with blocks and their `lines[]`; each picture a page shows a `figure` "
+            "block with its `bbox` and no `imageRef` (atrium-project#84 decision 6), and the text that is part of a "
+            "picture, kept, its child block `<figure id>.t0` with `readingOrderRole: figure-text` (#5); "
+            "`metadata.routing.pages[]` routing every page once (`digital-convert`, `atr`, `empty`) with its "
+            "`text_layer_verdict`, `forced: false` and, for an `atr` page, its `reason` (stable codes, then why). An "
+            "office document's page with no line outside its running header and footer that shows a picture is routed "
+            "`atr` (decision 3). The pages the pipeline forces and the pages with `figure` blocks are the pages "
+            "page-classification reads (decision 4). Valid against `schemas/docproc/1.1/docproc.schema.json` (a "
+            "verbatim copy of the draft), or for a document without page geometry against `docproc.flow.schema.json`. "
+            "No record is written: ocr-postprocess builds it from this."
         )
     )
     reader: ReaderInfo
@@ -334,11 +339,11 @@ class PageReport(BaseModel):
     page: str = Field(description="The page label (`pages[].page` in the record).")
     page_index: int = Field(description="1-based physical position.")
     text_layer: str = Field(
-        description="`digital` (decodes), `garbled` (exists, does not decode), `ocr` (a prior OCR run), `none` (no text layer, or only a running header or footer over a full-page image), `blank` (an empty page without a page image): docproc's page `textLayer`."
+        description="`digital` (decodes), `garbled` (exists, does not decode), `ocr` (a prior OCR run), `none` (no text layer, or only a running header or footer over a full-page image), `blank` (an empty page without a page image): the page's own verdict (docproc's routing `text_layer_verdict` says `digital` for a page digital-convert reads and `blank` for an empty one)."
     )
-    needs_atr: bool = Field(description="The page goes to the ATR: docproc's page `needsAtr`.")
+    needs_atr: bool = Field(description="The page goes to the ATR: docproc's routing `route: atr`.")
     needs_atr_reason: Optional[str] = Field(
-        description="Why; docproc's `needsAtrReason`. Null when it does not."
+        description="Why; docproc's routing `reason` without its codes. Null when it does not."
     )
     decode: Optional[PageDecode] = Field(description="Null for a page without lines.")
     route: str = Field(
@@ -607,9 +612,11 @@ def _action(
     docproc: Dict[str, Any],
     docproc_data: bytes,
     seed_bytes: Optional[bytes],
+    original_name: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """The call's CreateAction (paradata 3.0, atrium-project#84): the original read and the
-    docproc written, by distribution name and SHA-512 (`d2j.record_run`, as the command line).
+    """The call's CreateAction (paradata 3.0, atrium-project#84): the original read (under the
+    name the workflow passed, `original_name`) and the docproc written, by distribution name and
+    SHA-512 (`d2j.record_run`, as the command line).
     The seed, when one was sent, is an input as the bytes of the part (`atrium/document-json`).
     An office document's rendered PDF is an output, `stored: false`, whether or not it was handed
     over (decision 5).
@@ -624,6 +631,7 @@ def _action(
         {"data": upload_bytes, "media_type": document.media_type},
         docproc_data,
         seed,
+        original_name=original_name,
     )
     run.finalize()
     return atrium_rocrate.action_from_paradata(run.record)
@@ -726,11 +734,12 @@ async def reformat(
         description=JOB_PART_DESCRIPTION,
         json_schema_extra={"contentMediaType": "application/json"},
     ),
+    original_name: Optional[str] = Form(None, description=ORIGINAL_NAME_DESCRIPTION),
 ):
     """Convert a born-digital document into docproc (§4.2; atrium-project#84).
 
     Calls no other service. A PDF page whose text layer cannot be used (it does not decode, it is
-    a prior OCR run, there is none) carries `needsAtr` with its reason and is routed `atr`; no
+    a prior OCR run, there is none) is routed `atr` with its reason (docproc 1.1); no
     document is refused for its pages. An office document keeps its own text, but a page of it
     with no line outside its running header and footer that shows a picture is routed `atr` too
     (atrium-project#84 decision 3). Each picture is a `figure` block (decision 6), and the text that
@@ -740,7 +749,10 @@ async def reformat(
     paradata name it, not stored, either way (decision 5). A textual input is never routed `atr`.
     No record is written: ocr-postprocess builds it from the docproc. With `paradata_job` (the document's job
     crate, atrium-project#84 Q23), checked before the conversion, the call's run comes back in it.
+    The paradata name the original by `original_name`, the workflow's name for it (`original`
+    without one), checked before the conversion too (atrium-project#84, 13 December).
     """
+    source_name = parse_original_name(original_name)
     name, data, baseline, seed_bytes = await _read_parts(file, document_json)
     job = await _read_job_part(paradata_job)
 
@@ -775,6 +787,7 @@ async def reformat(
                 docproc,
                 docproc_data,
                 seed_bytes,
+                source_name,
             )
             result["limits_applied"] = run.limits
             return result

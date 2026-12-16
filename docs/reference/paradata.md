@@ -6,7 +6,8 @@ What a run records about itself, the components it lists with their licences, an
 
 Paradata schema 3.0. What a run read and wrote is named by AMČR distribution name and SHA-512, never by a path:
 
-* **Inputs** (`object`): the uploaded file as `original` (AMČR's name for that distribution is still open), and the
+* **Inputs** (`object`): the uploaded file under the name the workflow passes (`original_name`, `--original-name`;
+  `original` without one; atrium-project#84, 13 December: no step renames it), and the
   seed, when one was sent, as `atrium/document-json`.
 * **Output** (`result`): the docproc as `atr/docproc-json`. When a page needs the ATR, the ATR's docproc is the
   stored one, so this one is `stored: false`, still named by its SHA-512. An office document's rendered PDF is an
@@ -78,9 +79,10 @@ output (`reader.conversion`, `reader.rendering`).
 
 ## The output schema
 
-The output is docproc, validated against
-[schemas/docproc/document.atrium-proposal.schema.json](../../schemas/docproc/README.md): the ATR's schema with the
-changes the README there lists. digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
+The output is docproc 1.1, validated against
+[schemas/docproc/1.1/docproc.schema.json](../../schemas/docproc/README.md), a verbatim copy of the draft in
+ARUP-CAS/aiscr-docs-pipeline#21 (a document without page geometry against its flow profile, as the README there
+says). digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
 docproc.
 
 The record schema and the other shared modules (`atrium_document.py`, `atrium_service.py`, `atrium_openapi.py`,

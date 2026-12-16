@@ -145,6 +145,24 @@ class TestDocumentCrate:
         assert "softwareVersion" not in tool
         assert tool["url"] == "https://github.com/ufal/atrium-ocr-postprocess"
 
+    @pytest.mark.parametrize(
+        "version, expected",
+        [
+            ("v1.16.0-beta", "/releases/tag/v1.16.0-beta"),
+            ("git-fbba1c3b91bc", "/tree/fbba1c3b91bc"),
+            ("0.1.0.dev0+91214a1d1783", "/tree/91214a1d1783"),
+            ("0.2.dev5+g1a2b3c4.d20261215", "/tree/1a2b3c4"),
+            ("0.1.0.dev0", ""),
+            ("1.0+local", ""),
+        ],
+    )
+    def test_an_unreleased_build_is_identified_by_its_commit_never_by_a_release_it_does_not_have(self, version, expected):
+        """aiscr-docs-pipeline#13, the cluster run of 15 December: the ATR's dev build and the hub's assemble step were
+        named `.../releases/tag/v0.1.0.dev0+...` and `.../releases/tag/vgit-...`, pages that do not exist."""
+        tool = rc.create_action({"program": "nlp-enrich", "run_id": "r", "tool_version": version})["instrument"]
+        assert tool["@id"] == "https://github.com/ufal/atrium-nlp-enrich" + expected
+        assert tool["version"] == version.lstrip("v")
+
     def test_a_run_without_a_recorded_version_is_identified_by_its_repository(self):
         """RO-Crate 1.2 requires a `version`: without one the tool says so instead of guessing."""
         tool = rc.create_action({"program": "nlp-enrich", "run_id": "r"})["instrument"]
@@ -911,6 +929,63 @@ class TestMerge:
         assert rc.verify_job_crate(job, full=True) == []
         assert rc.verify_job_crate(job, full=True, expect=["translator"]) == ["no run of translator (expected)"]
 
+    def test_the_original_keeps_the_name_the_workflow_passed(self, chain):
+        """atrium-project#84, 13 December: the original's distribution name is whatever the workflow
+        passes in, and no tool renames it."""
+        chain[0]["inputs"] = [_entry("soubor", "0")]
+        docproc = self._merge(chain, original_name="soubor")["paradata"]["atr/docproc-json"]
+        assert "#soubor@" + _sha("0")[:16] in _by_id(docproc)
+        default = self._merge(chain)["paradata"]["atr/docproc-json"]
+        assert "#soubor@" + _sha("0")[:16] not in _by_id(default)
+
+    def test_a_step_that_renamed_the_original_fails_the_merge(self, chain):
+        with pytest.raises(rc.MergeError, match="names the original 'original', not 'soubor'"):
+            self._merge(chain, original_name="soubor")
+        for wrong in ("atrium/document-json", "a b", "", "https://x"):
+            with pytest.raises(ValueError):
+                rc.distribution_names(wrong)
+
+    def test_an_assembled_docproc_names_digital_convert_the_atr_and_the_assembling_step(self):
+        """docproc 1.1 (ARUP-CAS/aiscr-docs-pipeline#22, #13): digital-convert's docproc and the ATR's
+        docproc of the forced pages are not stored; the pipeline assembles them into the stored
+        `atr/docproc-json`, whose paradata keep both histories."""
+        runs = [
+            _run("digital-convert", 1, [_entry("original", "0")], [_entry("atr/docproc-json", "1", stored=False)], minute=1),
+            _run("atr", 2, [_entry("original", "0")], [_entry("docproc-atr", "a", stored=False)], minute=2),
+            _run("docproc-assemble", 3, [_entry("atr/docproc-json", "1", stored=False), _entry("docproc-atr", "a", stored=False)],
+                 [_entry("atr/docproc-json", "b")], minute=3),
+            _run("ocr-postprocess", 4, [_entry("atr/docproc-json", "b")], [_entry(_RECORD, "c", fields={"lines": ["text"]})], minute=4),
+        ]
+        # Steps no ÚFAL table knows record their repository themselves (the instrument needs a URL).
+        runs[1]["repository"] = "https://github.com/ARUP-CAS/aiscr-atr"
+        runs[2]["repository"] = "https://github.com/ufal/atrium-project"
+        # Their builds are unreleased: each names the commit that ran (#13), never a release page.
+        runs[1]["tool_version"] = "0.1.0.dev0+91214a1d1783"
+        runs[2]["tool_version"] = "git-fbba1c3b91bc"
+        result = self._merge(runs, stored={"atr/docproc-json": _sha("b"), _RECORD: _sha("c")})
+        assert sorted(result["paradata"]) == ["atr/docproc-json", _RECORD]
+        docproc = result["paradata"]["atr/docproc-json"]
+        assert _mentions(docproc) == [_uuid(n) for n in (1, 2, 3)]
+        graph = _by_id(docproc)
+        assert "https://github.com/ARUP-CAS/aiscr-atr/tree/91214a1d1783" in graph
+        assert "https://github.com/ufal/atrium-project/tree/fbba1c3b91bc" in graph
+        assert not [i for i in graph if "/releases/tag/vgit-" in i or "/releases/tag/v0.1.0.dev0" in i]
+        for name, char in (("atr/docproc-json", "1"), ("docproc-atr", "a")):
+            assert graph["#{}@{}".format(name, _sha(char)[:16])].get("stored") is False
+        assert _mentions(result["paradata"][_RECORD]) == [_uuid(4)]
+
+    def test_the_two_lists_of_distribution_names_agree(self):
+        import atrium_paradata as ap
+
+        assert rc.distribution_names() == rc.AMCR_DISTRIBUTIONS
+        assert set(ap.OTHER_DISTRIBUTIONS) == set(rc.AMCR_DISTRIBUTIONS) - {ap.ORIGINAL_DISTRIBUTION}
+        assert ap.ORIGINAL_DISTRIBUTION == rc.ORIGINAL_NAME
+        assert ap.original_distribution(None) == ap.original_distribution("") == "original"
+        assert ap.original_distribution("soubor/pdf") == "soubor/pdf"
+        for wrong in ("metadata", "a\tb", "x" * 129, "s3://x", 7):
+            with pytest.raises(ValueError):
+                ap.original_distribution(wrong)
+
     def test_write_job_writes_the_views_asked_for(self, chain, tmp_path):
         result = self._merge(chain)
         paths = rc.write_job(result, str(tmp_path))
@@ -919,6 +994,109 @@ class TestMerge:
             for parts in (["job"], ["paradata", "atr", "docproc-json"], ["paradata", "atr", "teitok-xml"], ["paradata", "atrium", "document-json"])
         )
         assert rc.write_job(result, str(tmp_path / "only"), views=["paradata"])[0].startswith(str(tmp_path / "only" / "paradata"))
+
+
+def _atr_crate(output, *, limits=None, source_sha="0"):
+    """The open ATR's `--paradata` crate (ARUP-CAS/aiscr-atr at 91214a1, `atr/paradata.py`) for `output`."""
+    summary = {"pages": 2, "routes": {"forced": 1, "digital": 1}, "forced_pages": {"2": "no_text_layer"}, "recognized_blocks": 3}
+    if limits:
+        summary["limits_applied"] = limits
+    import hashlib
+
+    return {
+        "@context": ["https://w3id.org/ro/crate/1.1/context", {"wfrun": "https://w3id.org/ro/terms/workflow-run#"}],
+        "@graph": [
+            {
+                "@id": "#atr-run",
+                "@type": "CreateAction",
+                "name": "ATR: document layout and text",
+                "agent": {"@id": "#atr-service", "@type": "SoftwareApplication", "name": "aiscr-atr", "softwareVersion": "0.1.0.dev0"},
+                "instrument": [
+                    {"@id": "#component-00-renderer", "@type": "SoftwareApplication", "name": "pypdfium2", "softwareVersion": "5.0.0", "additionalType": "renderer", "license": "Apache-2.0 OR BSD-3-Clause"},
+                    {"@id": "#component-01-recognizer", "@type": "SoftwareApplication", "name": "PaddlePaddle/PaddleOCR-VL-1.6", "softwareVersion": "132c45f", "additionalType": "recognizer", "license": "Apache-2.0"},
+                ],
+                "object": [{"@id": "#source", "@type": "File", "name": "report.pdf", "sha512": _sha(source_sha), "encodingFormat": "application/pdf"}],
+                "result": [{"@id": "#result", "@type": "File", "additionalType": "atr/docproc-json", "encodingFormat": "application/json", "contentSize": len(output), "sha512": hashlib.sha512(output).hexdigest()}],
+                "actionStatus": "CompletedActionStatus",
+                "startTime": "2026-12-15T11:42:07.123456+00:00",
+                "endTime": "2026-12-15T11:44:12.654321+00:00",
+                "wfrun:summary": summary,
+            }
+        ],
+    }
+
+
+class TestAtrRun:
+    """The open ATR's run joins the job crate (aiscr-docs-pipeline#13): its own crate becomes a paradata record."""
+
+    OUTPUT = b'{"version":"1.1","pageCount":2}'
+
+    def test_a_mixed_documents_atr_output_is_docproc_atr_not_stored(self):
+        import atrium_paradata as ap
+
+        record = ap.atr_run_record(_atr_crate(self.OUTPUT), self.OUTPUT, stored=False, original_name="soubor")
+        assert (record["program"], record["tool_version"], record["repository"]) == ("atr", "0.1.0.dev0", ap.ATR_REPOSITORY)
+        assert record["run_id"] == "261215-114207" and record["run_uuid"].startswith("urn:uuid:")
+        assert record["inputs"] == [{"name": "soubor", "sha512": _sha("0"), "media_type": "application/pdf", "stored": True}]
+        assert [(o["name"], o["stored"]) for o in record["outputs"]] == [(ap.ATR_DOCPROC_DISTRIBUTION, False)]
+        component = record["components"][1]
+        assert (component["name"], component["version"], component["license"]) == ("PaddlePaddle/PaddleOCR-VL-1.6", "132c45f", "Apache-2.0")
+        assert "license_basis" not in component, "each component's own terms, nothing calculated (D2)"
+        assert record["parameters"]["forced_pages"] == {"2": "no_text_layer"}
+        assert record["action_status"] == "completed" and record["limits"] == []
+        again = ap.atr_run_record(_atr_crate(self.OUTPUT), self.OUTPUT, stored=False, original_name="soubor")
+        assert again["run_uuid"] == record["run_uuid"], "the same run is one run"
+
+    def test_a_scanned_documents_atr_output_is_the_stored_docproc(self):
+        import atrium_paradata as ap
+
+        record = ap.atr_run_record(_atr_crate(self.OUTPUT), self.OUTPUT, stored=True)
+        assert [(o["name"], o["stored"]) for o in record["outputs"]] == [("atr/docproc-json", True)]
+        assert record["inputs"][0]["name"] == "original"
+
+    def test_a_lower_render_dpi_is_sampled_and_an_unknown_limit_is_refused(self):
+        import atrium_paradata as ap
+
+        crate = _atr_crate(self.OUTPUT, limits=[{"limit": "max_page_pixels", "value": 40000000, "pages": [3, 7]}])
+        (note,) = ap.atr_run_record(crate, self.OUTPUT, stored=True)["limits"]
+        assert (note["limit"], note["effect"], note["count"], note["detail"]) == ("max_page_pixels", "sampled", 2, "pages 3, 7")
+        with pytest.raises(ValueError, match="unknown"):
+            ap.atr_run_record(_atr_crate(self.OUTPUT, limits=[{"limit": "max_blocks"}]), self.OUTPUT, stored=True)
+
+    def test_other_bytes_or_an_unknown_or_other_original_are_refused(self):
+        import atrium_paradata as ap
+
+        with pytest.raises(ValueError, match="other bytes"):
+            ap.atr_run_record(_atr_crate(self.OUTPUT), self.OUTPUT + b" ", stored=True)
+        with pytest.raises(ValueError, match="another original"):
+            ap.atr_run_record(_atr_crate(self.OUTPUT), self.OUTPUT, stored=True, original_sha512=_sha("9"))
+        crate = _atr_crate(self.OUTPUT)
+        del crate["@graph"][0]["object"][0]["sha512"]  # the ATR's command line names none
+        with pytest.raises(ValueError, match="unknown"):
+            ap.atr_run_record(crate, self.OUTPUT, stored=True)
+        record = ap.atr_run_record(crate, self.OUTPUT, stored=True, original_sha512=_sha("0"))
+        assert record["inputs"][0]["sha512"] == _sha("0")
+
+    def test_the_cli_adds_it_and_the_merge_names_the_atr_with_its_components(self, tmp_path, capsys):
+        job, crate, out = tmp_path / "job.json", tmp_path / "atr.paradata.json", tmp_path / "atr.docproc.json"
+        crate.write_text(json.dumps(_atr_crate(self.OUTPUT)), encoding="utf-8")
+        out.write_bytes(self.OUTPUT)
+        assert rc._cli(["--job", str(job), "--job-init", "--doc-id", "C-1"]) == 0
+        with pytest.raises(SystemExit):
+            rc._cli(["--job", str(job), "--job-add-atr", str(crate)])  # its output is needed
+        assert rc._cli(["--job", str(job), "--job-add-atr", str(crate), "--atr-output", str(out), "--atr-stored"]) == 0
+        out.write_bytes(self.OUTPUT + b"\n")
+        capsys.readouterr()
+        assert rc._cli(["--job", str(job), "--job-add-atr", str(crate), "--atr-output", str(out)]) == 1
+        assert "other bytes" in capsys.readouterr().err
+        import hashlib
+
+        stored = {"atr/docproc-json": hashlib.sha512(self.OUTPUT).hexdigest()}
+        result = rc.merge_job([json.loads(job.read_text(encoding="utf-8"))], doc_id="C-1", stored=stored)
+        graph = _by_id(result["paradata"]["atr/docproc-json"])
+        assert graph["https://github.com/ARUP-CAS/aiscr-atr"]["version"] == "0.1.0.dev0", "a dev build: its repository"
+        (run,) = [e for e in graph.values() if e.get("@type") == "CreateAction"]
+        assert run["name"] == "aiscr-atr run 261215-114207", "named and dated, not unidentified"
 
 
 class TestJobCli:

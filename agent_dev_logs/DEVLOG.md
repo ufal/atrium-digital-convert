@@ -2330,3 +2330,94 @@ Documentation only; no code, test or configuration change.
   * `requirements-test-research.txt` (`datasketch`) is installed by the test job, and the five tests run and pass
     (23 skipped in CI by count; locally 1,339 passed, 8 skipped). The ceiling stays.
 
+## 2026-12-14 — atrium-project#84: ARÚP's answers of 13 December; #5 and #9
+
+* **Answered (motyc, 12-13, [atrium-project#84](https://github.com/ufal/atrium-project/issues/84#issuecomment-7677181580)):**
+  3 (c), the open ATR measures the displayed page, a rotated and a cropped page to check once it is connected;
+  6 (a), the names kept, the original's name is whatever the workflow passes in; 8 (b) proposed, drawings are
+  pictures, their pages stay in page classification with their labels linked to the figure (to answer on
+  aiscr-docs-pipeline#22 Q4); 9 (a), AMČR adds no OCR, ClearScan-type OCR untested; 10 (b), about 15 real office
+  reports from Dana in January, invented samples until then; 2 (a), no invented content on a real id.
+* **Also on 12-13:** on #9, motyc asked whether any of the five points needs a fix; K4TEL: none does, closing is
+  fine (point 3 is touched by #5's lost-letter rule, unreleased). On #5, motyc asked for an ATR run on
+  CTX202000362's pages 32, 34, 79, 80, 82, 83 (page 81 as control), for Dana to compare in January, and to keep the
+  document-wide lost-letter rule experimental (aiscr-docs-pipeline#22). **Logged only (the user, 12-14):** both go
+  to a later #5 round.
+* **Built (not pushed):**
+  * `original_name` on `/reformat` and `--original-name` on the command line (`digital_to_json.convert`,
+    `record_run`): the paradata name the original by it, `original` without one; a name that cannot be the
+    original's is refused before the conversion (422 `invalid_original_name`; exit 2). `service/openapi.json`
+    re-exported.
+  * `scan_page_rotated.pdf` (page 1 turned by `/Rotate 90`, displayed 792 × 612 pt) and `scan_page_cropped.pdf`
+    (page 1 cropped to 540 × 720 pt): page 2 goes to the ATR, page 1 is measured as displayed (`_build_pdf_ex`'s
+    `page_extra`; the manifest regenerated).
+  * The fixtures are labelled invented (the module docstring): a builder that names an AMČR page names the layout
+    it imitates. `docs/evaluation/amcr-samples.md` labels its counts as test results.
+  * Known limits: ClearScan-type OCR untested, office documents tested on invented samples until January (README,
+    `docs/reference/formats.md`, the samples page). `docs/reference/paradata.md`, `service/README.md`, the
+    CONTRIBUTING row. The shared modules re-vendored.
+* **Answer 8 checked:** `vector_plan.pdf` and `plan_sheet.pdf` give one figure page each, the labels in the figure's
+  `.t0` block; ocr-postprocess keeps that block id on every label line (its new test, and the hub's digital lane).
+* **Tests:** `tests/test_original_name.py`; `tests/test_docproc_writer.py` (the two pages measured as displayed).
+  The fast lane gives 1106 passed, 6 skipped; ruff is clean; `make_fixtures.py --verify` passes.
+* **Not pushed;** the pins move after the hub merges.
+
+## 2026-12-14 (second round) — docproc 1.1 (ARUP-CAS/aiscr-docs-pipeline#21, #22)
+
+* **Asked (motyc, 12-13, aiscr-docs-pipeline#17 and #22):** can the pipeline build the docproc 1.1 draft from our
+  output, can ocr-postprocess read it; can digital-convert tell when the only text beside a figure is a header,
+  footer or caption. **The user (12-14):** move the tools, the hub docs, GHP, GHA and tests to 1.1; the PRs merge
+  before the cluster checks run.
+* **Built (not pushed):**
+  * `schemas/docproc/1.1/docproc.schema.json`, a verbatim copy of the draft at `ad08eb2` (its example beside it),
+    and `docproc.flow.schema.json`, the same without the page sizes and block boxes it requires
+    (`tools/docproc_flow.py`), for a text-only input, a spreadsheet or an office drawing the rendering could not
+    box. A PDF always meets the draft (`validate(strict=True)`).
+  * The writer: `pageCount`; routing `{page, route: digital-convert|atr|empty, text_layer_verdict, forced: false,
+    reason}` with stable reason codes (`digital_to_json.REASON_CODES`, then the words); no `sourceFormat`, no
+    `routing.counts`, no page `textLayer`/`needsAtr`; `rotation`; `.t0` figure text `readingOrderRole: figure-text`,
+    linked captions `readingOrderRole: caption`. An `atr` page is in the routing only: a listed `atr` page is
+    always the ATR's, so an unassembled docproc cannot pass for a stored one.
+  * `service/api.py` descriptions, `service/openapi.json` re-exported; README, the schema README, the formats,
+    paradata, parked and how-it-works pages, `service/README.md`; the samples regenerated (the three superseded
+    paradata files removed).
+* **Open, for the meeting (not GitHub):** whether 1.1 should cover documents without geometry (#17).
+* **Tests:** the fast lane is green; `tests/test_docproc_writer.py` pins the copy's digest and the flow profile.
+* **Also:** the hub's shared modules re-vendored (docproc 1.1's page selection, the `docproc-atr` stand-in name).
+
+## 2026-12-15 — docproc 1.1: boxes clipped to the page
+
+* **Found (the cluster checks of 12-14, `cf28aaf`):** one of Dana's 15 PDFs (401 pages) failed with exit 1, the 14
+  others did not. A line that starts beyond an edge of the displayed page (outside the CropBox, or left of the
+  MediaBox) is placed with a negative coordinate, and the draft's `BBox` has `minimum: 0`. The 1.0 proposal schema
+  allowed it, so the strict check of 1.1 (`validate(strict=True)` for a PDF) made the document fail.
+* **Built (not pushed):** `docproc_writer._placer` clips every box it places (lines, blocks, figures, figure text,
+  tables) to the displayed page. The text stays whole and `bboxPrecision` stays `measured`. A page of unknown size
+  is not clipped. The schema README says so.
+* **Tests:** `tests/test_docproc_coordinates.py`: a word left of the CropBox, left of the MediaBox, above the page,
+  and left of the CropBox on a page turned by `/Rotate 90`. The four fail without the fix (`DocprocError`). The fast
+  lane gives 1010 passed, 26 skipped here (1006 and the same skips without the fix); ruff is clean.
+* **To confirm on the cluster:** that the document's log names this error (the JSON path of a `bbox`), then its
+  docproc and the 11 December totals (599 by the page rule, 605 with the document rule).
+
+## 2026-12-15 — tool ids of unreleased builds (ARUP-CAS/aiscr-docs-pipeline#13)
+
+* **Re-vendored from the hub:** `atrium_rocrate.py` and `tests/test_atrium_rocrate.py`. A run's tool is its release
+  page only for a released version; a build whose version names its commit (`git-<sha>`, `0.1.0.dev0+<sha>`) is
+  `<repository>/tree/<sha>`, any other development version its repository. The cluster run of 15 December had named
+  the ATR's dev build and the hub's assemble step by release pages that do not exist. No logic of this tool changes.
+* **Not pushed;** the hub pins move with the copies once the hub commit exists.
+
+## 2026-12-15 (second round) — before v2.1.0-beta: the ATR's run in the job crate
+
+* **Re-vendored from the hub:** `atrium_paradata.py`, `atrium_rocrate.py` and `tests/test_atrium_rocrate.py`.
+  `atrium_rocrate.py --job-add-atr CRATE --atr-output FILE [--atr-stored] [--original-sha512 HEX]` adds the open
+  ATR's run to a document's job crate from the ATR's own RO-Crate (`atrium_paradata.atr_run_record`): the ATR and
+  its components with their own licences, a dated run, the original by name and SHA-512, and the exact bytes it
+  wrote as `atr/docproc-json` (stored) or `docproc-atr` (not stored). The stored docproc's paradata no longer name
+  an "unidentified" ATR run (aiscr-docs-pipeline#13).
+* **Release row:** `CONTRIBUTING.md`'s `v2.1.0-beta` row names the docproc 1.1 and ATR work.
+* **Version:** `2.1.0-beta` in `CITATION.cff` (`date-released` 2026-12-15), `para_config.txt` and
+  `service/openapi.json` (re-exported); `check_version.py --tag v2.1.0-beta --require-tag` passes. The samples are
+  regenerated, so their paradata say `2.1.0-beta`; the three `2.0.2-beta` paradata files are removed.
+* **Not pushed;** the hub pins move with the copies once the hub commit exists.

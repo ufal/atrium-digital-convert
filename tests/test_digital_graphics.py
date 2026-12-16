@@ -28,7 +28,7 @@ import pytest
 pytest.importorskip("pdfplumber")
 
 from api_util import digital_graphics as G  # noqa: E402
-from api_util import digital_pdf, docproc_writer  # noqa: E402
+from api_util import digital_ir, digital_pdf, docproc_writer  # noqa: E402
 from api_util import digital_to_json as d2j  # noqa: E402
 
 PAGE = (612.0, 792.0)
@@ -85,7 +85,9 @@ def _docproc(path):
 
 
 def _figures(docproc, page=1):
-    found = next(p for p in docproc["pages"] if p["pageNumber"] == page)
+    """The page's figure blocks; none for a page digital-convert does not list (routed `atr` or
+    `empty`, docproc 1.1)."""
+    found = next((p for p in docproc["pages"] if p["pageNumber"] == page), {"blocks": []})
     return [b for b in found["blocks"] if b["type"] == "figure"]
 
 
@@ -539,12 +541,16 @@ def test_an_image_of_one_colour_is_the_fill_it_draws(fixtures):
     In a drawing it is one of its fills (the picture is vector); alone it is no picture, as a
     vector fill alone is none; a white one is nothing. A two-tone image stays a picture."""
     document, docproc = _docproc(fixtures / "one_colour.pdf")
-    (drawing,) = _figures(docproc, 1)
-    assert drawing["flags"] == ["source:vector"]
-    assert drawing["bbox"][2] >= 345, "the grey square beside the curves is one of its fills"
-    assert _figures(docproc, 2) == []
-    (picture,) = _figures(docproc, 3)
-    assert picture["flags"] == ["source:raster"]
+    # No page draws text, so each goes to the ATR (docproc 1.1: in the routing only), and the
+    # pictures are read from the converter's pages.
+    assert docproc["pages"] == []
+    pictures = digital_ir.page_pictures(document)
+    (drawing,) = pictures[0]
+    assert drawing.source == "vector"
+    assert drawing.bbox[2] >= 345, "the grey square beside the curves is one of its fills"
+    assert pictures[1] == []
+    (picture,) = pictures[2]
+    assert picture.source == "raster"
     assert _paradata(fixtures / "one_colour.pdf", document, docproc)["images_one_colour"] == 4
 
 
@@ -723,9 +729,14 @@ def test_a_vector_plan_keeps_every_line_as_its_text(fixtures):
     assert not any(line.heading_level for line in document.all_lines())
     params = _paradata(fixtures / "vector_plan.pdf", document, docproc)
     assert params["figure_text_lines"] == {"drawing": 9}
-    page = docproc["pages"][0]
-    assert (page["textLayer"], page.get("needsAtr", False)) == ("digital", False)
-    assert docproc["metadata"]["routing"]["pages"][0]["route"] == "text-layer"
+    entry = docproc["metadata"]["routing"]["pages"][0]
+    assert (entry["route"], entry["text_layer_verdict"], entry["forced"]) == (
+        "digital-convert",
+        "digital",
+        False,
+    )
+    roles = {b.get("readingOrderRole") for b in docproc["pages"][0]["blocks"] if "parent" in b}
+    assert roles == {"figure-text"}, "a figure's labels are kept out of prose (docproc 1.1)"
 
 
 def test_a_title_page_over_a_background_shows_no_picture(fixtures):
