@@ -56,17 +56,20 @@ def _lines(docproc):
 
 def test_a_txt_keeps_its_lines_paragraphs_and_form_feed_pages(tmp_path):
     docproc = _docproc(tmp_path, "sample.txt")
-    assert docproc["sourceFormat"] == "txt"
+    assert (
+        "sourceFormat" not in docproc
+        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
+    )
     assert [r["route"] for r in docproc["metadata"]["routing"]["pages"]] == [
-        "text-layer",
-        "text-layer",
+        "digital-convert",
+        "digital-convert",
     ]
     first = docproc["pages"][0]
     assert [len(block["lines"]) for block in first["blocks"]] == [3, 1], (
         "a blank line ends a paragraph"
     )
     assert _lines(docproc)[-1] == "Příloha 1: soupis nálezů."
-    assert all("width" not in page and "needsAtr" not in page for page in docproc["pages"])
+    assert all("width" not in page for page in docproc["pages"])
     assert {
         line["bboxPrecision"]
         for page in docproc["pages"]
@@ -79,7 +82,10 @@ def test_a_csv_keeps_every_column_even_beside_a_text_column(tmp_path):
     """The shared reader keeps only a `text` column when it finds one; the textual workflow
     keeps the rows as they are, header included (#9: extracted as is)."""
     docproc = _docproc(tmp_path, "sample.csv")
-    assert docproc["sourceFormat"] == "csv"
+    assert (
+        "sourceFormat" not in docproc
+        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
+    )
     assert _lines(docproc) == [
         "id\ttext\tdatace\tpoznamka",
         "1\tZlomek okraje hrnce\tHB\tnalezen v sondě II, vrstva 2",
@@ -90,13 +96,19 @@ def test_a_csv_keeps_every_column_even_beside_a_text_column(tmp_path):
 
 def test_a_tsv_is_read_by_its_tabs(tmp_path):
     docproc = _docproc(tmp_path, "sample.tsv")
-    assert docproc["sourceFormat"] == "tsv"
+    assert (
+        "sourceFormat" not in docproc
+        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
+    )
     assert _lines(docproc) == ["id\ttext\tdatace", "1\tZlomek okraje hrnce\tHB", "2\tZvířecí kost"]
 
 
 def test_a_json_gives_every_string_value_in_document_order(tmp_path):
     docproc = _docproc(tmp_path, "sample.json")
-    assert docproc["sourceFormat"] == "json"
+    assert (
+        "sourceFormat" not in docproc
+        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
+    )
     assert _lines(docproc) == [
         "C-202212345",
         "Sonda II",
@@ -134,7 +146,7 @@ def test_mojibake_is_flagged_on_the_line_but_never_sends_a_textual_page_to_the_a
     docproc = json.loads(out.read_text(encoding="utf-8"))
     line = docproc["pages"][0]["blocks"][0]["lines"][0]
     assert line["flags"] == ["decode:garbled"], "scoring may read the decode flag"
-    assert docproc["metadata"]["routing"]["pages"][0]["route"] == "text-layer"
+    assert docproc["metadata"]["routing"]["pages"][0]["route"] == "digital-convert"
     assert not docproc_writer.needs_atr(docproc)
 
 
@@ -195,21 +207,22 @@ def test_every_kind_has_a_workflow():
 def test_a_pasted_scan_sends_the_office_document_to_the_atr(tmp_path):
     """atrium-project#84 decision 3: scan_page.docx's page 2 holds only a scan, so it goes to the
     ATR, and the whole document with it, as a PDF page without text does; the ATR reads the
-    rendered PDF (decision 5), whose pages and boxes the docproc's are. The scan is a `figure`
-    block (decision 6)."""
+    rendered PDF (decision 5), whose pages and boxes the docproc's are. The page is in the routing
+    only (docproc 1.1): only the ATR's page of it is stored, its scan the ATR's `figure` block."""
     rendered = tmp_path / "scan_page.pdf"
     docproc = _docproc(tmp_path, "scan_page.docx", rendered_out=str(rendered))
     routing = docproc["metadata"]["routing"]["pages"]
     routes = [r["route"] for r in routing]
-    assert routes == ["text-layer", "atr", "text-layer"]
-    assert all(set(r) == {"page", "route", "text_layer"} for r in routing), "decision 6"
-    forced = [page for page in docproc["pages"] if page.get("needsAtr")]
-    assert [page["pageNumber"] for page in forced] == [2]
-    assert "no text of its own" in forced[0]["needsAtrReason"]
-    assert forced[0]["textLayer"] == "none", "the rendering's census: no text on the page"
-    assert [b["type"] for b in forced[0]["blocks"]] == ["figure"]
-    assert forced[0]["blocks"][0]["bbox"] and "imageRef" not in forced[0]["blocks"][0]
-    assert [p["pageNumber"] for p in docproc["pages"]] == [1, 2, 3]
+    assert routes == ["digital-convert", "atr", "digital-convert"]
+    assert all(
+        set(r) <= {"page", "route", "text_layer_verdict", "forced", "reason"} for r in routing
+    ), "decision 6"
+    assert (
+        routing[1]["reason"].startswith("picture_only: ")
+        and "no text of its own" in routing[1]["reason"]
+    )
+    assert routing[1]["text_layer_verdict"] == "none", "the rendering's census: no text on the page"
+    assert [p["pageNumber"] for p in docproc["pages"]] == [1, 3]
     assert all(page["coordinateUnit"] == "pt" and page["width"] > 0 for page in docproc["pages"])
     import pypdfium2 as pdfium
 
@@ -227,11 +240,22 @@ def test_an_office_page_goes_to_the_atr_only_for_a_picture(tmp_path):
     chart boxed on the rendering from its size in the DOCX (decision 6)."""
     docproc = _docproc(tmp_path, "objects_pages.docx")
     routes = [r["route"] for r in docproc["metadata"]["routing"]["pages"]]
-    assert routes == ["atr", "text-layer", "text-layer", "text-layer", "empty", "text-layer"]
-    reasons = {p["pageNumber"]: p["needsAtrReason"] for p in docproc["pages"] if p.get("needsAtr")}
+    assert routes == [
+        "atr",
+        "digital-convert",
+        "digital-convert",
+        "digital-convert",
+        "empty",
+        "digital-convert",
+    ]
+    reasons = {
+        r["page"]: r["reason"]
+        for r in docproc["metadata"]["routing"]["pages"]
+        if r["route"] == "atr"
+    }
     assert "1 picture(s)" in reasons[1], "the scan; the header's logo is furniture"
-    assert docproc_writer.figure_pages(docproc) == [1, 3], (
-        "the logo repeated on every page is no figure"
+    assert docproc_writer.figure_pages(docproc) == [3], (
+        "the logo repeated on every page is no figure; page 1, the scan, is the ATR's"
     )
     chart = next(
         b
@@ -284,14 +308,14 @@ def test_an_odt_page_goes_to_the_atr_only_with_no_line_and_a_picture(tmp_path):
     docproc = json.loads(out.read_text(encoding="utf-8"))
     routing = {r["page"]: r["route"] for r in docproc["metadata"]["routing"]["pages"]}
     assert routing[1] == "atr", "a picture and no line"
-    assert routing[2] == "text-layer", "the table's cells are plain lines here"
+    assert routing[2] == "digital-convert", "the table's cells are plain lines here"
     assert routing[3] != "atr", "a chart page is not forced"
 
 
 @needs_libreoffice
 def test_a_page_with_good_text_and_a_photo_stays_on_its_text_layer(tmp_path):
     docproc = _docproc(tmp_path, "photo_text.docx")
-    assert [r["route"] for r in docproc["metadata"]["routing"]["pages"]] == ["text-layer"]
+    assert [r["route"] for r in docproc["metadata"]["routing"]["pages"]] == ["digital-convert"]
     paragraph = docproc["pages"][0]["blocks"][0]
     assert len(paragraph["lines"]) >= 3, "the paragraph is cut into its visual lines"
     assert " ".join(line["text"] for line in paragraph["lines"]) == make_fixtures._LONG_PARAGRAPH
@@ -318,7 +342,7 @@ def test_a_docx_table_is_a_table_block_with_its_cell_grid(tmp_path):
         rows = block["cellGrid"]["rows"]
         assert rows and all(row["cells"] for row in rows)
     routing = docproc["metadata"]["routing"]["pages"]
-    assert [r["route"] for r in routing] == ["text-layer"] * len(routing), (
+    assert [r["route"] for r in routing] == ["digital-convert"] * len(routing), (
         "a table beside running text"
     )
     assert docproc_writer.figure_pages(docproc) == [], "a text box is text, not a picture"
@@ -415,7 +439,9 @@ def test_reformat_reads_a_csv_without_a_rendering(client):
     assert body["reader"]["workflow"] == "textual" and body["reader"]["rendering"] is None
     assert "rendered_pdf" not in body and "graphics_pages" not in body
     assert d2j.RENDERED_DISTRIBUTION not in {r["name"] for r in body["paradata"]["result"]}
-    assert body["docproc"]["sourceFormat"] == "csv"
+    assert "sourceFormat" not in body["docproc"], (
+        "docproc 1.1: the original's format is the paradata's"
+    )
 
 
 def test_reformat_reports_a_wrapped_line_in_limits_applied(client):
@@ -430,8 +456,8 @@ def test_reformat_hands_over_the_rendered_pdf_the_atr_reads(client):
     """Decision 5: page 2 of scan_page.docx is forced, so the ATR reads the document as its
     rendered PDF: handed over, and named in `result` by the same SHA-512, not stored."""
     body = _reformat(client, "scan_page.docx")
-    assert [p["pageNumber"] for p in body["docproc"]["pages"] if p.get("needsAtr")] == [2]
-    assert docproc_writer.figure_pages(body["docproc"]) == [2] and "graphics_pages" not in body
+    assert list(docproc_writer.atr_pages(body["docproc"])) == [2]
+    assert docproc_writer.figure_pages(body["docproc"]) == [] and "graphics_pages" not in body
     data = base64.b64decode(body["rendered_pdf"]["data"])
     assert data.startswith(b"%PDF") and body["rendered_pdf"]["media_type"] == "application/pdf"
     assert (
@@ -453,7 +479,7 @@ def test_reformat_hands_over_the_rendered_pdf_only_when_it_is_read(client):
     named all the same, not stored: its docproc is built on it."""
     photo = _reformat(client, "photo_text.docx")
     assert docproc_writer.figure_pages(photo["docproc"]) == [1] and photo["rendered_pdf"]["data"]
-    assert not any(p.get("needsAtr") for p in photo["docproc"]["pages"])
+    assert not docproc_writer.needs_atr(photo["docproc"])
     rich = _reformat(client, "rich.docx", rendered="true")
     assert docproc_writer.figure_pages(rich["docproc"]) == [] and "rendered_pdf" not in rich
     named = {r["name"]: r for r in rich["paradata"]["result"]}

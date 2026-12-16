@@ -18,8 +18,8 @@ headings, tables and positions, or need to know which of its pages still need te
 
 | Input                                                                                        | Output                                                                                                                               |
 |----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| **visual**: PDF; DOCX, DOC, ODT, RTF (native text on the pages of a LibreOffice rendering)   | docproc: pages, blocks with their `lines[]`, tables as `cellGrid`; validated against [its schema](schemas/docproc/README.md)         |
-| **textual**: ODS, XLSX, XLS; TXT, CSV, TSV, JSON (extracted as they are; no pages to render) | per page, `textLayer` and, for a page the ATR must read, `needsAtr`; routing: every page, `text-layer`, `atr` or `empty`             |
+| **visual**: PDF; DOCX, DOC, ODT, RTF (native text on the pages of a LibreOffice rendering)   | docproc 1.1 (draft): pages, blocks with their `lines[]`, tables as `cellGrid`; validated against [its schema](schemas/docproc/README.md) |
+| **textual**: ODS, XLSX, XLS; TXT, CSV, TSV, JSON (extracted as they are; no pages to render) | routing: every page once, `digital-convert`, `atr` or `empty`, with its `text_layer_verdict` and, for a page the ATR must read, its `reason` |
 | recognised by content; images are not inputs (they go to the ATR)                            | each picture as a `figure` block with its box; an office document's rendered PDF when it is read (named in the paradata, not stored) |
 | optionally, AMČR's seed (`doc_id`, `source.sha512`), checked against the file                | on request, the document as annotated Markdown; the run's paradata: what it read and wrote, by distribution name and SHA-512         |
 
@@ -91,13 +91,14 @@ paradata in `out/paradata/`; the same docproc under `docproc` in `out/minimal.js
 ```json
 {
   "version": "1.1",
-  "sourceFormat": "pdf-digital",
-  "pages": [{"pageNumber": 1, "width": 612.0, "height": 792.0, "coordinateUnit": "pt", "textLayer": "digital",
+  "pageCount": 2,
+  "metadata": {"routing": {"pages": [
+    {"page": 1, "route": "digital-convert", "text_layer_verdict": "digital", "forced": false},
+    {"page": 2, "route": "digital-convert", "text_layer_verdict": "digital", "forced": false}]}},
+  "pages": [{"pageNumber": 1, "width": 612.0, "height": 792.0, "coordinateUnit": "pt", "rotation": 0,
              "blocks": [{"id": "p1-b0", "type": "paragraph",
                          "lines": [{"text": "Excavation report, block one, line one.",
-                                    "bbox": [72.0, 62.484, 275.436, 74.484], "bboxPrecision": "measured"}, …]}, …]}, …],
-  "metadata": {"routing": {"pages": [{"page": 1, "route": "text-layer", "text_layer": true},
-                                     {"page": 2, "route": "text-layer", "text_layer": true}]}}
+                                    "bbox": [72.0, 62.484, 275.436, 74.484], "bboxPrecision": "measured"}, …]}, …]}, …]
 }
 ```
 
@@ -109,13 +110,16 @@ instead of docproc and are described by the README at their tag.
 Each page's text layer is checked before anything is trusted:
 
 - `digital`: the layer decodes;
-- `garbled`: it does not decode (broken font encodings, glyphs without a Unicode mapping). A layer that decodes but
-  whose words lose some letters stays `digital`: whether its text reads is ocr-postprocess's scoring;
+- `garbled`: it does not decode (broken font encodings, glyphs without a Unicode mapping), or at least
+  `LOST_LETTER_WORD_SHARE` of its words lose a letter (and every page of a PDF where half of them do,
+  `LOST_LETTER_DOCUMENT_SHARE`);
 - `ocr`: it is an earlier OCR run;
 - `none`: the page has no text, or its only text is a page number over a scan.
 
-Every page that is not `digital` carries `needsAtr` with a reason and is routed `atr`. An empty page, with nothing on
-it, is routed `empty`: it is listed in `metadata.routing` and left out of `pages[]`. A line whose text layer decodes
+Every page that is not `digital` is routed `atr` with a reason (stable codes, then why); the pipeline forces those
+pages to the ATR and stores a docproc assembled one source per page (docproc 1.1, the draft in
+[ARUP-CAS/aiscr-docs-pipeline#21](https://github.com/ARUP-CAS/aiscr-docs-pipeline/pull/21)). An empty page, with
+nothing on it, is routed `empty`: it is listed in `metadata.routing` and left out of `pages[]`. A line whose text layer decodes
 to wrong characters keeps the flag `decode:garbled` (`decode:inverted` for mirrored text): a verdict on its
 characters, apart from the line quality ocr-postprocess scores. The rules, with an example:
 [docs/how-it-works.md](docs/how-it-works.md).
@@ -153,6 +157,9 @@ ATRIUM](https://marketplace.sshopencloud.eu/tool-or-service/jGxgQI).
   the Markdown, so a failure in those leaves it on disk, with paradata that say the run failed.
 - **Tried on 15 AMČR excavation reports, with no accuracy figure.** The defects they showed were fixed or are
   listed below ([what they showed](docs/evaluation/amcr-samples.md)).
+- **Untested.** OCR that replaces the scan with visible text (Acrobat's ClearScan) reads as born-digital text;
+  AMČR adds no OCR at upload, and no such PDF has been tested. Office documents are tested on invented samples
+  only until real reports arrive from ARÚP in January 2027 ([what the samples showed](docs/evaluation/amcr-samples.md)).
 - **Known, not handled.** An unruled table of two columns is read by column (it cannot be told from two page
   columns of short lines), and Docling's own table cells keep doubled letters. Unruled tables of three or more
   columns (centred cells, cells that run together, cells of two lines), letter-spaced captions and doubled letters
@@ -219,7 +226,7 @@ in step):
 |                     | set every option                                           | [docs/configuration.md](docs/configuration.md)                     |
 | judging the results | see what the AMČR samples showed                           | [docs/evaluation/amcr-samples.md](docs/evaluation/amcr-samples.md) |
 |                     | see the document-understanding benchmark (after the pilot) | [docs/evaluation/benchmark.md](docs/evaluation/benchmark.md)       |
-| changing the code   | understand the text layers, `needsAtr` and the routes      | [docs/how-it-works.md](docs/how-it-works.md)                       |
+| changing the code   | understand the text layers, the routes and their reasons   | [docs/how-it-works.md](docs/how-it-works.md)                       |
 |                     | see what is parked during the pilot                        | [docs/reference/parked.md](docs/reference/parked.md)               |
 |                     | set up, test, release; find the history                    | [docs/development.md](docs/development.md)                         |
 |                     | follow the conventions                                     | [CONTRIBUTING.md](CONTRIBUTING.md)                                 |

@@ -104,7 +104,7 @@ def _docproc(tmp_path: Path, data: bytes) -> dict:
     pdf = tmp_path / "page.pdf"
     pdf.write_bytes(data)
     document, _ = d2j.prepare(str(pdf))
-    return docproc_writer.build_docproc(document)  # validated against the proposal
+    return docproc_writer.build_docproc(document)  # validated against the 1.1 draft
 
 
 @pytest.mark.parametrize("case", list(CASES), ids=list(CASES))
@@ -124,6 +124,39 @@ def test_a_box_is_on_the_displayed_page(tmp_path, case):
     assert all(abs(b - i) <= SLACK for b, i in zip(box, ink, strict=True)), (box, ink)
     assert block["bbox"] == box
     assert "userUnit" not in page
+
+
+#: A word that crosses an edge of the displayed page.
+EDGES = {
+    "left of the CropBox": dict(mediabox=[0, 0, 612, 792], cropbox=[100, 100, 512, 692], x=90),
+    "left of the MediaBox": dict(mediabox=[0, 0, 612, 792], x=-12),
+    "above the page": dict(mediabox=[0, 0, 612, 792], y=785),
+    "CropBox, Rotate 90": dict(
+        mediabox=[0, 0, 612, 792], cropbox=[100, 100, 512, 692], rotate=90, x=90
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(EDGES), ids=list(EDGES))
+def test_a_line_beyond_an_edge_keeps_its_text_and_the_part_of_its_box_the_page_shows(
+    tmp_path, case
+):
+    """docproc 1.1 has no negative coordinate: a PDF line that starts beyond an edge made the strict
+    check fail the whole document (exit 1, 14 December). Its box is clipped to the page; its text
+    stays whole and the box still holds the ink the page shows."""
+    data = _pdf(**EDGES[case])
+    (width, height), ink = _ink(data)
+    (page,) = _docproc(tmp_path, data)["pages"]  # build_docproc raises DocprocError when invalid
+    (block,) = page["blocks"]
+    (line,) = block["lines"]
+    assert line["text"] == "HXH" and block["content"] == "HXH"
+    box = line["bbox"]
+    assert 0.0 <= box[0] <= box[2] <= width + 0.01 and 0.0 <= box[1] <= box[3] <= height + 0.01, box
+    assert 0.0 in box[:2], box  # it reaches the edge it crosses
+    assert line["bboxPrecision"] == "measured"
+    assert box[0] <= ink[0] + 0.5 and box[1] <= ink[1] + 0.5, (box, ink)
+    assert box[2] >= ink[2] - 0.5 and box[3] >= ink[3] - 0.5, (box, ink)
+    assert block["bbox"] == box
 
 
 def test_the_user_unit_is_written_and_the_numbers_stay_in_its_units(tmp_path):
@@ -158,7 +191,7 @@ def test_a_blank_page_is_routed_empty_and_keeps_the_document_off_the_atr(tmp_pat
     docproc = _docproc(tmp_path, mf._serialize_pdf(objects))
     assert [page["pageNumber"] for page in docproc["pages"]] == [1]
     assert [(row["page"], row["route"]) for row in docproc["metadata"]["routing"]["pages"]] == [
-        (1, "text-layer"),
+        (1, "digital-convert"),
         (2, "empty"),
     ]
     assert not docproc_writer.needs_atr(docproc)

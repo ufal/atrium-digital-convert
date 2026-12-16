@@ -27,6 +27,13 @@ Why hand-rolled rather than reportlab / docx-js / python-docx:
 
 For anything that is not a golden fixture, use reportlab / python-docx as normal.
 
+**Every fixture is invented** (atrium-project#84, 13 December: no invented content or label on a
+real file id). Its pages, text and pictures are synthetic, and it is named for what it tests, never
+by a document id. Where a builder's docstring names an AMČR record and page (`CTX200802472 p. 282`),
+that is the real page whose layout the fixture imitates, cited so a reader can find the defect it
+came from; nothing in the fixture is taken from it, and no result about the fixture is a result
+about that record.
+
 Usage:
     python tests/fixtures/digital/make_fixtures.py            # write fixtures + manifest
     python tests/fixtures/digital/make_fixtures.py --verify    # fail on drift
@@ -98,6 +105,12 @@ Added 2026-10-18 (#5, G):
     bold_titles.pdf   section titles in bold at the body size are headings; a bold line ending in
                       a comma, a bulleted one, a bold paragraph, a line with one bold word and a
                       bold line repeated on every page are not.
+
+Added 2026-12-14 for atrium-project#84 (ARÚP's answer 3 of 13 December: check a rotated and a
+cropped page once the open ATR is connected); every earlier fixture keeps its bytes:
+
+    scan_page_rotated.pdf  scan_page.pdf with page 1 turned by /Rotate 90 (displayed 792 x 612 pt).
+    scan_page_cropped.pdf  scan_page.pdf with page 1 cropped to 540 x 720 pt (/CropBox).
 
 Added 2026-11-14 for atrium-digital-convert#9 (visual and textual inputs); every earlier fixture
 keeps its bytes:
@@ -432,6 +445,7 @@ def _build_pdf_ex(
     forms: Dict[str, Tuple[str, bytes]] | None = None,
     media_box: str = "",
     rotate: int = 0,
+    page_extra: Dict[int, str] | None = None,
 ) -> bytes:
     """Like `_build_pdf`, with two fonts (/F1 Helvetica, /F2 Helvetica-Bold), one image
     (/Im1) available on every page, and an optional /PageLabels number tree.
@@ -439,8 +453,9 @@ def _build_pdf_ex(
     `fonts` adds more, by resource name, after Im1 (#5's second font subset). `forms` adds Form
     XObjects, by resource name, after them: `(bbox, content)`, the fonts and /Im1 in their
     resources (#5, 12-09: an embedded drawing). `media_box` and `rotate` replace every page's
-    MediaBox and set its /Rotate. Without them the bytes are exactly what they were before the
-    parameters existed.
+    MediaBox and set its /Rotate. `page_extra` adds entries to one page's dictionary, by page index
+    from 0 (`" /Rotate 90"`, `" /CropBox [...]"`; atrium-project#84, 13 December). Without them the
+    bytes are exactly what they were before the parameters existed.
 
     Object layout: 1 catalog, 2 page tree, (page, contents) per page, then F1, F2, Im1, fonts,
     forms.
@@ -479,8 +494,9 @@ def _build_pdf_ex(
     turn = f" /Rotate {rotate}" if rotate else ""
     for i, stream in enumerate(pages):
         page_num = 3 + 2 * i
+        extra_entries = (page_extra or {}).get(i, "")
         objects[page_num] = (
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [{box}]{turn} {resources} "
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [{box}]{turn}{extra_entries} {resources} "
             f"/Contents {page_num + 1} 0 R >>".encode("ascii")
         )
         objects[page_num + 1] = _stream_obj(stream)
@@ -509,6 +525,28 @@ def scan_page_pdf() -> bytes:
     )
     last = _text_at(72, 720, [b"Zaver: sonda byla zasypana."])
     return _build_pdf_ex([first, FULL_PAGE_IMAGE, last])
+
+
+def scan_page_rotated_pdf() -> bytes:
+    """scan_page.pdf with its first text page turned by /Rotate 90 (atrium-project#84, 13 December:
+    answer 3). The page as displayed is 792 x 612 pt: digital-convert measures it so, and the open ATR,
+    which measures the displayed page since aiscr-atr `91214a1`, must agree, or ocr-postprocess fails
+    the mixed document with `coordinate_mismatch`. Invented text, a synthetic page."""
+    first = _text_at(72, 720, [b"Nalezova zprava. Strana je otocena o 90 stupnu."])
+    last = _text_at(72, 720, [b"Zaver: sonda byla zasypana."])
+    return _build_pdf_ex([first, FULL_PAGE_IMAGE, last], page_extra={0: " /Rotate 90"})
+
+
+def scan_page_cropped_pdf() -> bytes:
+    """scan_page.pdf with its first text page cropped: /CropBox [36 36 576 756] inside its 612 x 792
+    MediaBox (atrium-project#84, 13 December: answer 3). The page as displayed is 540 x 720 pt, its
+    boxes from the crop's corner; the open ATR must measure the same page. Invented text, a synthetic
+    page."""
+    first = _text_at(72, 720, [b"Nalezova zprava. Strana je orezana."])
+    last = _text_at(72, 720, [b"Zaver: sonda byla zasypana."])
+    return _build_pdf_ex(
+        [first, FULL_PAGE_IMAGE, last], page_extra={0: " /CropBox [36 36 576 756]"}
+    )
 
 
 def blank_page_pdf() -> bytes:
@@ -2440,6 +2478,8 @@ BUILDERS = {
     "bold_titles.pdf": bold_titles_pdf,
     "scan_page.docx": scan_page_docx,
     "scan_page.pdf": scan_page_pdf,
+    "scan_page_rotated.pdf": scan_page_rotated_pdf,
+    "scan_page_cropped.pdf": scan_page_cropped_pdf,
     "photo_text.docx": photo_text_docx,
     "sample.txt": sample_txt,
     "sample.csv": sample_csv,
@@ -2491,6 +2531,8 @@ NOTES = {
     "bold_titles.pdf": "bold section titles at the body size; bold lines that are not titles (#5)",
     "scan_page.docx": "text page, a page of one picture (a pasted scan), text page — the mixed DOCX: the picture page goes to the ATR, as a PDF page without text does (#84 decision 3); its picture a figure block (decision 6)",
     "scan_page.pdf": "text page, a page of one scanned picture, text page — the mixed PDF: only the picture page needs the ATR (#84 H4, H6)",
+    "scan_page_rotated.pdf": "scan_page.pdf with its first text page turned by /Rotate 90: the displayed page the open ATR must measure too (#84, 13 December, answer 3)",
+    "scan_page_cropped.pdf": "scan_page.pdf with its first text page cropped (/CropBox 540 x 720 pt): the displayed page the open ATR must measure too (#84, 13 December, answer 3)",
     "photo_text.docx": "a long paragraph, a photo, a caption on one page — visual lines; the page keeps its text, the photo a figure block (#9, #84 decision 6)",
     "sample.txt": "two paragraphs, a form feed, a second page — the textual workflow (#9)",
     "sample.csv": "a header row and rows with a text column among others — every column kept (#9)",

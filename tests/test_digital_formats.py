@@ -503,7 +503,8 @@ def test_a_mixed_pdf_is_converted_with_its_ocr_page_routed_to_the_atr(tmp_path):
     assert [page["page_index"] for page in flagged] == [2]
     assert "prior OCR run" in flagged[0]["needs_ocr_reason"]
     routing = docproc_writer.build_docproc(document)["metadata"]["routing"]["pages"]
-    assert [(r["page"], r["route"]) for r in routing] == [(1, "text-layer"), (2, "atr")]
+    assert [(r["page"], r["route"]) for r in routing] == [(1, "digital-convert"), (2, "atr")]
+    assert routing[1]["reason"].startswith("suspected_ocr_layer: ")
 
 
 def test_the_reader_limits_follow_the_service_limits(monkeypatch):

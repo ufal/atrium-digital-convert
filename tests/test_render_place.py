@@ -259,7 +259,7 @@ def test_a_page_of_one_picture_goes_to_the_atr_and_shows_a_graphic():
     and the whole document with it, as a PDF page without text does (atrium-project#84 decision
     3); its picture is a figure block (decision 6). The text pages keep their own text."""
     from api_util import docproc_writer
-    from api_util.digital_ir import graphics_pages, page_graphics
+    from api_util.digital_ir import graphics_pages, page_graphics, page_pictures
 
     native = _native([("Před plánem.", "p0"), ("Po plánu.", "p1")])
     rendered = _rendered([["Před plánem."], [], ["Po plánu."]], images=[0, 1, 0])
@@ -269,15 +269,16 @@ def test_a_page_of_one_picture_goes_to_the_atr_and_shows_a_graphic():
     assert [page.needs_ocr for page in placed.pages] == [False, True, False]
     assert "no text of its own" in placed.pages[1].needs_ocr_reason
     assert [docproc_writer.route(page) for page in placed.pages] == [
-        "text-layer",
+        "digital-convert",
         "atr",
-        "text-layer",
+        "digital-convert",
     ]
     assert page_graphics(placed) == [0, 1, 0]
     assert graphics_pages(placed) == [2]
-    blocks = docproc_writer.build_docproc(placed)["pages"][1]["blocks"]
-    assert [b["type"] for b in blocks] == ["figure"]
-    assert blocks[0]["bbox"] == [40.0, 40.0, 555.0, 800.0] and "imageRef" not in blocks[0]
+    docproc = docproc_writer.build_docproc(placed)
+    assert [p["pageNumber"] for p in docproc["pages"]] == [1, 3], "page 2 is the ATR's"
+    (picture,) = page_pictures(placed)[1]
+    assert list(picture.bbox) == [40.0, 40.0, 555.0, 800.0]
 
 
 def test_a_page_with_its_running_header_and_a_picture_goes_to_the_atr():

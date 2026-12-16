@@ -184,6 +184,16 @@
     "note": "text page, a page of one scanned picture, text page — the mixed PDF: only the picture page needs the ATR (#84 H4, H6)",
     "sha256": "61ac6a4d650dfd71182182bdc00555fd15d0bcc3299ce9dbc39a0ecac80d6f14"
   },
+  "scan_page_cropped.pdf": {
+    "bytes": 1566,
+    "note": "scan_page.pdf with its first text page cropped (/CropBox 540 x 720 pt): the displayed page the open ATR must measure too (#84, 13 December, answer 3)",
+    "sha256": "ae9fd4099e86253b92a3809f746fee0eab4f3e53c1700729d61ea4853537200a"
+  },
+  "scan_page_rotated.pdf": {
+    "bytes": 1564,
+    "note": "scan_page.pdf with its first text page turned by /Rotate 90: the displayed page the open ATR must measure too (#84, 13 December, answer 3)",
+    "sha256": "e8e1a784df928ef774810fd22f6618d5e7fb6d7d1d2aa044e8142d4e1f4d25cb"
+  },
   "shadow_heading.pdf": {
     "bytes": 1148,
     "note": "a heading over a drop shadow 3.2 pt off, a doubled header font as letter pairs, real double letters — each glyph read once (#5, 12-08)",

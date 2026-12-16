@@ -500,12 +500,31 @@ def _repository(program: str, paradata: Mapping[str, Any]) -> str:
     return REPO_URLS.get(program) or REPO_URLS.get(base) or ""
 
 
+#: The commit a build's version names: `git-<hex>` (a step run from a checkout, as the hub's own steps record it)
+#: or a PEP 440 local part `+<hex>` / `+g<hex>` (as setuptools-scm and the ATR's dev builds write it).
+_COMMIT_IN_VERSION = re.compile(r"^git-([0-9a-f]{7,40})$|\+g?([0-9a-f]{7,40})(?:\.|$)", re.IGNORECASE)
+#: A development or local version: no release page carries it.
+_UNRELEASED_VERSION = re.compile(r"\.dev\d*|\+|^git-", re.IGNORECASE)
+
+
 def _tool_id(program: str, repository: str, version: str) -> str:
-    """A tool's stable, absolute id: its release page when the version is known, else its
-    repository. A program no table knows keeps a local id rather than an invented URL."""
-    if repository and version:
-        return "{}/releases/tag/v{}".format(repository, version)
-    return repository or "#tool-" + program
+    """A tool's stable, absolute id, never a page that does not exist (aiscr-docs-pipeline#13):
+
+    * a released version: its release page, `<repository>/releases/tag/v<version>`;
+    * an unreleased build whose version names its commit (`git-fbba1c3b91bc`, `0.1.0.dev0+91214a1d1783`):
+      the code that ran, `<repository>/tree/<commit>`;
+    * any other development version, or none: the repository.
+
+    A program no table knows keeps a local id rather than an invented URL."""
+    if not repository:
+        return "#tool-" + program
+    if version:
+        found = _COMMIT_IN_VERSION.search(version)
+        if found:
+            return "{}/tree/{}".format(repository, (found.group(1) or found.group(2)).lower())
+        if not _UNRELEASED_VERSION.search(version):
+            return "{}/releases/tag/v{}".format(repository, version)
+    return repository
 
 
 def _tool_entity(program: str, paradata: Mapping[str, Any]) -> Dict[str, Any]:
@@ -605,7 +624,7 @@ def file_entity(
 
     `name` is the AMČR distribution name (`atrium/document-json`, `atr/docproc-json`,
     `atr/teitok-xml`, `metadata`, `metadata-en`; `rendered-pdf`, an office document's rendered PDF,
-    is a stand-in, not stored), or, for a file a command line read or wrote that is no
+    and `docproc-atr`, the ATR's docproc of the forced pages, are stand-ins, not stored), or, for a file a command line read or wrote that is no
     distribution, its file name (atrium-project#84 decision 1). The file is named by its SHA-512 — computed from
     `data`, or given — never by a local path or a SHA-256 `ni:` URI. The `@id` joins name and
     digest, so the output of one step and the input of the next are one entity. A file that is not
@@ -1340,6 +1359,12 @@ def write_crate(crate: Dict[str, Any], out_dir: str) -> str:
 
 #: AMČR's distribution names (contract §6, atrium-project#84). A distribution's paradata names
 #: these only; a command line's files (a page image, a table, a CoNLL-U file) stay in the job crate.
+#: `original` is the default name of the original file: the workflow may pass another
+#: (`merge_job(original_name=…)`, atrium-project#84, 13 December), which then takes its place.
+#: `rendered-pdf` and `docproc-atr` are stand-ins, never stored: an office document's rendered PDF,
+#: and the ATR's docproc of the pages the pipeline forced, which the pipeline assembles with
+#: digital-convert's into the stored `atr/docproc-json` (docproc 1.1, ARUP-CAS/aiscr-docs-pipeline#22).
+#: Named, so that the ATR's run joins the stored docproc's paradata (aiscr-docs-pipeline#13).
 AMCR_DISTRIBUTIONS: Tuple[str, ...] = (
     "original",
     "atr/docproc-json",
@@ -1348,7 +1373,23 @@ AMCR_DISTRIBUTIONS: Tuple[str, ...] = (
     "metadata",
     "metadata-en",
     "rendered-pdf",
+    "docproc-atr",
 )
+
+#: The original file's distribution name when the workflow passes none.
+ORIGINAL_NAME = "original"
+
+
+def distribution_names(original_name: Optional[str] = None) -> Tuple[str, ...]:
+    """`AMCR_DISTRIBUTIONS`, with the original under the name the workflow passed (`original` when
+    it passed none). Raises ValueError for a name that is another distribution's, holds whitespace or
+    `://`, or is empty (`atrium_paradata.original_distribution()` applies the same rule to a tool)."""
+    name = ORIGINAL_NAME if original_name is None else str(original_name)
+    others = tuple(n for n in AMCR_DISTRIBUTIONS if n != ORIGINAL_NAME)
+    if not name or name in others or "://" in name or any(c.isspace() or ord(c) < 32 for c in name):
+        raise ValueError("{!r} cannot name the original file's distribution".format(name))
+    return (name,) + others
+
 
 #: What `put_block()` does with a run when the service's block already holds a run of the same step
 #: on the same inputs: `replace` keeps the later one (by end time, then run id), `keep` the earlier
@@ -1682,14 +1723,14 @@ def verify_job_crate(crate: Any, *, full: bool = False, **merge_options: Any) ->
     return problems
 
 
-def _project(record: Mapping[str, Any], projection: str) -> Dict[str, Any]:
-    """The record with only AMČR distributions among its inputs and outputs (and its stages'), or as
-    it is with the `all` projection."""
+def _project(record: Mapping[str, Any], projection: str, names: Tuple[str, ...] = AMCR_DISTRIBUTIONS) -> Dict[str, Any]:
+    """The record with only AMČR distributions (`names`) among its inputs and outputs (and its
+    stages'), or as it is with the `all` projection."""
     if projection == "all":
         return dict(record)
 
     def keep(entries: Any) -> List[Dict[str, Any]]:
-        return [dict(e) for e in entries or [] if isinstance(e, Mapping) and e.get("name") in AMCR_DISTRIBUTIONS]
+        return [dict(e) for e in entries or [] if isinstance(e, Mapping) and e.get("name") in names]
 
     out = dict(record, inputs=keep(record.get("inputs")), outputs=keep(record.get("outputs")))
     if record.get("pipeline_stages"):
@@ -1700,12 +1741,21 @@ def _project(record: Mapping[str, Any], projection: str) -> Dict[str, Any]:
     return out
 
 
-def _versions(entries: Any) -> List[Tuple[str, str, bool]]:
+def _versions(entries: Any, names: Tuple[str, ...] = AMCR_DISTRIBUTIONS) -> List[Tuple[str, str, bool]]:
     return [
         (str(e.get("name")), str(e.get("sha512")), bool(e.get("stored", True)))
         for e in entries or []
-        if isinstance(e, Mapping) and e.get("name") in AMCR_DISTRIBUTIONS
+        if isinstance(e, Mapping) and e.get("name") in names
     ]
+
+
+def _entry_names(record: Mapping[str, Any]) -> Set[str]:
+    """Every distribution name a record's inputs and outputs (and its stages') carry."""
+    out: Set[str] = set()
+    for holder in [record] + [s for s in record.get("pipeline_stages") or [] if isinstance(s, Mapping)]:
+        for key in ("inputs", "outputs"):
+            out.update(str(e["name"]) for e in holder.get(key) or [] if isinstance(e, Mapping) and e.get("name"))
+    return out
 
 
 def _dependency_order(runs: Iterable[str], reads, writer_of, records) -> List[str]:
@@ -1760,6 +1810,7 @@ def merge_job(
     expect: Iterable[str] = (),
     on_rerun: Optional[str] = None,
     projection: str = "distributions",
+    original_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """One document's runs as what AMČR stores: `{"job": job crate, "paradata": {distribution: crate}}`.
 
@@ -1774,7 +1825,10 @@ def merge_job(
       read), in data order. A step whose output reaches nothing stored stays in the job crate;
     * a step that writes the version it read did not write it (an unchanged write is no write).
 
-    `projection` (`PROJECTIONS`) keeps distributions only, or every file for debugging. `expect`
+    `projection` (`PROJECTIONS`) keeps distributions only, or every file for debugging.
+    `original_name` is the original file's distribution name as the workflow passed it to every step
+    (`original` by default, `distribution_names()`); a step that named the original otherwise is a
+    problem, since no tool renames it (atrium-project#84, 13 December). `expect`
     names the services that must have run. Raises `MergeError` listing every problem: an incomplete
     or failed run, a version written twice, a step reading two versions of what it writes, a fork, a
     cycle, a stored version no step wrote or with another SHA-512, a missing service, a run id with
@@ -1782,6 +1836,7 @@ def merge_job(
     """
     if projection not in PROJECTIONS:
         raise ValueError("projection must be one of {}, not {!r}".format(PROJECTIONS, projection))
+    names = distribution_names(original_name)
     policy = on_rerun or os.environ.get(ENV_JOB_ON_RERUN, "").strip() or DEFAULT_RERUN
     problems: List[str] = []
     blocks: Dict[str, List[Dict[str, Any]]] = {}
@@ -1805,7 +1860,15 @@ def merge_job(
             problems.append("no run of {} (expected)".format(service))
 
     records = {_run_of(r): r for r in _ordered_records(blocks)}
-    projected = {run: _project(r, projection) for run, r in records.items()}
+    if names[0] != ORIGINAL_NAME:
+        for run, record in sorted(records.items()):
+            if ORIGINAL_NAME in _entry_names(record):
+                problems.append(
+                    "{} ({}) names the original {!r}, not {!r} as the workflow passed it".format(
+                        service_of(record), run, ORIGINAL_NAME, names[0]
+                    )
+                )
+    projected = {run: _project(r, projection, names) for run, r in records.items()}
     actions = {run: action_from_paradata(r) for run, r in projected.items()}
     for run, action in sorted(actions.items()):
         for problem in action_problems(action):
@@ -1818,8 +1881,8 @@ def merge_job(
     writes: Dict[str, Dict[Tuple[str, str], bool]] = {}
     writer_of: Dict[Tuple[str, str], str] = {}
     for run, record in sorted(projected.items()):
-        reads[run] = {(n, s) for n, s, _ in _versions(record.get("inputs"))}
-        writes[run] = {(n, s): kept for n, s, kept in _versions(record.get("outputs")) if (n, s) not in reads[run]}
+        reads[run] = {(n, s) for n, s, _ in _versions(record.get("inputs"), names)}
+        writes[run] = {(n, s): kept for n, s, kept in _versions(record.get("outputs"), names) if (n, s) not in reads[run]}
         for version in writes[run]:
             if version in writer_of:
                 problems.append("{} {} is written twice ({} and {})".format(version[0], version[1][:16], writer_of[version], run))
@@ -2311,6 +2374,24 @@ def _cli(argv: Optional[Sequence[str]] = None) -> int:
         "--job-add", nargs="+", metavar="RUN", default=None, help="add runs (paradata records, returned actions) to --job"
     )
     job.add_argument(
+        "--job-add-atr",
+        metavar="CRATE",
+        default=None,
+        help="add the ATR's run (its --paradata crate) to --job, with --atr-output (aiscr-docs-pipeline#13)",
+    )
+    job.add_argument("--atr-output", metavar="FILE", default=None, help="with --job-add-atr: the exact bytes the ATR wrote")
+    job.add_argument(
+        "--original-sha512",
+        metavar="HEX",
+        default=None,
+        help="with --job-add-atr: the original's SHA-512, when the ATR's crate names none (its command line)",
+    )
+    job.add_argument(
+        "--atr-stored",
+        action="store_true",
+        help="with --job-add-atr: the ATR's docproc is the stored atr/docproc-json (a scanned document), not docproc-atr",
+    )
+    job.add_argument(
         "--job-check", action="store_true", help="the draft check of --job; with --before and --service, of one edit"
     )
     job.add_argument("--job-verify", action="store_true", help="the draft check of --job and every rule of the merge")
@@ -2328,13 +2409,26 @@ def _cli(argv: Optional[Sequence[str]] = None) -> int:
     job.add_argument("--expect", nargs="+", default=[], metavar="SERVICE", help="services that must have run")
     job.add_argument("--on-rerun", choices=RERUN_POLICIES, default=None, help="a re-run of a step on the same inputs")
     job.add_argument("--projection", choices=PROJECTIONS, default="distributions", help="what a distribution's paradata name")
+    job.add_argument(
+        "--original-name",
+        default=None,
+        metavar="NAME",
+        help="the original file's distribution name, as the workflow passed it (default: original)",
+    )
     job.add_argument("--views", default="job,paradata", help="with --merge: which views to write (job, paradata)")
     args = p.parse_args(argv)
 
     if args.selftest:
         return _selftest()
 
-    if args.job_init or args.job_add is not None or args.job_check or args.job_verify or args.merge is not None:
+    if (
+        args.job_init
+        or args.job_add is not None
+        or args.job_add_atr
+        or args.job_check
+        or args.job_verify
+        or args.merge is not None
+    ):
         return _job_cli(p, args)
 
     if args.document:
@@ -2399,6 +2493,22 @@ def _job_cli(p: Any, args: Any) -> int:
                 fh.write(to_json(job_crate(args.doc_id or "")))
             print(args.job)
             return 0
+        if args.job_add_atr:
+            if not args.atr_output:
+                p.error("--job-add-atr needs --atr-output, the docproc the ATR wrote")
+            import atrium_paradata  # noqa: PLC0415  (vendored beside this module)
+
+            with open(args.atr_output, "rb") as fh:
+                record = atrium_paradata.atr_run_record(
+                    _load(args.job_add_atr),
+                    fh.read(),
+                    stored=args.atr_stored,
+                    original_name=args.original_name,
+                    original_sha512=args.original_sha512,
+                )
+            add_to_job_file(args.job, [record], on_rerun=args.on_rerun, doc_id=args.doc_id or "")
+            print(args.job)
+            return 0
         if args.job_add is not None:
             runs: List[Any] = []
             for path in args.job_add:
@@ -2422,6 +2532,7 @@ def _job_cli(p: Any, args: Any) -> int:
                 expect=args.expect,
                 on_rerun=args.on_rerun,
                 projection=args.projection,
+                original_name=args.original_name,
             )
             return _problems(problems, "--job-verify")
         sources = [_load(path) for path in ([args.job] if args.job else []) + list(args.merge or [])]
@@ -2434,6 +2545,7 @@ def _job_cli(p: Any, args: Any) -> int:
             expect=args.expect,
             on_rerun=args.on_rerun,
             projection=args.projection,
+            original_name=args.original_name,
         )
         for path in write_job(result, args.out_dir, [v.strip() for v in args.views.split(",") if v.strip()]):
             print(path)
