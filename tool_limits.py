@@ -88,9 +88,10 @@ LOST_LETTER_WORD_SHARE = limit(
 #: POLICY. When at least this share of a PDF's pages with a text layer are `garbled` (they do not
 #: decode, or they lose letters by ``LOST_LETTER_WORD_SHARE``), every other page of it with a text
 #: layer that holds a letter is `garbled` too and re-read by the ATR: the document is read by one
-#: engine (atrium-digital-convert#5, 12-10). 0 switches it off.
+#: engine (atrium-digital-convert#5, 12-10). 0, the default since 12-16, switches it off: on the
+#: one report it fires on, the ATR read its six extra table pages no better (#5, 12-15).
 LOST_LETTER_DOCUMENT_SHARE = limit(
-    "LOST_LETTER_DOCUMENT_SHARE", 0.5, unit="share", kind=float, minimum=0, maximum=1
+    "LOST_LETTER_DOCUMENT_SHARE", 0.0, unit="share", kind=float, minimum=0, maximum=1
 )
 
 #: POLICY. A PDF page's pictures (atrium-digital-convert#5, 12-08: images and drawings close together

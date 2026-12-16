@@ -68,8 +68,10 @@ it requires (``docproc.flow.schema.json``, ``tools/docproc_flow.py``) until ARÚ
 PDF always meets the draft.
 
 **Coordinates** (D28, ask 10): every box is on the displayed page, origin top-left of the CropBox,
-after /Rotate, in 1/72 inch x UserUnit; a page's ``width`` and ``height`` are the displayed page's,
-and ``userUnit`` is written when the PDF page's /UserUnit is not 1. The reader's boxes are put there
+after /Rotate, in points with the page's /UserUnit applied once (the draft: "coordinates already
+include this scale"); a page's ``width`` and ``height`` are the displayed page's, and ``userUnit`` is
+written, for information, when the PDF page's /UserUnit is not 1. Text set upright before a /Rotate
+is read upright, in the order it was set (``PageFrame.read_rotation``). The reader's boxes are put there
 with the page's frame (``digital_ir.PageFrame``) as the page is written; a page without a frame (a
 flow document, a text-only input) keeps the reader's.
 """

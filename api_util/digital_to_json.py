@@ -333,7 +333,10 @@ LOST_LETTER_MIN_WORDS = 2
 #: Dana asked for every page of CTX202000362, 76 of its 83 pages garbled; the next report of the 15
 #: has 11 %). The others lost no letter (their fonts, a CID font and Consolas, map to Unicode); the
 #: report is read by one engine rather than its last pages kept beside the ATR's reading of the rest.
-LOST_LETTER_DOCUMENT_SHARE = 0.5
+#: Off by default since 12-16 (#5, ARUP-CAS/aiscr-docs-pipeline#22): the open ATR read the six table
+#: pages it adds no better than the text layer, and lost the labels of a plan; the caller's routing
+#: decides, and 0.5 is the setting that was tried.
+LOST_LETTER_DOCUMENT_SHARE = 0.0
 
 #: Captions of a PDF's figures and tables (#5, 12-10; `_mark_captions`): a block of at most
 #: `CAPTION_MAX_LINES` lines that opens with a caption label and a number or a code ("Obr. 5",

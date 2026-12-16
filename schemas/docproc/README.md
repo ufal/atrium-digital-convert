@@ -43,8 +43,8 @@ aiscr-docs-pipeline, and `tests/test_docproc_writer.py` pins its digest, so a co
   (`decode:garbled`, `decode:inverted`, `repair:doubled-glyphs`).
 
 **One coordinate space**: every box is on the displayed page, origin top-left of the CropBox, after `/Rotate`, in
-1/72 inch × `userUnit`. A page carries `rotation` (the original's `/Rotate`) and `userUnit` when a PDF page's
-`/UserUnit` is not 1. A box is clipped to the page: text that starts beyond an edge (outside the CropBox, or left of
+points with the page's `/UserUnit` applied once. A page carries `rotation` (the original's `/Rotate`) and, for
+information, `userUnit` when a PDF page's `/UserUnit` is not 1. A box is clipped to the page: text that starts beyond an edge (outside the CropBox, or left of
 the MediaBox) keeps all its text, and its box keeps the part the page shows. The draft has no negative coordinate.
 
 **Documents without geometry.** The draft requires every page's size and every block's box. A text-only input or a

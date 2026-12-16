@@ -41,10 +41,10 @@ Each type takes one of two workflows:
   layer that does not decode (`garbled`: mojibake, or lines over 15 % unmapped glyphs), and since 2.1.0-beta a page
   whose words lose letters to unmapped glyphs (U+FFFD) in at least `LOST_LETTER_WORD_SHARE` of them (5 %, two words
   or more; `garbled`, reason `lost letters: …`), counted over all of its lines, its running header and footer
-  included (since 12-10). Only the damaged pages are flagged, unless at least `LOST_LETTER_DOCUMENT_SHARE` (50 %)
-  of the PDF's pages with a text layer are `garbled`: then every page of it with a text layer that holds a letter
-  is `garbled` too (reason `lost letters in the document: …`), so one engine reads the document (since 12-10). A
-  page of a mixed PDF that is born-digital keeps its text.
+  included (since 12-10). Only the damaged pages are flagged, unless a deployment sets `LOST_LETTER_DOCUMENT_SHARE`
+  (off by default; 0.5 was tried) and that share of the PDF's pages with a text layer are `garbled`: then every
+  page of it with a text layer that holds a letter is `garbled` too (reason `lost letters in the document: …`),
+  so one engine reads the document (since 12-10). A page of a mixed PDF that is born-digital keeps its text.
 * **OCR with visible text** (Acrobat's ClearScan and the like: the scan replaced by text drawn as text) has no
   image under its text, so it reads as a born-digital text layer. AMČR adds no OCR at upload, and such a PDF
   has not been tested (atrium-project#84, 13 December).
@@ -223,8 +223,9 @@ Each type takes one of two workflows:
 * **The engine.** The light engine uses `requirements_digital.txt`: permissive licences, no models, no network, no
   OCR. (The opt-in Docling engine is on the `research` branch since 2.1.0-beta.)
 * **Coordinates.** A PDF's boxes are on the displayed page: the origin is the top-left corner of the CropBox, after
-  /Rotate, in 1/72 inch × UserUnit, and `userUnit` is written when it is not 1. They are checked against pdfium's
-  rendering of rotated, cropped and offset pages.
+  /Rotate, in points with the page's /UserUnit applied (`userUnit` is written, for information, when it is not 1).
+  Text set upright on a page later turned by /Rotate is read upright, in the order it was set. The boxes are
+  checked against pdfium's rendering of rotated, cropped and offset pages.
 * **Output gate.** A docproc is never written if it fails any of these:
   * the docproc 1.1 draft (`schemas/docproc/1.1/docproc.schema.json`), or for a document without page geometry its
     flow profile (`docproc.flow.schema.json`);

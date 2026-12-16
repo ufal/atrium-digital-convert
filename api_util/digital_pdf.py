@@ -39,6 +39,7 @@ Coordinates stay pdfplumber's `top`/`bottom` pair â€” top-left origin, points â€
 from __future__ import annotations
 
 import ctypes
+import dataclasses
 import hashlib
 import os
 import re
@@ -1756,7 +1757,67 @@ def _page_frame(page: Any) -> Optional[PageFrame]:
     )
     if clipped[2] <= clipped[0] or clipped[3] <= clipped[1]:
         clipped = mediabox  # a CropBox outside the MediaBox: viewers fall back to the MediaBox
-    return PageFrame(mediabox=mediabox, cropbox=clipped, rotation=rotation)
+    return PageFrame(
+        mediabox=mediabox, cropbox=clipped, rotation=rotation, scale=_user_unit(page) or 1.0
+    )
+
+
+#: The share of a page's characters that must run one way for `_upright_rotation` to read the page
+#: turned: a page with vertical table headers or a rotated label among upright text stays as it is.
+UPRIGHT_MAJORITY = 0.5
+
+
+def _char_turn(char: Dict[str, Any]) -> Optional[int]:
+    """How far a character's baseline is turned clockwise from upright on the page as read, in
+    quarter turns (0-3); None for a slanted or degenerate one. pdfminer's matrix is in device space,
+    y up: upright text runs (1, 0), text turned a quarter clockwise runs (0, -1)."""
+    matrix = char.get("matrix")
+    if not matrix or len(matrix) < 2:
+        return None
+    a, b = float(matrix[0]), float(matrix[1])
+    if abs(a) < 1e-9 and abs(b) < 1e-9:
+        return None
+    if abs(b) <= abs(a) * 0.01:
+        return 0 if a > 0 else 2
+    if abs(a) <= abs(b) * 0.01:
+        return 1 if b < 0 else 3
+    return None
+
+
+def _upright_rotation(page: Any) -> int:
+    """The rotation to read a /Rotate page under so that most of its text is upright (#84, 12-16:
+    text set upright on a page later turned by /Rotate came out in reverse line order at 90 and
+    270 and with its letters reversed at 180, since pdfplumber reads the displayed page). The
+    page's own rotation unless more than `UPRIGHT_MAJORITY` of its characters run one other way."""
+    rotation = int(page.rotation or 0) % 360
+    turns: Counter = Counter()
+    for char in page.chars:
+        if str(char.get("text", "")).strip():
+            turn = _char_turn(char)
+            if turn is not None:
+                turns[turn] += 1
+    total = sum(turns.values())
+    if not total:
+        return rotation
+    turn, count = turns.most_common(1)[0]
+    if turn == 0 or count <= total * UPRIGHT_MAJORITY:
+        return rotation
+    return (rotation - 90 * turn) % 360
+
+
+def _read_turned(pdf: Any, page: Any, rotation: int) -> Any:
+    """`page` read again by pdfplumber as if its /Rotate were `rotation`: its objects then sit in that
+    frame, which the page's `PageFrame.read_rotation` undoes. Only the parsed page object is changed,
+    never the file."""
+    import pdfplumber  # noqa: PLC0415  (optional dependency)
+
+    page_obj = page.page_obj
+    page.close()
+    page_obj.rotate = rotation
+    page_obj.attrs["Rotate"] = rotation
+    return pdfplumber.page.Page(
+        pdf, page_obj, page_number=page.page_number, initial_doctop=page.initial_doctop
+    )
 
 
 def _user_unit(page: Any) -> Optional[float]:
@@ -2490,6 +2551,15 @@ def extract_pdf(path: str, doc_id: str, origin: str, keep_vectors: bool = False)
             )
             current.frame = _page_frame(page)
             current.user_unit = _user_unit(page)
+            if current.frame is not None and current.frame.rotation:
+                read = _upright_rotation(page)
+                if read != current.frame.rotation:
+                    page = _read_turned(pdf, page, read)
+                    current.frame = dataclasses.replace(current.frame, read_rotation=read)
+                    current.width, current.height = (
+                        float(page.width or 0.0),
+                        float(page.height or 0.0),
+                    )
             current.text_objects, current.invisible_text_objects = counts[index]
             try:
                 words = _extract_words(page, overprinted)

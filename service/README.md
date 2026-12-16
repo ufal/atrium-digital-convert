@@ -194,7 +194,7 @@ checks this table against `tool_limits.py` and `.env.example`.
 | `furniture_only_image_coverage` | `FURNITURE_ONLY_IMAGE_COVERAGE`     | 0.85    | share   | policy: a PDF page with only header or footer text is `none` (`needsAtr`) when its images cover this share of it, or cannot be measured |
 | `bold_heading_max_share`        | `BOLD_HEADING_MAX_SHARE`            | 0.25    | share   | policy: a bold body-size line that reads as a title is a heading while bold body-size text is at most this share; 0 = off               |
 | `lost_letter_word_share`        | `LOST_LETTER_WORD_SHARE`            | 0.05    | share   | policy: a PDF page whose words (header and footer too) lose a letter (U+FFFD) in this share, two or more, is `garbled`; 0 = off         |
-| `lost_letter_document_share`    | `LOST_LETTER_DOCUMENT_SHARE`        | 0.5     | share   | policy: when this share of a PDF's text-layer pages are `garbled`, its other text-layer pages with a letter are too; 0 = off            |
+| `lost_letter_document_share`    | `LOST_LETTER_DOCUMENT_SHARE`        | 0       | share   | policy: when this share of a PDF's text-layer pages are `garbled`, its other text-layer pages with a letter are too; 0 = off            |
 | `figure_min_page_share`         | `FIGURE_MIN_PAGE_SHARE`             | 0.03    | share   | policy: a PDF picture (images and drawings close together merged) covering less of its page is a logo: no `figure` block                |
 | `figure_min_image_share`        | `FIGURE_MIN_IMAGE_SHARE`            | 0.01    | share   | policy: a PDF picture holding a raster image covering less of its page gets no `figure` block (drawings: the 0.03 above)                |
 | `figure_max_page_share`         | `FIGURE_MAX_PAGE_SHARE`             | 0.9     | share   | policy: a PDF picture covering more of its page is a background or a full-page scan: no `figure` block                                  |
@@ -239,8 +239,8 @@ A limit that would cut content fails the call: nothing partial is returned. Read
 - A PDF page whose fonts do not map to Unicode for some letters goes to the ATR when 5 % of its words, two or more,
   lost a letter (`LOST_LETTER_WORD_SHARE`, its running header and footer counted); below that it keeps its text
   layer, the lost letters shown as U+FFFD. A layer that does not decode at all is `garbled` and goes to the ATR
-  (routed `atr`). When half of a PDF's text-layer pages are `garbled` (`LOST_LETTER_DOCUMENT_SHARE`), all its
-  text-layer pages with a letter go.
+  (routed `atr`). Only the damaged pages go: the rule that sends all of a PDF's text-layer pages once a share of
+  them is `garbled` (`LOST_LETTER_DOCUMENT_SHARE`) is off unless a deployment sets it.
 - An unruled table of two columns is read by column; unruled tables of three or more columns (centred cells, cells
   that run together and cells of two lines included), letter-spaced captions and doubled letters are repaired.
   Since 12-10 a form's labels are read with their values, and captions ("Obr. 1" by a figure or table), list

@@ -1648,10 +1648,14 @@ def test_the_lost_letter_share_is_a_setting(digital_fixtures, monkeypatch):
 def test_a_document_missing_letters_goes_to_the_atr_whole(digital_fixtures, monkeypatch):
     """LOST_LETTER_DOCUMENT_SHARE (#5, 12-10: Dana, every page of CTX202000362): page 2 of
     `unmapped.pdf` loses letters under a raised page share, yet page 1 does not decode, half of the
-    PDF's text-layer pages, so page 2 goes too, its reason the document's. Raised over 50 %, or 0,
-    page 2 keeps its text layer."""
+    PDF's text-layer pages, so page 2 goes too, its reason the document's. Raised over 50 %, or 0
+    (the default since 12-16), page 2 keeps its text layer."""
     pytest.importorskip("pdfplumber")
     monkeypatch.setenv("LOST_LETTER_WORD_SHARE", "0.25")
+    monkeypatch.delenv("LOST_LETTER_DOCUMENT_SHARE", raising=False)
+    routes, _ = _routes(digital_fixtures / "unmapped.pdf")
+    assert (routes[1], routes[2]) == ("atr", "digital-convert"), "off by default"
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0.5")
     routes, docproc = _routes(digital_fixtures / "unmapped.pdf")
     entry = docproc["metadata"]["routing"]["pages"][1]
     assert (routes[1], routes[2]) == ("atr", "atr")
@@ -1674,10 +1678,13 @@ def _letter_pages(*texts):
     ]
 
 
-def test_the_document_rule_sends_the_pages_with_a_letter_and_counts_text_layer_pages_only():
+def test_the_document_rule_sends_the_pages_with_a_letter_and_counts_text_layer_pages_only(
+    monkeypatch,
+):
     """Two of four text-layer pages lose letters: the third, clean, goes with them; the fourth holds
     digits alone and keeps its text. A page without a text layer (`none`) is not counted: with it,
-    two of five pages would be under the share."""
+    two of five pages would be under the share. (The rule set to 0.5, as tried; off by default.)"""
+    monkeypatch.setenv("LOST_LETTER_DOCUMENT_SHARE", "0.5")
     damaged = "Zprava o sond\ufffd cislo 3, vrstva m\ufffdla mocnost 30 cm."
     pages = _letter_pages(damaged, damaged, "Zprava o sonde cislo 4.", "647263 1047353 12,5")
     scan = d2j.DigitalPage(page="5", page_index=5, text_layer=d2j.TEXT_LAYER_NONE)
