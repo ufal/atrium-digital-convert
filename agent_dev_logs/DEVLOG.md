@@ -2421,3 +2421,39 @@ Documentation only; no code, test or configuration change.
   `service/openapi.json` (re-exported); `check_version.py --tag v2.1.0-beta --require-tag` passes. The samples are
   regenerated, so their paradata say `2.1.0-beta`; the three `2.0.2-beta` paradata files are removed.
 * **Not pushed;** the hub pins move with the copies once the hub commit exists.
+
+## 2026-12-16 — #50 merged: rotated pages upright, the UserUnit once, the document rule off
+
+* **Merged** into `test` and `main` at 19:23 (`2e7e019`), every check green, Docker included: text set upright before a
+  `/Rotate` read in its own frame, `/UserUnit` applied once (`PageFrame.read_rotation`, `scale`), and
+  `LOST_LETTER_DOCUMENT_SHARE` 0 by default. The research sync of the afternoon is #49.
+* **Cluster run 7678818** started at 19:03 on `6d40b70`, before this merge: its rotation and UserUnit faults are the
+  ones #50 fixes.
+
+## 2026-12-17 — the round `test-schema-adapt`: docproc 1.1 at `7ce06fc`, `atrium_assemble.py`
+
+* **aiscr-docs-pipeline#21 (motyc, 12-17, `7ce06fc`):** a block without a box declares `bboxPrecision: absent`;
+  every docproc validates against the vendored draft; the flow profile removed. Tests: the draft's explicit absence,
+  a page without size valid only when declared, the four text inputs valid against the draft.
+* **Re-vendored:** `atrium_assemble.py` and its test (aiscr-docs-pipeline#13), registered in `ruff.toml`. The test's
+  schema check runs here (the repository has the draft).
+* **Docs:** `schemas/docproc/README.md` (the draft's rule for documents without geometry), `docs/reference/formats.md`,
+  `docs/reference/paradata.md`, the `/reformat` description.
+* **Logs:** `5.*` (motyc's answer; the engines verdict; the rule off settled), `doc-schema-v2.plan.md`, the #5 export.
+* **Checked:** 1138 passed, 6 skipped (the 12 vendored-parity tests run with sibling checkouts; 18 skips without, the
+  ceiling); ruff clean. **Not pushed;** `git rm` of the two flow files is listed with the delivery.
+
+## 2026-12-17 (research) — research: sync from test a941eaf
+
+* **Taken from `test`** by the hub's research-branch rule (`LAST` = `6d40b70`, #49), before the next tag:
+  - #50: text set upright before a `/Rotate` is read in its own frame; `/UserUnit` applied once;
+    `LOST_LETTER_DOCUMENT_SHARE` 0 by default;
+  - #51: docproc 1.1 at `7ce06fc`, `bboxPrecision: absent` on a block without a box, `atrium_assemble.py` re-vendored.
+
+  18 files are as on `test`. 22 were merged by hand (3-way against `6d40b70`), keeping the Docling engines and the describe layers.
+* **Removed as on `test`:** the flow profile (`schemas/docproc/1.1/docproc.flow.schema.json`, `tools/docproc_flow.py`).
+  `test`'s `tests/test_docproc_writer.py` checks it is gone, and `7ce06fc` keeps one schema.
+* **Why now:** the cluster job's engines lane compares this branch's engines with `test`'s light engine.
+* **Checked:** 1371 passed, 31 skipped; ruff clean; the light engine's docproc byte-identical to
+  `test` `a941eaf` on the 15 AMČR PDFs, the synthetic samples and nine geometry PDFs (rotated, cropped, UserUnit, A1, A0). Docling is not installed here; the engines lane runs it.
+  **Not pushed.**

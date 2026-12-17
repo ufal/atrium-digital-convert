@@ -111,8 +111,8 @@ Each page's text layer is checked before anything is trusted:
 
 - `digital`: the layer decodes;
 - `garbled`: it does not decode (broken font encodings, glyphs without a Unicode mapping), or at least
-  `LOST_LETTER_WORD_SHARE` of its words lose a letter (and every page of a PDF where half of them do,
-  `LOST_LETTER_DOCUMENT_SHARE`);
+  `LOST_LETTER_WORD_SHARE` of its words lose a letter (only that page; `LOST_LETTER_DOCUMENT_SHARE` can extend it
+  to every page of such a PDF, off by default);
 - `ocr`: it is an earlier OCR run;
 - `none`: the page has no text, or its only text is a page number over a scan.
 
