@@ -3,9 +3,9 @@
 Since ARÚP's output contract of 12 November 2026 (atrium-project#84 §1) digital-convert writes
 docproc (`atr/docproc-json`), not the record. It writes docproc 1.1, the draft in
 ARUP-CAS/aiscr-docs-pipeline#21 (pending #22): `schemas/docproc/1.1/docproc.schema.json` is a verbatim
-copy of it, and `docproc.flow.schema.json` the same without the geometry it requires
-(`tools/docproc_flow.py`), for documents that have none. These tests pin the copies and the writer to
-them. `schemas/docproc/document.actual.schema.json` (the ATR's schema as delivered, #84 comment 1) and
+copy of it at `7ce06fc`, which every docproc validates against: a document without page geometry
+declares the absence (`bboxPrecision: absent`) instead of using a profile of its own. These tests pin
+the copy and the writer to it. `schemas/docproc/document.actual.schema.json` (the ATR's schema as delivered, #84 comment 1) and
 `document.atrium-proposal.schema.json` (asks 3 and 13 applied, `tools/docproc_proposal.py`) stay as the
 history of the asks, pinned together as before.
 """
@@ -22,7 +22,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tests" / "fixtures" / "digital"))
 
-import docproc_flow  # noqa: E402
 import docproc_proposal  # noqa: E402
 
 from api_util import digital_to_json as d2j  # noqa: E402
@@ -99,37 +98,75 @@ def test_the_proposal_changes_only_what_the_asks_name():
     } == {k: v for k, v in actual["properties"].items() if k not in ("pipeline", "sourceFormat")}
 
 
-def test_the_vendored_draft_is_the_one_of_ad08eb2():
-    """A verbatim copy of ARUP-CAS/aiscr-docs-pipeline@ad08eb2 (PR #21): never edited here; a new
+def test_the_vendored_draft_is_the_one_of_7ce06fc():
+    """A verbatim copy of ARUP-CAS/aiscr-docs-pipeline@7ce06fc (PR #21): never edited here; a new
     revision is copied, and this digest moves with it."""
     import hashlib
 
     data = docproc_writer.SCHEMA.read_bytes()
     assert (
         hashlib.sha256(data).hexdigest()
-        == "ef1afb1b151628470c6302afb92b6b563c37b92c689e6897dede2147eddb62c8"
+        == "70398f2727139b82c074116e753103c138ce511c9fc025db907110da73f49e47"
     )
     assert json.loads(data)["properties"]["version"] == {"const": "1.1"}
 
 
-def test_the_flow_profile_is_the_draft_without_its_geometry_only():
-    """`docproc.flow.schema.json` is exactly what `tools/docproc_flow.py` derives: the draft with
-    `Page.required` and `Block.required` relaxed, nothing else."""
-    draft, flow = _load(docproc_writer.SCHEMA), _load(docproc_writer.FLOW_SCHEMA)
-    assert flow == docproc_flow.flow()
-    assert flow["$defs"]["Page"]["required"] == ["pageNumber", "blocks"]
-    assert flow["$defs"]["Block"]["required"] == ["id", "type", "readingOrder"]
-    for schema in (draft, flow):
-        for key in ("title", "description", "$comment"):
-            schema.pop(key, None)
-        del schema["$defs"]["Page"]["required"], schema["$defs"]["Block"]["required"]
-    assert flow == draft
+def test_the_draft_makes_missing_geometry_explicit():
+    """ARUP-CAS/aiscr-docs-pipeline#21 (7ce06fc, 17 December): page size all or none; a block without a
+    box declares `bboxPrecision: absent`, and on a page without size nothing has a box."""
+    draft = _load(docproc_writer.SCHEMA)
+    page, block = draft["$defs"]["Page"], draft["$defs"]["Block"]
+    assert page["required"] == ["pageNumber", "blocks"]
+    assert set(page["dependentRequired"]) == {"width", "height", "coordinateUnit"}
+    assert "bbox" not in block["required"] and "bboxPrecision" in block["properties"]
+    assert not (docproc_writer.SCHEMA.parent / "docproc.flow.schema.json").exists()
+
+
+def _page_without_size(block_extra=None, line_extra=None):
+    line = {"text": "řádek", "bboxPrecision": "absent", **(line_extra or {})}
+    block = {
+        "id": "p1-b0",
+        "type": "paragraph",
+        "readingOrder": 0,
+        "content": "řádek",
+        "lines": [line],
+    }
+    block.update(block_extra if block_extra is not None else {"bboxPrecision": "absent"})
+    return {
+        "version": "1.1",
+        "pageCount": 1,
+        "metadata": {
+            "routing": {
+                "pages": [
+                    {
+                        "page": 1,
+                        "route": "digital-convert",
+                        "text_layer_verdict": "digital",
+                        "forced": False,
+                    }
+                ]
+            }
+        },
+        "pages": [{"pageNumber": 1, "blocks": [block]}],
+    }
+
+
+def test_a_page_without_size_validates_only_when_its_absence_is_declared():
+    assert docproc_writer.problems(_page_without_size()) == []
+    assert docproc_writer.problems(_page_without_size(block_extra={})) != [], (
+        "a block without a box must say so"
+    )
+    assert docproc_writer.problems(_page_without_size(block_extra={"bbox": [0, 0, 1, 1]})) != [], (
+        "no box on a page without size"
+    )
+    doc = _page_without_size()
+    doc["pages"][0]["width"] = 595.0
+    assert docproc_writer.problems(doc) != [], "a size is all of width, height and coordinateUnit"
 
 
 def test_the_drafts_example_validates_against_the_copy():
     example = _load(docproc_writer.SCHEMA.parent / "examples" / "mixed-six-pages.json")
-    assert docproc_writer.problems(example, docproc_writer.SCHEMA) == []
-    assert docproc_writer.schema_of(example) == docproc_writer.SCHEMA
+    assert docproc_writer.problems(example) == []
 
 
 def test_the_atrs_own_output_shape_still_validates_against_the_proposal():

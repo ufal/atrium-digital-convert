@@ -263,6 +263,20 @@ atrium-project#84 round 8 (comment 3's update): `forms` gone, decode verdicts ap
   the converter in one second wrote one paradata file before. `docs/reference/paradata.md` names the pattern. The
   hub-ref pin moves after the hub's PR merges.
 
+## Status — 12-17: docproc 1.1 at `7ce06fc`, the round `test-schema-adapt`
+
+- **aiscr-docs-pipeline#21 (motyc, 12-17):** missing geometry is declared, not profiled. Built: the vendored draft at
+  `7ce06fc` (its digest pinned in `tests/test_docproc_writer.py`); a block without a box writes
+  `bboxPrecision: absent` (text and table blocks of the textual workflow, an office drawing the rendering could not
+  box, a figure's text without boxes); every docproc validates against the draft (`docproc_writer.validate`), so
+  `FLOW_SCHEMA`, `schema_of`, `has_geometry`, `schemas/docproc/1.1/docproc.flow.schema.json` and
+  `tools/docproc_flow.py` are gone (`git rm`); `service/openapi.json` re-exported for the `/reformat` description.
+- **Re-vendored:** `atrium_assemble.py` and `tests/test_atrium_assemble.py` (aiscr-docs-pipeline#13), with the
+  `ruff.toml` lines; the pins move after the hub's merge.
+- **Run 7678818:** its geometry faults (on `6d40b70`) are #50's; positions on large plan sheets for
+  aiscr-docs-pipeline#20 are measured in the cluster helper's session.
+- **Checked:** 1118 passed, 18 skipped (the ceiling); the lane's ten born-digital cases hold against `7ce06fc`.
+
 ## Depends on
 
 _(11-19: Kate's answer (11-12) and Ronald's (11-17) are given; asks 3, 4, 10 and 13 accepted, ask 5 for the open

@@ -1,7 +1,7 @@
 """tests/test_docproc_coordinates.py — one coordinate space in docproc (D28, atrium-project#84).
 
 Every box digital-convert writes is on the displayed page: origin top-left of the CropBox, after
-/Rotate, in 1/72 inch x UserUnit. That is the page a viewer, pdfium and the ATR render, so the ATR's
+/Rotate, in points with the page's /UserUnit applied (the docproc 1.1 draft). That is the page a viewer, pdfium and the ATR render, so the ATR's
 blocks and digital-convert's lines can be matched by box when ocr-postprocess merges a mixed document
 (H6). pdfplumber, the light engine's reader, applies /Rotate but measures from the MediaBox (and its
 own CropBox is wrong on pages rotated 180 or 270), so `digital_ir.PageFrame` maps its boxes.
@@ -159,14 +159,88 @@ def test_a_line_beyond_an_edge_keeps_its_text_and_the_part_of_its_box_the_page_s
     assert block["bbox"] == box
 
 
-def test_the_user_unit_is_written_and_the_numbers_stay_in_its_units(tmp_path):
-    """D28: coordinates are 1/72 inch x UserUnit, so the numbers are the page's own; the factor is
-    written beside them (and is the record's `canvas.user_unit`)."""
+def test_the_user_unit_is_applied_once_and_written_for_information(tmp_path):
+    """D28 with the docproc 1.1 draft (`userUnit`: "coordinates already include this scale";
+    ARUP-CAS/aiscr-docs-pipeline#22): with UserUnit 2 the page and its boxes are twice the points,
+    as the open ATR measures them, and `userUnit` is still written. Until 12-16 the numbers stayed
+    in the page's own units, half the ATR's (chain run of 2026-12-16)."""
     plain = _docproc(tmp_path, _pdf(mediabox=[0, 0, 612, 792]))["pages"][0]
     scaled = _docproc(tmp_path, _pdf(mediabox=[0, 0, 612, 792], userunit=2))["pages"][0]
     assert scaled["userUnit"] == 2.0
-    assert (scaled["width"], scaled["height"]) == (plain["width"], plain["height"])
-    assert scaled["blocks"][0]["lines"][0]["bbox"] == plain["blocks"][0]["lines"][0]["bbox"]
+    assert (scaled["width"], scaled["height"]) == (2 * plain["width"], 2 * plain["height"])
+    doubled = [2 * v for v in plain["blocks"][0]["lines"][0]["bbox"]]
+    assert scaled["blocks"][0]["lines"][0]["bbox"] == pytest.approx(doubled, abs=0.002)
+
+
+def _two_lines(rotate: int) -> bytes:
+    """A page with two upright lines in user space, then turned by /Rotate."""
+    stream = b"BT /F1 14 Tf 72 700 Td (Prvni radek zpravy) Tj 0 -40 Td (Druhy radek zpravy) Tj ET"
+    extra = f" /Rotate {rotate}" if rotate else ""
+    page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]%s /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    return mf._serialize_pdf(
+        {
+            1: b"<< /Type /Catalog /Pages 2 0 R >>",
+            2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            3: (page % extra).encode("ascii"),
+            4: mf._stream_obj(stream),
+            5: mf.FONT_CLEAN,
+        }
+    )
+
+
+def _lines(docproc: dict) -> list:
+    page = docproc["pages"][0]
+    blocks = sorted(page["blocks"], key=lambda b: b["readingOrder"])
+    return [(line["text"], line["bbox"]) for b in blocks for line in b.get("lines") or []]
+
+
+@pytest.mark.parametrize("rotate", [90, 180, 270])
+def test_text_upright_before_rotate_reads_as_it_was_set(tmp_path, rotate):
+    """atrium-project#84 Q3 (the rotated-page check, chain run of 2026-12-16): text set upright on a
+    page later turned by /Rotate came out with its lines in reverse order at 90 and 270, and with its
+    letters reversed at 180, since the reader read the displayed page. It is read upright now, in
+    the order it was set; only its boxes are on the displayed page, where pdfium draws its ink."""
+    plain = _lines(_docproc(tmp_path, _two_lines(0)))
+    data = _two_lines(rotate)
+    turned = _docproc(tmp_path, data)
+    assert (
+        [text for text, _ in _lines(turned)]
+        == [text for text, _ in plain]
+        == [
+            "Prvni radek zpravy",
+            "Druhy radek zpravy",
+        ]
+    )
+    page = turned["pages"][0]
+    (width, height), ink = _ink(data)
+    assert (page["width"], page["height"]) == pytest.approx((width, height), abs=0.01)
+    boxes = [box for _, box in _lines(turned)]
+    union = [
+        min(b[0] for b in boxes),
+        min(b[1] for b in boxes),
+        max(b[2] for b in boxes),
+        max(b[3] for b in boxes),
+    ]
+    assert union[0] <= ink[0] + 0.5 and union[1] <= ink[1] + 0.5
+    assert union[2] >= ink[2] - 0.5 and union[3] >= ink[3] - 0.5
+    assert all(u - SLACK <= i <= u + SLACK for u, i in zip(union, ink, strict=True))
+
+
+def test_a_rotated_page_whose_text_is_upright_as_displayed_is_read_as_before():
+    """The reading frame turns only when most characters are not upright on the displayed page: a
+    landscape table set turned so that /Rotate shows it upright keeps the displayed frame."""
+    frame = PageFrame(
+        mediabox=(0.0, 0.0, 612.0, 792.0), cropbox=(0.0, 0.0, 612.0, 792.0), rotation=90
+    )
+    assert frame.reader_rotation == 90 and not frame.is_identity
+    turned = PageFrame(
+        mediabox=(0.0, 0.0, 612.0, 792.0),
+        cropbox=(0.0, 0.0, 612.0, 792.0),
+        rotation=90,
+        read_rotation=0,
+    )
+    # The same user-space point, read upright (frame 0) or as displayed (frame 90), lands at one place.
+    assert turned.point(72.0, 92.0) == pytest.approx(frame.point(700.0, 72.0))
 
 
 def test_an_unrotated_page_at_the_origin_is_left_as_read():
