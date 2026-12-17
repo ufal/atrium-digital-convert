@@ -56,10 +56,7 @@ def _lines(docproc):
 
 def test_a_txt_keeps_its_lines_paragraphs_and_form_feed_pages(tmp_path):
     docproc = _docproc(tmp_path, "sample.txt")
-    assert (
-        "sourceFormat" not in docproc
-        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
-    )
+    assert "sourceFormat" not in docproc and docproc_writer.problems(docproc) == []
     assert [r["route"] for r in docproc["metadata"]["routing"]["pages"]] == [
         "digital-convert",
         "digital-convert",
@@ -76,16 +73,16 @@ def test_a_txt_keeps_its_lines_paragraphs_and_form_feed_pages(tmp_path):
         for b in page["blocks"]
         for line in b["lines"]
     } == {"absent"}
+    # ARUP-CAS/aiscr-docs-pipeline#21 (7ce06fc): a page without size has no box, and says so.
+    blocks = [b for page in docproc["pages"] for b in page["blocks"]]
+    assert all(b.get("bboxPrecision") == "absent" and "bbox" not in b for b in blocks)
 
 
 def test_a_csv_keeps_every_column_even_beside_a_text_column(tmp_path):
     """The shared reader keeps only a `text` column when it finds one; the textual workflow
     keeps the rows as they are, header included (#9: extracted as is)."""
     docproc = _docproc(tmp_path, "sample.csv")
-    assert (
-        "sourceFormat" not in docproc
-        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
-    )
+    assert "sourceFormat" not in docproc and docproc_writer.problems(docproc) == []
     assert _lines(docproc) == [
         "id\ttext\tdatace\tpoznamka",
         "1\tZlomek okraje hrnce\tHB\tnalezen v sondě II, vrstva 2",
@@ -96,19 +93,13 @@ def test_a_csv_keeps_every_column_even_beside_a_text_column(tmp_path):
 
 def test_a_tsv_is_read_by_its_tabs(tmp_path):
     docproc = _docproc(tmp_path, "sample.tsv")
-    assert (
-        "sourceFormat" not in docproc
-        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
-    )
+    assert "sourceFormat" not in docproc and docproc_writer.problems(docproc) == []
     assert _lines(docproc) == ["id\ttext\tdatace", "1\tZlomek okraje hrnce\tHB", "2\tZvířecí kost"]
 
 
 def test_a_json_gives_every_string_value_in_document_order(tmp_path):
     docproc = _docproc(tmp_path, "sample.json")
-    assert (
-        "sourceFormat" not in docproc
-        and docproc_writer.schema_of(docproc) == docproc_writer.FLOW_SCHEMA
-    )
+    assert "sourceFormat" not in docproc and docproc_writer.problems(docproc) == []
     assert _lines(docproc) == [
         "C-202212345",
         "Sonda II",

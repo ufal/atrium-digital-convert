@@ -29,7 +29,7 @@ to it:
   block after the text and table blocks: its ``bbox`` where it is drawn, no ``lines``, no
   ``content`` and no ``imageRef`` (the docproc holds where a picture is, not the picture;
   atrium-project#84 decision 6, Ronald's answer 12 on aiscr-docs-pipeline#17). A drawing the
-  rendering could not box is a ``figure`` without a ``bbox``.
+  rendering could not box is a ``figure`` without a ``bbox`` that says so: ``bboxPrecision: absent``.
 * **lines** -- every text block carries its ``lines[]``: the text, the measured box, its
   ``bboxPrecision`` (``measured`` or ``absent``), and the decode verdict as ``flags``
   (``decode:garbled``, ``decode:inverted``: ``atrium_vocab.DECODE_FLAGS``; D18 rule 2). A line whose
@@ -60,12 +60,13 @@ to it:
   footer that shows a picture is routed ``atr`` (decision 3).
 
 No run data: no ``processedAt``, ``pipeline``, ``sourceFile``, ``sourceHash`` or ``sourceFormat`` (the
-run, the original, its media type and its SHA-512 are the paradata's; ask 3). The output validates
-against ``schemas/docproc/1.1/docproc.schema.json``, a verbatim copy of the draft. A document some of
-whose pages or blocks have no geometry (a text-only input or a spreadsheet; an office drawing the
-rendering could not box) cannot meet it, and validates against the same schema without the geometry
-it requires (``docproc.flow.schema.json``, ``tools/docproc_flow.py``) until ARÚP decides (#17). A
-PDF always meets the draft.
+run, the original, its media type and its SHA-512 are the paradata's; ask 3). Every output validates
+against ``schemas/docproc/1.1/docproc.schema.json``, a verbatim copy of the draft. What has no geometry
+says so, as the draft asks since ``7ce06fc`` (ARUP-CAS/aiscr-docs-pipeline#21, 17 December): a page
+without size (a text-only input or a spreadsheet: nothing is rendered) has no ``width``, ``height`` or
+``coordinateUnit``, and every block and line on it is ``bboxPrecision: absent``; a block without a box
+on a page with a size (an office drawing the rendering could not box) is ``absent`` too. A block with a
+box writes no ``bboxPrecision``. A PDF page always has its size and every box.
 
 **Coordinates** (D28, ask 10): every box is on the displayed page, origin top-left of the CropBox,
 after /Rotate, in points with the page's /UserUnit applied once (the draft: "coordinates already
@@ -137,10 +138,11 @@ SOURCE_FORMATS: Dict[str, str] = {
 }
 
 _SCHEMAS = Path(__file__).resolve().parent.parent / "schemas" / "docproc"
-#: The docproc 1.1 draft, verbatim (ARUP-CAS/aiscr-docs-pipeline@ad08eb2), and the same without the
-#: geometry it requires, for documents that have none (`tools/docproc_flow.py`).
+#: The docproc 1.1 draft, verbatim (ARUP-CAS/aiscr-docs-pipeline@7ce06fc): what every docproc validates
+#: against, a document without page geometry included (it declares the absence).
 SCHEMA = _SCHEMAS / "1.1" / "docproc.schema.json"
-FLOW_SCHEMA = _SCHEMAS / "1.1" / "docproc.flow.schema.json"
+#: The value a block or line without a box declares (docproc 1.1 `bboxPrecision`).
+ABSENT = "absent"
 #: Before 1.1: the ATR's schema of 10 November 2026 and ÚFAL's proposal on it (history only).
 PROPOSAL_SCHEMA = _SCHEMAS / "document.atrium-proposal.schema.json"
 ACTUAL_SCHEMA = _SCHEMAS / "document.actual.schema.json"
@@ -234,7 +236,7 @@ def _line(line: DigitalLine, place: Callable[[Sequence[float]], List[float]]) ->
         out["bbox"] = [round(float(v), 3) for v in place(line.bbox)]
         out["bboxPrecision"] = "measured"
     else:
-        out["bboxPrecision"] = "absent"
+        out["bboxPrecision"] = ABSENT
     if line.lang and len(line.lang) == 2 and line.lang.isalpha():
         out["language"] = line.lang.lower()
     flags = []
@@ -354,6 +356,8 @@ def _figure_text_block(
     bbox = _union([place(line.bbox) for line in lines if line.bbox])
     if bbox is not None:
         block["bbox"] = bbox
+    else:
+        block["bboxPrecision"] = ABSENT
     block["readingOrder"] = reading_order
     block["confidence"] = 1.0  # native text extraction, as every other text block
     block["readingOrderRole"] = "figure-text"  # docproc 1.1: a figure's labels, kept out of prose
@@ -386,6 +390,8 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         ordered: Dict[str, Any] = {"id": f"p{page.page_index}-b{n}", "type": block["type"]}
         if bbox is not None:
             ordered["bbox"] = bbox
+        else:  # no line of it has a box (the textual workflow): the draft asks it to say so
+            ordered["bboxPrecision"] = ABSENT
         ordered["readingOrder"] = n
         ordered["confidence"] = 1.0  # native text extraction (the schema's own convention)
         ordered.update({k: v for k, v in block.items() if k != "type"})
@@ -402,6 +408,8 @@ def _page(page: DigitalPage, pictures: Sequence[PagePicture] = ()) -> Dict[str, 
         figure: Dict[str, Any] = {"id": f"p{page.page_index}-b{number}", "type": "figure"}
         if picture.bbox:
             figure["bbox"] = [round(float(v), 3) for v in place(picture.bbox)]
+        else:  # a drawing the rendering could not box
+            figure["bboxPrecision"] = ABSENT
         figure["readingOrder"] = n
         figure["confidence"] = 1.0
         flags = _figure_flags(picture)
@@ -475,7 +483,7 @@ def build_docproc(document: DigitalDocument) -> Dict[str, Any]:
         out["documentLanguage"] = language
     out["metadata"] = {"routing": {"pages": routing}}
     out["pages"] = pages
-    validate(out, strict=document.kind == "pdf")
+    validate(out)
     return out
 
 
@@ -513,21 +521,6 @@ def atr_pages(docproc: Dict[str, Any]) -> Dict[int, str]:
     }
 
 
-def has_geometry(docproc: Dict[str, Any]) -> bool:
-    """Whether every page has its size and every block its box: what the 1.1 draft requires."""
-    return all(
-        page.get("width")
-        and page.get("height")
-        and all("bbox" in block for block in page.get("blocks") or [])
-        for page in docproc.get("pages") or []
-    )
-
-
-def schema_of(docproc: Dict[str, Any]) -> Path:
-    """The schema a docproc validates against: the 1.1 draft, or the flow profile without geometry."""
-    return SCHEMA if has_geometry(docproc) else FLOW_SCHEMA
-
-
 @lru_cache(maxsize=2)
 def _validator(path: str):
     import jsonschema  # noqa: PLC0415  (requirements.txt; the gate never passes without it)
@@ -537,26 +530,25 @@ def _validator(path: str):
 
 
 def problems(docproc: Dict[str, Any], schema: Optional[Path] = None) -> List[str]:
-    """Every schema problem of `docproc` against `schema` (by default `schema_of(docproc)`)."""
+    """Every schema problem of `docproc` against `schema` (by default the 1.1 draft, `SCHEMA`)."""
     return [
         f"{error.json_path}: {error.message}"
-        for error in _validator(str(schema or schema_of(docproc))).iter_errors(docproc)
+        for error in _validator(str(schema or SCHEMA)).iter_errors(docproc)
     ]
 
 
-def validate(docproc: Dict[str, Any], strict: bool = False) -> None:
-    """Raise `DocprocError` when `docproc` does not validate: against the 1.1 draft when `strict` (a PDF)
-    or when it has its geometry, else against the flow profile."""
-    found = problems(docproc, SCHEMA if strict else None)
+def validate(docproc: Dict[str, Any]) -> None:
+    """Raise `DocprocError` when `docproc` does not validate against the 1.1 draft."""
+    found = problems(docproc)
     if found:
         raise DocprocError("the docproc does not validate: " + "; ".join(found[:5]))
 
 
 __all__ = [
+    "ABSENT",
     "ACTUAL_SCHEMA",
     "DISTRIBUTION",
     "DOCPROC_VERSION",
-    "FLOW_SCHEMA",
     "PROPOSAL_SCHEMA",
     "ROUTE_ATR",
     "ROUTE_DIGITAL",
@@ -567,12 +559,10 @@ __all__ = [
     "build_docproc",
     "figure_pages",
     "figures_without_box",
-    "has_geometry",
     "needs_atr",
     "problems",
     "reason",
     "route",
-    "schema_of",
     "source_format",
     "validate",
     "verdict",

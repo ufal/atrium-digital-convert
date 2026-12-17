@@ -2299,3 +2299,24 @@ Documentation only; no code, test or configuration change.
   `service/openapi.json` (re-exported); `check_version.py --tag v2.1.0-beta --require-tag` passes. The samples are
   regenerated, so their paradata say `2.1.0-beta`; the three `2.0.2-beta` paradata files are removed.
 * **Not pushed;** the hub pins move with the copies once the hub commit exists.
+
+## 2026-12-16 — #50 merged: rotated pages upright, the UserUnit once, the document rule off
+
+* **Merged** into `test` and `main` at 19:23 (`2e7e019`), every check green, Docker included: text set upright before a
+  `/Rotate` read in its own frame, `/UserUnit` applied once (`PageFrame.read_rotation`, `scale`), and
+  `LOST_LETTER_DOCUMENT_SHARE` 0 by default. The research sync of the afternoon is #49.
+* **Cluster run 7678818** started at 19:03 on `6d40b70`, before this merge: its rotation and UserUnit faults are the
+  ones #50 fixes.
+
+## 2026-12-17 — the round `test-schema-adapt`: docproc 1.1 at `7ce06fc`, `atrium_assemble.py`
+
+* **aiscr-docs-pipeline#21 (motyc, 12-17, `7ce06fc`):** a block without a box declares `bboxPrecision: absent`;
+  every docproc validates against the vendored draft; the flow profile removed. Tests: the draft's explicit absence,
+  a page without size valid only when declared, the four text inputs valid against the draft.
+* **Re-vendored:** `atrium_assemble.py` and its test (aiscr-docs-pipeline#13), registered in `ruff.toml`. The test's
+  schema check runs here (the repository has the draft).
+* **Docs:** `schemas/docproc/README.md` (the draft's rule for documents without geometry), `docs/reference/formats.md`,
+  `docs/reference/paradata.md`, the `/reformat` description.
+* **Logs:** `5.*` (motyc's answer; the engines verdict; the rule off settled), `doc-schema-v2.plan.md`, the #5 export.
+* **Checked:** 1138 passed, 6 skipped (the 12 vendored-parity tests run with sibling checkouts; 18 skips without, the
+  ceiling); ruff clean. **Not pushed;** `git rm` of the two flow files is listed with the delivery.

@@ -227,6 +227,7 @@ Each type takes one of two workflows:
   Text set upright on a page later turned by /Rotate is read upright, in the order it was set. The boxes are
   checked against pdfium's rendering of rotated, cropped and offset pages.
 * **Output gate.** A docproc is never written if it fails any of these:
-  * the docproc 1.1 draft (`schemas/docproc/1.1/docproc.schema.json`), or for a document without page geometry its
-    flow profile (`docproc.flow.schema.json`);
+  * the docproc 1.1 draft (`schemas/docproc/1.1/docproc.schema.json`), a document without page geometry included:
+    a page without size has no `width`, `height` or `coordinateUnit`, and a block without a box declares
+    `bboxPrecision: absent`;
   * the seed digest check.

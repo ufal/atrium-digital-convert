@@ -7,8 +7,7 @@ validated; the ATR's team and ÚFAL propose changes, and ARÚP decides.
 
 | File                                   | What it is                                                                                                                                                                                    |
 |----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `1.1/docproc.schema.json`              | docproc 1.1, the draft in [ARUP-CAS/aiscr-docs-pipeline#21](https://github.com/ARUP-CAS/aiscr-docs-pipeline/pull/21) at `ad08eb2`, verbatim: what digital-convert's docproc validates against |
-| `1.1/docproc.flow.schema.json`         | the same draft without the page sizes and block boxes it requires, for documents that have none (`tools/docproc_flow.py`)                                                                     |
+| `1.1/docproc.schema.json`              | docproc 1.1, the draft in [ARUP-CAS/aiscr-docs-pipeline#21](https://github.com/ARUP-CAS/aiscr-docs-pipeline/pull/21) at `7ce06fc`, verbatim: what digital-convert's docproc validates against |
 | `1.1/examples/mixed-six-pages.json`    | the draft's example of an assembled mixed PDF, verbatim                                                                                                                                       |
 | `document.actual.schema.json`          | the ATR's schema as its team delivered it on 10 November 2026, verbatim (history)                                                                                                             |
 | `document.atrium-proposal.schema.json` | that schema with ÚFAL's asks 3, 5, 10, 13 and answer 12 applied (`tools/docproc_proposal.py`; history: 1.1 took them up)                                                                      |
@@ -47,8 +46,10 @@ points with the page's `/UserUnit` applied once. A page carries `rotation` (the 
 information, `userUnit` when a PDF page's `/UserUnit` is not 1. A box is clipped to the page: text that starts beyond an edge (outside the CropBox, or left of
 the MediaBox) keeps all its text, and its box keeps the part the page shows. The draft has no negative coordinate.
 
-**Documents without geometry.** The draft requires every page's size and every block's box. A text-only input or a
-spreadsheet (nothing is rendered) and an office drawing the LibreOffice rendering could not box have none, and none
-is made up: such a docproc validates against `docproc.flow.schema.json`, the draft with only those requirements
-dropped. A PDF always validates against the draft. Whether 1.1 should cover them is on the list for ARÚP
-([aiscr-docs-pipeline#17](https://github.com/ARUP-CAS/aiscr-docs-pipeline/issues/17)).
+**Documents without geometry.** A text-only input or a spreadsheet (nothing is rendered) and an office drawing the
+LibreOffice rendering could not box have no size or no box, and none is made up. Since `7ce06fc`
+([aiscr-docs-pipeline#21](https://github.com/ARUP-CAS/aiscr-docs-pipeline/pull/21), 17 December) the draft says how
+such a document validates: a page's size is all of `width`, `height` and `coordinateUnit` or none of them; a page
+without size has no box at all, so every block and line on it declares `bboxPrecision: absent`; and a block without a
+box on a page with a size declares `absent` too. A block with a box writes no `bboxPrecision`. A PDF page always has
+its size and every box.

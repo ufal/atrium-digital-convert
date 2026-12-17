@@ -224,7 +224,8 @@ class ReformatResponse(BaseModel):
             "office document's page with no line outside its running header and footer that shows a picture is routed "
             "`atr` (decision 3). The pages the pipeline forces and the pages with `figure` blocks are the pages "
             "page-classification reads (decision 4). Valid against `schemas/docproc/1.1/docproc.schema.json` (a "
-            "verbatim copy of the draft), or for a document without page geometry against `docproc.flow.schema.json`. "
+            "verbatim copy of the draft); a page without size (a text-only input or a spreadsheet) or a block without "
+            "a box declares `bboxPrecision: absent`. "
             "No record is written: ocr-postprocess builds it from this."
         )
     )

@@ -81,13 +81,15 @@ output (`reader.conversion`, `reader.rendering`).
 
 The output is docproc 1.1, validated against
 [schemas/docproc/1.1/docproc.schema.json](../../schemas/docproc/README.md), a verbatim copy of the draft in
-ARUP-CAS/aiscr-docs-pipeline#21 (a document without page geometry against its flow profile, as the README there
-says). digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
+ARUP-CAS/aiscr-docs-pipeline#21, a document without page geometry included: it declares the absence
+(`bboxPrecision: absent`), as the README there says. digital-convert writes no ATRIUM record; ocr-postprocess builds it from the
 docproc.
 
 The record schema and the other shared modules (`atrium_document.py`, `atrium_service.py`, `atrium_openapi.py`,
 `atrium_limits.py`, `atrium_vocab.py`, `atrium_rocrate.py`, …) are still vendored from the hub, because the service
-contract and the seed check use them. The `para-drift` workflow keeps them byte-identical, so they are never edited
+contract and the seed check use them. `atrium_assemble.py`, vendored with them, is the pipeline's assemble step for
+a mixed PDF, which AMČR's worker imports: it stores this tool's docproc of such a document as `atr/docproc-json`,
+`stored: false`, beside the ATR's `docproc-atr` (ARUP-CAS/aiscr-docs-pipeline#13). The `para-drift` workflow keeps them byte-identical, so they are never edited
 here; the hub's `scripts/revendor_shared.sh` refreshes them. `doc-schema-v1` stays the frozen, published record
 schema; 2.0 is published as `doc-schema-v2` once the pilot has proven it
 ([tests/test_schema_freeze.py](../../tests/test_schema_freeze.py)).
