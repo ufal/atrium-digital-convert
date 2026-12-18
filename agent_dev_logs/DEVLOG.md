@@ -14,7 +14,7 @@
 > tagged, not released; then **v2.0.1-beta** (12-02) and **v2.0.2-beta** (12-04). `test` = `main` = `ed89a87`: the
 > research split (#28, #29), unreleased until 2.1.0-beta, and a merge of an older history; `research` holds the
 > experiments and takes the files `test` updated by name at each tag release. Hub workflows pinned to `0ba471d` (`v1`).
-> Latest entry: 2026-12-18 (the chain on `test` after #50 and #51; `research` synced, #52)._
+> Latest entry: 2026-12-18 (v2.1.1-beta prepared, for 21 December; not pushed)._
 >
 > _The header below is the llm-enrich timeline's, kept as it was on 2026-09-26:_
 
@@ -2335,3 +2335,15 @@ Documentation only; no code, test or configuration change.
   the ATR's whole-PDF answer lacks 32 % on 64 pages (19 % on 16 December); this tool's figure blocks, cropped, are
   the probe's input. Positions (#20 point 3): the ATR's measured line boxes lie 0.5–2 pt from this tool's.
 * **No change to the tool.** Log: `plans/doc-schema-v2.plan.md`.
+
+## 2026-12-18 — v2.1.1-beta prepared (to tag on 21 December)
+
+* **Why:** the merges since v2.1.0-beta (see the release row) go out as a patch release, so that the chain's proof
+  run for atrium-project#84's `doc-schema-v2` runs at a tag; a run from `test` names v2.1.0-beta in its crates.
+* **Version:** `CITATION.cff` 2.1.1-beta, released 2026-12-21; `para_config.txt` v2.1.1-beta
+  (`check_version.py --tag v2.1.1-beta --require-tag` agrees); `service/openapi.json` re-exported with
+  `atrium_openapi.py export` (only `info.version` changes).
+* **Workflows:** the hub's reusables pinned to `a3b45c2` (`v1` to move there; `scripts/pin_hub_reusables.py`); the
+  shared files are in parity with the hub at that commit (`revendor_shared.sh --check`, 29 files).
+* **CONTRIBUTING:** the v2.1.1-beta row (and the v2.1.0-beta row no longer says Unreleased).
+* **Checked:** the test suite; the hub's `workflow_lint.py --require-sha-pins --event-driven`. **Not pushed.**
